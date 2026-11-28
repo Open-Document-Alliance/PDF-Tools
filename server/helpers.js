@@ -5107,50 +5107,35 @@ export function searchPageTexts(pageTexts, query, {
  * rewrite writes only the live document. pdf-lib keeps every object it parsed
  * or replaced (a regenerated field appearance is a new object, and an earlier
  * revision can leave objects unreferenced); call this after regenerating
- * appearances and flushing, and before save().
- *
- * Roots are every trailer entry (Root, Info, Encrypt, ...). An unreferenced
- * object that holds a reference to an undefined object (a standards-defined
- * null), and everything it reaches, is kept: the save path's graph authority
- * counts those references, and removing one would read as a changed graph.
+ * appearances and flushing, and before save(). Roots are every trailer entry
+ * (Root, Info, Encrypt, ...). Returns the number of objects deleted.
  */
 export function dropUnreferencedObjects(document) {
   const context = document.context;
-  const outgoing = value => {
-    const refs = [];
+  const objects = new Map();
+  for (const [ref, object] of context.enumerateIndirectObjects()) objects.set(ref.toString(), { ref, object });
+  const reached = new Set();
+  const pendingKeys = [];
+  const follow = value => {
     const pending = [value];
     while (pending.length > 0) {
       const current = pending.pop();
-      if (current instanceof PDFRef) refs.push(current);
-      else if (current instanceof PDFStream) pending.push(current.dict);
+      if (current instanceof PDFRef) {
+        const key = current.toString();
+        if (!reached.has(key) && objects.has(key)) {
+          reached.add(key);
+          pendingKeys.push(key);
+        }
+      } else if (current instanceof PDFStream) pending.push(current.dict);
       else if (current instanceof PDFDict) for (const entry of current.values()) pending.push(entry);
       else if (current instanceof PDFArray) for (const entry of current.asArray()) pending.push(entry);
     }
-    return refs;
   };
-  const objects = new Map();
-  for (const [ref, object] of context.enumerateIndirectObjects()) objects.set(ref.toString(), { ref, object });
-  const closure = seeds => {
-    const seen = new Set();
-    const pending = [...seeds];
-    while (pending.length > 0) {
-      const key = pending.pop();
-      if (seen.has(key) || !objects.has(key)) continue;
-      seen.add(key);
-      for (const ref of outgoing(objects.get(key).object)) pending.push(ref.toString());
-    }
-    return seen;
-  };
-  const roots = Object.values(context.trailerInfo ?? {})
-    .filter(value => value !== undefined)
-    .flatMap(value => outgoing(value).map(ref => ref.toString()));
-  const reached = closure(roots);
-  const holdsSpecNull = [...objects.keys()].filter(key => !reached.has(key)
-    && outgoing(objects.get(key).object).some(ref => !objects.has(ref.toString())));
-  const kept = closure(holdsSpecNull);
+  for (const value of Object.values(context.trailerInfo ?? {})) if (value !== undefined) follow(value);
+  while (pendingKeys.length > 0) follow(objects.get(pendingKeys.pop()).object);
   let dropped = 0;
   for (const [key, { ref }] of objects) {
-    if (reached.has(key) || kept.has(key)) continue;
+    if (reached.has(key)) continue;
     context.delete(ref);
     dropped += 1;
   }

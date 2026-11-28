@@ -1423,6 +1423,10 @@ export function enforceSafeParsedPdfGraph(document, {
     }
   }
   const specNullHash = createHash("sha256");
+  // The same inventory over the references the document still uses (trailer
+  // and reachable objects only), so dropping unreferenced objects can be told
+  // apart from a change to the live graph.
+  const specNullLiveHash = createHash("sha256");
   const specNullSample = [];
   let specNullEdges = 0;
   let specNullReachableEdges = 0;
@@ -1493,14 +1497,15 @@ export function enforceSafeParsedPdfGraph(document, {
           if (reachability === "trailer") specNullTrailerEdges += 1;
           else if (reachability === "reachable") specNullReachableEdges += 1;
           else specNullOrphanEdges += 1;
-          specNullHash.update(JSON.stringify([
+          const line = `${JSON.stringify([
             entry.owner,
             entry.slot,
             entry.target,
             entry.reachability,
             entry.container_kind,
-          ]));
-          specNullHash.update("\n");
+          ])}\n`;
+          specNullHash.update(line);
+          if (reachability !== "orphan") specNullLiveHash.update(line);
           if (specNullSample.length < MAX_SPEC_NULL_REFERENCE_SAMPLE) {
             specNullSample.push(entry);
           }
@@ -1610,6 +1615,7 @@ export function enforceSafeParsedPdfGraph(document, {
     spec_null_orphan_edges: specNullOrphanEdges,
     spec_null_trailer_edges: specNullTrailerEdges,
     spec_null_reference_inventory_sha256: specNullHash.digest("hex"),
+    spec_null_live_reference_inventory_sha256: specNullLiveHash.digest("hex"),
     spec_null_reference_slot_encoding: "typed-json-sequence.v1",
     spec_null_reference_sample: specNullSample,
     spec_null_reference_samples_truncated:
@@ -1842,7 +1848,22 @@ function specNullReferenceAuthority(graphPolicy) {
     edges: graphPolicy.spec_null_reference_edges,
     inventory_sha256: graphPolicy.spec_null_reference_inventory_sha256,
     slot_encoding: graphPolicy.spec_null_reference_slot_encoding,
+    live_edges: graphPolicy.spec_null_reachable_edges + graphPolicy.spec_null_trailer_edges,
+    live_inventory_sha256: graphPolicy.spec_null_live_reference_inventory_sha256,
+    orphan_edges: graphPolicy.spec_null_orphan_edges,
   };
+}
+
+/**
+ * A rewrite drops unreferenced objects before it is checked, so it compares
+ * only the null references the document still uses, which must be exactly
+ * those it started with. Unreferenced ones may go away, never appear.
+ */
+function sameLiveSpecNullReferenceAuthority(current, initial) {
+  return current.live_edges === initial.live_edges
+    && current.live_inventory_sha256 === initial.live_inventory_sha256
+    && current.slot_encoding === initial.slot_encoding
+    && current.orphan_edges <= initial.orphan_edges;
 }
 
 function sameSpecNullReferenceAuthority(left, right) {
@@ -1915,7 +1936,7 @@ function assertRebuiltSpecNullAuthority(document, state) {
     ...specNullReferenceAuthority(graphPolicy),
     provenance_sha256: provenanceSha256,
   };
-  if (!sameSpecNullReferenceAuthority(current, state.authority)
+  if (!sameLiveSpecNullReferenceAuthority(current, state.authority)
       || current.provenance_sha256 !== state.authority.provenance_sha256) {
     throw resourceError(
       "unsafe_pdf_integrity",
@@ -2060,6 +2081,10 @@ export async function savePdfDocumentSafely(document, options = {}) {
   }
   assertSafeParsedPdfDecodeChains(document);
   assertSafeParsedPdfComplexity(document);
+  // Write only what the document still uses. Done before the graph check, so
+  // an unreferenced object that points at a missing one goes too; the check
+  // below then compares the references the document still uses.
+  dropUnreferencedObjects(document);
   const initialState = inputSpecNullReferenceAuthorities.get(document);
   const initialAuthority = initialState?.graph_authority;
   const rebuiltState = rebuiltSpecNullReferenceStates.get(document);
@@ -2080,13 +2105,12 @@ export async function savePdfDocumentSafely(document, options = {}) {
     );
   }
   if (initialAuthority
-      && !sameSpecNullReferenceAuthority(beforeSaveAuthority, initialAuthority)) {
+      && !sameLiveSpecNullReferenceAuthority(beforeSaveAuthority, initialAuthority)) {
     throw resourceError(
       "unsafe_pdf_integrity",
       "Mutation introduced or altered a standards-defined null reference",
     );
   }
-  dropUnreferencedObjects(document);
   const bytes = await document.save({ addDefaultPage: false });
   let verified;
   let graphAfterSave;
