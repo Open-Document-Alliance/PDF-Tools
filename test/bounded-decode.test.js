@@ -166,7 +166,9 @@ describe("get_pdf_info metadata decoding (observe_document, in process)", () => 
 
   beforeAll(async () => {
     directory = await createTestTempDirectory(REPO_ROOT, "bounded-decode");
-    compressed = await deflatedFill(512 * MIB, 0x20);
+    // Just over the per-stream limit: the decode stops at the limit either
+    // way, and a larger stream only costs the test runner time to build.
+    compressed = await deflatedFill(MAX_DECODED_STREAM_BYTES + MIB, 0x20);
   }, 60_000);
 
   afterAll(async () => {
@@ -271,8 +273,8 @@ describe("images over the image limit (stdio)", () => {
   beforeAll(async () => {
     directory = await createTestTempDirectory(REPO_ROOT, "bounded-decode-images");
     posterPath = path.join(directory, "poster.pdf");
-    // 8200 x 8200 is just over the 64M-pixel image limit.
-    await fs.writeFile(posterPath, await documentWithImage(8200, 8200));
+    // 8193 x 8193 is just over the 64M-pixel image limit.
+    await fs.writeFile(posterPath, await documentWithImage(8193, 8193));
     transport = new StdioClientTransport({
       command: process.execPath,
       args: [path.join(REPO_ROOT, "server/index.js")],
@@ -302,9 +304,10 @@ describe("images over the image limit (stdio)", () => {
   }, 120_000);
 
   it("renders a page whose scan is larger than the renderer can draw, and says so", async () => {
-    // About 600 dpi A4: within the decode limits, beyond the 16-megapixel canvas.
-    const scan = path.join(directory, "scan-600dpi.pdf");
-    await fs.writeFile(scan, await documentWithImage(4961, 7016));
+    // 4097 x 4097: within the decode limits, just over the 16-megapixel canvas
+    // (a 600 dpi A4 scan is about twice that).
+    const scan = path.join(directory, "scan-over-canvas.pdf");
+    await fs.writeFile(scan, await documentWithImage(4097, 4097));
     const result = await client.callTool({ name: "render_pdf_page", arguments: { pdf_path: scan, page: 1 } });
     expect(result.isError, JSON.stringify(result.content?.[0])).toBeFalsy();
     expect(result.structuredContent.images_skipped_at_limit).toBe(1);
@@ -325,7 +328,7 @@ describe("images over the image limit (stdio)", () => {
     const page = doc.addPage([612, 792]);
     // Spaces only: an empty content stream, decoded in full to read its text.
     page.node.set(PDFName.of("Contents"), doc.context.register(
-      doc.context.stream(await deflatedFill(MAX_DECODED_STREAM_BYTES + 2 * MIB, 0x20), { Filter: "FlateDecode" }),
+      doc.context.stream(await deflatedFill(MAX_DECODED_STREAM_BYTES + MIB, 0x20), { Filter: "FlateDecode" }),
     ));
     const file = path.join(directory, "large-content.pdf");
     await fs.writeFile(file, await doc.save());
