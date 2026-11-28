@@ -1,7 +1,6 @@
-// A rewrite writes only the live document. pdf-lib keeps every object it
-// parsed or replaced, so before this a rewritten file could still hold a value
-// the document no longer shows: the appearance stream an edit replaced, or an
-// object an earlier revision left unreferenced. Every mutation runs here on a
+// A rewrite writes only the live document: no value the document no longer
+// shows, whether in an appearance stream an edit replaced or in an object an
+// earlier revision left unreferenced. Every mutation runs here on a
 // file whose history holds sentinel values, and each output is searched for
 // them: in the raw bytes, in every inflated stream, and in a qpdf --qdf walk of
 // the objects. A rewrite must not contain them. An appended update keeps the

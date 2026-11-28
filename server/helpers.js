@@ -5105,10 +5105,9 @@ export function searchPageTexts(pageTexts, query, {
 /**
  * Delete the indirect objects nothing in the document reaches any more, so a
  * rewrite writes only the live document. pdf-lib keeps every object it parsed
- * or replaced: a regenerated field appearance gets a new object while the old
- * one, which draws the old value, stays in the context, and so does any object
- * an earlier revision of the file left unreferenced. Without this, a rewrite
- * that corrects a value still carries the earlier value.
+ * or replaced (a regenerated field appearance is a new object, and an earlier
+ * revision can leave objects unreferenced); call this after regenerating
+ * appearances and flushing, and before save().
  *
  * Roots are every trailer entry (Root, Info, Encrypt, ...). An unreferenced
  * object that holds a reference to an undefined object (a standards-defined
