@@ -9,7 +9,7 @@ import {
   parentPort as threadParentPort,
   workerData as threadWorkerData,
 } from "node:worker_threads";
-import { createInflate } from "node:zlib";
+import { createInflate, inflateSync } from "node:zlib";
 import {
   PDFArray,
   PDFDict,
@@ -2667,9 +2667,35 @@ function widgetDrawsText(widget) {
       ? normal.values().map(entry => context.lookup(entry)).filter(entry => entry instanceof PDFStream)
       : [];
   return streams.some(stream => {
-    const bytes = stream instanceof PDFRawStream ? decodePDFRawStream(stream).decode() : stream.getContents();
-    return SHOWN_TEXT_PATTERN.test(Buffer.from(bytes).toString("latin1"));
+    const bytes = boundedAppearanceBytes(stream);
+    // An appearance that cannot be read cheaply counts as showing a value, so
+    // the fill is rewritten rather than appended over it.
+    return bytes === null || SHOWN_TEXT_PATTERN.test(Buffer.from(bytes).toString("latin1"));
   });
+}
+
+const MAX_APPEARANCE_BYTES = 4 * 1024 * 1024;
+
+/**
+ * An appearance stream's content, decoded to at most MAX_APPEARANCE_BYTES:
+ * unfiltered, or Flate with no parameters. Anything else, or anything larger,
+ * returns null.
+ */
+function boundedAppearanceBytes(stream) {
+  if (!(stream instanceof PDFRawStream)) {
+    const contents = stream.getContents();
+    return contents.length <= MAX_APPEARANCE_BYTES ? contents : null;
+  }
+  const filter = stream.dict.lookup(PDFName.of("Filter"));
+  const filters = filter === undefined ? [] : filter instanceof PDFArray ? filter.asArray() : [filter];
+  if (stream.dict.has(PDFName.of("DecodeParms"))) return null;
+  if (filters.length === 0) return stream.contents.length <= MAX_APPEARANCE_BYTES ? stream.contents : null;
+  if (filters.length !== 1 || filters[0] !== PDFName.of("FlateDecode")) return null;
+  try {
+    return inflateSync(stream.contents, { maxOutputLength: MAX_APPEARANCE_BYTES });
+  } catch {
+    return null;
+  }
 }
 
 function isCheckedValue(value) {

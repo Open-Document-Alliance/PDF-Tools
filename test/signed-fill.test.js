@@ -432,6 +432,24 @@ describe("filling signed and unsigned forms (stdio)", () => {
     }
   });
 
+  it("rewrites when an appearance is too large or cannot be read", async () => {
+    for (const kind of ["oversized", "unreadable"]) {
+      const doc = await PDFDocument.create();
+      const field = doc.getForm().createTextField("t");
+      field.addToPage(doc.addPage([400, 400]), { x: 20, y: 300, width: 200, height: 20 });
+      const context = doc.context;
+      // Spaces only, so a full decode would find no text; it is the size that matters.
+      const stream = kind === "oversized"
+        ? context.flateStream(Buffer.alloc(5 * 1024 * 1024, 0x20), { Type: "XObject", Subtype: "Form", BBox: [0, 0, 200, 20] })
+        : context.stream("not flate data", { Type: "XObject", Subtype: "Form", BBox: [0, 0, 200, 20], Filter: "FlateDecode" });
+      field.acroField.getWidgets()[0].dict.set(PDFName.of("AP"), context.obj({ N: context.register(stream) }));
+      const source = path.join(directory, `appearance-${kind}.pdf`);
+      await fs.writeFile(source, await doc.save({ useObjectStreams: false, updateFieldAppearances: false }));
+      const { structured } = await fillOutcome(source, "new", { t: "New" });
+      expect(structured, kind).toMatchObject({ save_mode: "rewrite", save_reason: "replaces_existing_values" });
+    }
+  });
+
   it("counts an inherited value, and says only that the earlier revision is gone", async () => {
     const doc = await PDFDocument.create();
     const field = doc.getForm().createTextField("p.k");
