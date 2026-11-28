@@ -18,6 +18,7 @@ import {
   PDFObjectCopier,
   PDFPage,
   PDFRef,
+  PDFStream,
   PDFString,
   StandardFonts,
   rgb,
@@ -5099,4 +5100,60 @@ export function searchPageTexts(pageTexts, query, {
     truncated: matches.length >= maxResults,
     matches,
   };
+}
+
+/**
+ * Delete the indirect objects nothing in the document reaches any more, so a
+ * rewrite writes only the live document. pdf-lib keeps every object it parsed
+ * or replaced: a regenerated field appearance gets a new object while the old
+ * one, which draws the old value, stays in the context, and so does any object
+ * an earlier revision of the file left unreferenced. Without this, a rewrite
+ * that corrects a value still carries the earlier value.
+ *
+ * Roots are every trailer entry (Root, Info, Encrypt, ...). An unreferenced
+ * object that holds a reference to an undefined object (a standards-defined
+ * null), and everything it reaches, is kept: the save path's graph authority
+ * counts those references, and removing one would read as a changed graph.
+ */
+export function dropUnreferencedObjects(document) {
+  const context = document.context;
+  const outgoing = value => {
+    const refs = [];
+    const pending = [value];
+    while (pending.length > 0) {
+      const current = pending.pop();
+      if (current instanceof PDFRef) refs.push(current);
+      else if (current instanceof PDFStream) pending.push(current.dict);
+      else if (current instanceof PDFDict) for (const entry of current.values()) pending.push(entry);
+      else if (current instanceof PDFArray) for (const entry of current.asArray()) pending.push(entry);
+    }
+    return refs;
+  };
+  const objects = new Map();
+  for (const [ref, object] of context.enumerateIndirectObjects()) objects.set(ref.toString(), { ref, object });
+  const closure = seeds => {
+    const seen = new Set();
+    const pending = [...seeds];
+    while (pending.length > 0) {
+      const key = pending.pop();
+      if (seen.has(key) || !objects.has(key)) continue;
+      seen.add(key);
+      for (const ref of outgoing(objects.get(key).object)) pending.push(ref.toString());
+    }
+    return seen;
+  };
+  const roots = Object.values(context.trailerInfo ?? {})
+    .filter(value => value !== undefined)
+    .flatMap(value => outgoing(value).map(ref => ref.toString()));
+  const reached = closure(roots);
+  const holdsSpecNull = [...objects.keys()].filter(key => !reached.has(key)
+    && outgoing(objects.get(key).object).some(ref => !objects.has(ref.toString())));
+  const kept = closure(holdsSpecNull);
+  let dropped = 0;
+  for (const [key, { ref }] of objects) {
+    if (reached.has(key) || kept.has(key)) continue;
+    context.delete(ref);
+    dropped += 1;
+  }
+  return dropped;
 }

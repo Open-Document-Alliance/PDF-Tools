@@ -611,7 +611,15 @@ function fillSaveNotice(result) {
   if (result.save_mode !== "incremental") return "";
   return `\nThe form was signed, so the fill was appended as an incremental update: the ${result.signatures_kept} `
     + "existing signature(s) still cover their original, unchanged bytes. A validator will report that the "
-    + "document was changed after signing (a form fill, which the signature permits).";
+    + "document was changed after signing (a form fill, which the signature permits)."
+    + historyKeptNotice(result.history_kept_fields);
+}
+
+// An appended update keeps the earlier revision, so a replaced value is still in the file.
+function historyKeptNotice(fields) {
+  if (!Array.isArray(fields) || fields.length === 0) return "";
+  return ` The earlier value of ${fields.map(name => `'${name}'`).join(", ")} remains in the file's earlier `
+    + "revision, because a signed form can only be changed by appending.";
 }
 
 // One reply line about bookmarks, so a rebuilt output never loses one silently.
@@ -3564,7 +3572,7 @@ async function listTools(request) {
       },
       {
         name: "fill_pdf",
-        description: "Fill a PDF form with provided data and save it. output_path may be the same as pdf_path for in-place editing; the original is backed up on the first same-path mutation. If the PDF is already signed, the fill is appended as an incremental update so the bytes existing signatures cover are not changed; a field a signature locks, a signature field itself, and a certified PDF that permits no changes are refused. All paths must be absolute paths on the user's local machine, NOT Claude container paths (/mnt/...).",
+        description: "Fill a PDF form with provided data and save it. output_path may be the same as pdf_path for in-place editing; the original is backed up on the first same-path mutation. If the PDF is already signed, the fill is appended as an incremental update so the bytes existing signatures cover are not changed, and a value it replaces stays in the file's earlier revision; a field a signature locks, a signature field itself, and a certified PDF that permits no changes are refused. All paths must be absolute paths on the user's local machine, NOT Claude container paths (/mnt/...).",
         inputSchema: {
           type: "object",
           properties: {
@@ -3653,7 +3661,7 @@ async function listTools(request) {
       },
       {
         name: "bulk_fill_from_csv",
-        description: "Fill multiple PDFs using data from a CSV file. A signed template is filled by appending an incremental update to each copy, so the bytes its signature covers are not changed. Output filenames must be unique. New outputs need no identity; every existing destination requires one exact entry in expected_output_identities. Any missing, stale, unrelated, or duplicate identity or any row failure aborts the whole batch.",
+        description: "Fill multiple PDFs using data from a CSV file. A signed template is filled by appending an incremental update to each copy, so the bytes its signature covers are not changed and a value a fill replaces stays in the earlier revision. Output filenames must be unique. New outputs need no identity; every existing destination requires one exact entry in expected_output_identities. Any missing, stale, unrelated, or duplicate identity or any row failure aborts the whole batch.",
         inputSchema: {
           type: "object",
           properties: {
@@ -3756,7 +3764,7 @@ async function listTools(request) {
       },
       {
         name: "fill_with_profile",
-        description: "Fill a PDF using a saved profile. A signed PDF is filled by appending an incremental update, so the bytes its signatures cover are not changed.",
+        description: "Fill a PDF using a saved profile. A signed PDF is filled by appending an incremental update, so the bytes its signatures cover are not changed and a value it replaces stays in the earlier revision.",
         inputSchema: {
           type: "object",
           properties: {
@@ -5419,6 +5427,7 @@ async function handleToolCall(request) {
           expectedOutputIdentities,
         );
         let bulkSaveMode = "rewrite";
+        let bulkHistoryKept = [];
         const results = await runPdfLibMutation({
           operation: "bulk_fill_from_csv",
           sources: [bindRecoveredMutationSource(recoveredInput)],
@@ -5430,6 +5439,7 @@ async function handleToolCall(request) {
             throw new Error("Bulk fill worker returned an incomplete batch.");
           }
           bulkSaveMode = result.save_mode;
+          bulkHistoryKept = result.history_kept_fields ?? [];
           if (pendingOutputs.length === 0) return [];
           const atomicEntries = pendingOutputs.map((entry, index) => ({
             ...entry,
@@ -5454,6 +5464,7 @@ async function handleToolCall(request) {
 
         const bulkSaveNotice = bulkSaveMode === "incremental"
           ? "\nThe template was signed, so each fill was appended as an incremental update; in every output its signature still covers the template's original, unchanged bytes."
+            + historyKeptNotice(bulkHistoryKept)
           : "";
         const resultLines = results.map(result => {
           const marker = result.status === "error" ? "✗" : result.status === "warning" ? "!" : "✓";

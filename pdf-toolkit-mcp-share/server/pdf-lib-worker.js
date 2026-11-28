@@ -42,6 +42,7 @@ import {
   stampSignatureOnPage,
   stampTextOnPage,
   validatePdfFormFields,
+  dropUnreferencedObjects,
 } from "./helpers.js";
 import {
   AccessibilityInspectionError,
@@ -2044,6 +2045,11 @@ export async function savePdfDocumentSafely(document, options = {}) {
       ))) {
     throw new TypeError("Saved-output postconditions are invalid.");
   }
+  // pdf-lib's save() regenerates any changed field appearance, as a new
+  // object, before writing. Do it here instead, so the purge below sees the
+  // document exactly as it will be written.
+  const form = document.formCache.getValue();
+  if (form) form.updateFieldAppearances();
   try {
     await document.flush();
   } catch {
@@ -2080,6 +2086,7 @@ export async function savePdfDocumentSafely(document, options = {}) {
       "Mutation introduced or altered a standards-defined null reference",
     );
   }
+  dropUnreferencedObjects(document);
   const bytes = await document.save({ addDefaultPage: false });
   let verified;
   let graphAfterSave;
@@ -2424,7 +2431,7 @@ async function fillAndSave(protection, sourceBytes, fieldData) {
     const expectedPageRotations = normalizedPageRotations(document);
     const fill = fillFields(document, fieldData);
     const bytes = await savePdfDocumentSafely(document, { expectedPageCount, expectedPageRotations });
-    return { bytes, fill, saveMode: "rewrite", signaturesKept: 0, formInfo: formInfo(document) };
+    return { bytes, fill, saveMode: "rewrite", signaturesKept: 0, historyKeptFields: [], formInfo: formInfo(document) };
   }
   const names = state.signed.map(entry => entry.name).join(", ");
   if ((protection.sources.get(sourceBytes) ?? null) !== null) {
@@ -2466,6 +2473,9 @@ async function fillAndSave(protection, sourceBytes, fieldData) {
   const expectedPageCount = document.getPageCount();
   const expectedPageRotations = normalizedPageRotations(document);
   const owners = fieldObjectOwners(document);
+  // An appended update keeps the earlier revision, so a value this fill
+  // replaces stays in the file; the reply names those fields.
+  const historyKeptFields = fieldsWithReplacedValues(document, fieldData);
   const fill = fillFields(document, fieldData);
   if (fill.filledFields.length === 0) {
     throw new Error(`No requested field could be filled, so nothing was appended. ${fill.errors.join(" ")}`.trim());
@@ -2505,8 +2515,55 @@ async function fillAndSave(protection, sourceBytes, fieldData) {
     fill,
     saveMode: "incremental",
     signaturesKept: state.signed.length,
+    historyKeptFields: historyKeptFields.filter(name => fill.filledFields.includes(name)),
     formInfo: formInfo(saved.verified),
   };
+}
+
+/**
+ * The requested fields whose current value the fill would replace or clear.
+ * A field that is empty, or already holds the requested value, is not one.
+ * A field whose value cannot be read counts as replaced.
+ */
+function fieldsWithReplacedValues(document, data) {
+  const form = document.getForm();
+  const replaced = [];
+  for (const [fieldName, value] of Object.entries(data ?? {})) {
+    let field;
+    try {
+      field = form.getField(fieldName);
+    } catch {
+      continue;
+    }
+    try {
+      const name = field.constructor.name;
+      let current;
+      let next;
+      if (name.includes("TextField")) {
+        current = field.getText() ?? "";
+        next = String(value ?? "");
+      } else if (name.includes("CheckBox")) {
+        current = field.isChecked() ? "on" : "";
+        next = isCheckedValue(value) ? "on" : "";
+      } else if (name.includes("RadioGroup")) {
+        current = field.getSelected() ?? "";
+        next = String(value);
+      } else if (name.includes("Dropdown") || name.includes("OptionList")) {
+        current = field.getSelected().join("\n");
+        next = String(value);
+      } else {
+        continue;
+      }
+      if (current !== "" && current !== next) replaced.push(fieldName);
+    } catch {
+      replaced.push(fieldName);
+    }
+  }
+  return replaced;
+}
+
+function isCheckedValue(value) {
+  return value === true || value === "true" || value === "yes" || value === "1" || value === 1;
 }
 
 /**
@@ -2572,7 +2629,7 @@ function fillFields(document, data, { objectErrors = false } = {}) {
       const name = field.constructor.name;
       if (name.includes("TextField")) field.setText(String(value ?? ""));
       else if (name.includes("CheckBox")) {
-        if (value === true || value === "true" || value === "yes" || value === "1" || value === 1) field.check();
+        if (isCheckedValue(value)) field.check();
         else field.uncheck();
       } else if (name.includes("RadioGroup")) field.select(String(value));
       else if (name.includes("Dropdown") || name.includes("OptionList")) field.select(String(value));
@@ -2750,18 +2807,21 @@ async function execute(request, protection) {
       ...filled.fill,
       save_mode: filled.saveMode,
       signatures_kept: filled.signaturesKept,
+      history_kept_fields: filled.historyKeptFields,
       form_info: filled.formInfo,
     };
   } else if (request.operation === "bulk_fill_from_csv") {
     const rows = [];
+    const historyKept = new Set();
     let saveMode = "rewrite";
     for (const record of options.records) {
       const filled = await fillAndSave(protection, sourceBytes[0], record);
       outputs.push(filled.bytes);
       rows.push(filled.fill);
       saveMode = filled.saveMode;
+      for (const name of filled.historyKeptFields) historyKept.add(name);
     }
-    result = { rows, save_mode: saveMode };
+    result = { rows, save_mode: saveMode, history_kept_fields: [...historyKept] };
   } else if (request.operation === "merge_pdfs") {
     const target = await PDFDocument.create();
     const metadata = [];
