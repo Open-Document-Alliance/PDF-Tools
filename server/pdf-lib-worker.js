@@ -2703,6 +2703,8 @@ function contentShowsSomething(text) {
       if (content > 0) sawString = true;
       continue;
     }
+    // A stray close paren means the strings are not what they seem: fail safe.
+    if (char === ")") return true;
     if (char === "<" && text[index + 1] === "<") { index += 2; continue; }
     if (char === ">" && text[index + 1] === ">") { index += 2; continue; }
     if (char === "<") {

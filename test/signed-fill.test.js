@@ -455,6 +455,9 @@ describe("filling signed and unsigned forms (stdio)", () => {
     // An unterminated string hides the rest of the stream, so it counts as shown.
     const unterminated = await textWithAppearance("unterminated", () => ["BT (UNTERMINATED-SENTINEL-3 Tj ET"]);
     expect((await fillOutcome(unterminated, "new", { t: "New" })).structured.save_mode).toBe("rewrite");
+    // A stray close paren after a string counts as shown too.
+    const stray = await textWithAppearance("stray", () => ["BT (STRAY-SENTINEL-4)) Tj ET"]);
+    expect((await fillOutcome(stray, "new", { t: "New" })).structured.save_mode).toBe("rewrite");
     // Text drawn by a form XObject the appearance paints with Do.
     const xobject = await textWithAppearance("xobject", context => {
       const inner = context.register(context.stream("BT /F1 10 Tf 2 5 Td (XOBJECT-SENTINEL-2) Tj ET", {
