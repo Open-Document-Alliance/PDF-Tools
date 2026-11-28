@@ -2698,6 +2698,8 @@ function contentShowsSomething(text) {
         content += 1;
         index += 1;
       }
+      // An unterminated string hides the rest of the stream: fail safe.
+      if (depth > 0) return true;
       if (content > 0) sawString = true;
       continue;
     }
@@ -2705,9 +2707,9 @@ function contentShowsSomething(text) {
     if (char === ">" && text[index + 1] === ">") { index += 2; continue; }
     if (char === "<") {
       const end = text.indexOf(">", index + 1);
-      const body = text.slice(index + 1, end < 0 ? length : end);
-      if (/[0-9A-Fa-f]/.test(body)) sawString = true;
-      index = end < 0 ? length : end + 1;
+      if (end < 0) return true;
+      if (/[0-9A-Fa-f]/.test(text.slice(index + 1, end))) sawString = true;
+      index = end + 1;
       continue;
     }
     if (char === "[" || char === "]" || char === "{" || char === "}") { index += 1; continue; }
