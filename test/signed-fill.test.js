@@ -14,6 +14,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { inflateSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -85,6 +86,34 @@ function signatureField(doc) {
   const fields = doc.context.lookup(doc.catalog.lookup(PDFName.of("AcroForm")).get(PDFName.of("Fields")));
   return fields.asArray().map(ref => doc.context.lookup(ref))
     .find(field => field.get(PDFName.of("FT")) === PDFName.of("Sig"));
+}
+
+/**
+ * Whether a value appears anywhere in a PDF: in the raw bytes or in any
+ * stream inflated, as Latin-1 text or as a hex string in Latin-1 or UTF-16BE.
+ * pdf-lib writes a field's value as a UTF-16BE hex string and keeps most
+ * objects in compressed object streams, so a plain byte search would miss it.
+ */
+function findsValue(bytes, value) {
+  const latin = Buffer.from(value, "latin1");
+  const utf16 = Buffer.from(value, "utf16le").swap16();
+  const needles = [value, latin.toString("hex"), utf16.toString("hex")]
+    .flatMap(needle => [needle, needle.toUpperCase()]);
+  const haystacks = [bytes.toString("latin1")];
+  const text = bytes.toString("latin1");
+  const streamPattern = /stream\r?\n/g;
+  let match;
+  while ((match = streamPattern.exec(text)) !== null) {
+    const start = match.index + match[0].length;
+    const end = text.indexOf("endstream", start);
+    if (end < 0) break;
+    try {
+      haystacks.push(inflateSync(bytes.subarray(start, end)).toString("latin1"));
+    } catch {
+      // Not a Flate stream, or not one that ends where endstream begins.
+    }
+  }
+  return haystacks.some(haystack => needles.some(needle => haystack.includes(needle)));
 }
 
 async function textValue(file, name) {
@@ -277,19 +306,81 @@ describe("filling signed and unsigned forms (stdio)", () => {
     expect(await textValue(structured.results[0].output_path, "full_name")).toBe("Example, Jane");
   });
 
-  it("still rewrites an unsigned form, and no longer reports a non-fillable field as filled", async () => {
+  it("appends a fresh fill of an unsigned form, and no longer reports a non-fillable field as filled", async () => {
     const doc = await PDFDocument.create();
     const page = doc.addPage([400, 400]);
     const form = doc.getForm();
     form.createTextField("name").addToPage(page, { x: 20, y: 300, width: 200, height: 20 });
     form.createButton("submit").addToPage("Submit", page, { x: 20, y: 250, width: 80, height: 20 });
     const source = path.join(directory, "unsigned.pdf");
+    const output = path.join(directory, "unsigned-out.pdf");
     await fs.writeFile(source, await doc.save());
-    const { structured } = await succeed("fill_pdf", {
-      pdf_path: source, output_path: path.join(directory, "unsigned-out.pdf"), field_data: { name: "A", submit: "x" },
+    const { structured, text } = await succeed("fill_pdf", {
+      pdf_path: source, output_path: output, field_data: { name: "A", submit: "x" },
     });
-    expect(structured).toMatchObject({ save_mode: "rewrite", signatures_kept: 0, filled_fields: ["name"] });
+    expect(structured).toMatchObject({ save_mode: "incremental", signatures_kept: 0, filled_fields: ["name"] });
     expect(structured.fill_errors.join(" ")).toMatch(/'submit': is not a fillable field/);
+    expect(text).toMatch(/appended as an incremental update: the original file's bytes are unchanged/);
+    // The original bytes are an exact prefix of the output, and the output is longer.
+    const original = new Uint8Array(await fs.readFile(source));
+    const filled = new Uint8Array(await fs.readFile(output));
+    expect(filled.length).toBeGreaterThan(original.length);
+    expect(Buffer.from(filled.subarray(0, original.length)).equals(Buffer.from(original))).toBe(true);
+    expect(await textValue(output, "name")).toBe("A");
+  });
+
+  it("rewrites a correction as one revision, so the replaced value is nowhere in the output", async () => {
+    const OLD = "OLD-VALUE-SENTINEL-7";
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([400, 400]);
+    const form = doc.getForm();
+    form.createTextField("name").addToPage(page, { x: 20, y: 300, width: 200, height: 20 });
+    form.createTextField("company").addToPage(page, { x: 20, y: 250, width: 200, height: 20 });
+    const source = path.join(directory, "correction-source.pdf");
+    const first = path.join(directory, "correction-first.pdf");
+    const corrected = path.join(directory, "correction-final.pdf");
+    await fs.writeFile(source, await doc.save());
+    // A fresh fill appends, so the file now has an appended revision holding OLD.
+    const firstFill = await succeed("fill_pdf", { pdf_path: source, output_path: first, field_data: { name: OLD } });
+    expect(firstFill.structured.save_mode).toBe("incremental");
+    // The search below does find OLD while a revision holds it.
+    expect(findsValue(await fs.readFile(first), OLD)).toBe(true);
+    // Correcting it replaces an existing value: rewritten, and the reply says why.
+    const { structured, text } = await succeed("fill_pdf", {
+      pdf_path: first, output_path: corrected, field_data: { name: "Corrected Name", company: "Example Widgets LLC" },
+    });
+    expect(structured).toMatchObject({ save_mode: "rewrite", filled_fields: ["name", "company"] });
+    expect(text).toMatch(/replaced or cleared existing field values, so the file was rewritten as a single revision/);
+    const bytes = await fs.readFile(corrected);
+    expect(findsValue(bytes, OLD)).toBe(false);
+    expect(bytes.toString("latin1").match(/%%EOF/g)).toHaveLength(1);
+    expect(await textValue(corrected, "name")).toBe("Corrected Name");
+    expect(await textValue(corrected, "company")).toBe("Example Widgets LLC");
+  });
+
+  it("treats clearing a value, or unchecking a box, as replacing it", async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([400, 400]);
+    const form = doc.getForm();
+    const name = form.createTextField("name");
+    name.addToPage(page, { x: 20, y: 300, width: 200, height: 20 });
+    name.setText("Prefilled");
+    const agree = form.createCheckBox("agree");
+    agree.addToPage(page, { x: 20, y: 250, width: 20, height: 20 });
+    agree.check();
+    const source = path.join(directory, "clearing.pdf");
+    await fs.writeFile(source, await doc.save());
+    for (const [field_data, label] of [[{ name: "" }, "cleared"], [{ agree: false }, "unchecked"]]) {
+      const { structured } = await succeed("fill_pdf", {
+        pdf_path: source, output_path: path.join(directory, `clearing-${label}.pdf`), field_data,
+      });
+      expect(structured.save_mode, label).toBe("rewrite");
+    }
+    // Setting a field to the value it already holds replaces nothing.
+    const { structured } = await succeed("fill_pdf", {
+      pdf_path: source, output_path: path.join(directory, "clearing-same.pdf"), field_data: { name: "Prefilled", agree: true },
+    });
+    expect(structured.save_mode).toBe("incremental");
   });
 
   it("an empty signature field is not a signature: stamping text is not refused", async () => {

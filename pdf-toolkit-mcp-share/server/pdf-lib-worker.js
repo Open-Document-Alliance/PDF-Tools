@@ -2407,8 +2407,18 @@ function assertMayResave(document, allowResign, noun = "modify") {
 }
 
 /**
- * Fill a form and save it. A document without a signature is rewritten as
- * before. A signed document is filled by appending an incremental update, so
+ * Fill a form and save it. With appendUnsigned (fill_pdf, fill_with_profile),
+ * a document without a signature is filled by appending an incremental
+ * update when it is not encrypted and the fill sets only fields that are
+ * empty or already hold the requested value; the original bytes stay a
+ * prefix of the output. A fill that replaces or clears an existing value is
+ * rewritten instead, because an appended update would keep the replaced value
+ * in the file's earlier revision; the rewrite writes only the live document,
+ * so no earlier revision survives. saveReason says why a fill was rewritten.
+ * Without appendUnsigned (bulk fills), an unsigned document is rewritten as
+ * before.
+ *
+ * A signed document is filled by appending an incremental update, so
  * every byte a signature covers stays where it was and the signature keeps
  * verifying; ISO 32000 lets an approval signature, and a certification at
  * DocMDP level 2 or 3, survive a form fill made that way. What it cannot
@@ -2416,15 +2426,47 @@ function assertMayResave(document, allowResign, noun = "modify") {
  * signature's /Lock covers, writing a signature field itself, and an
  * encrypted signed document (an update would need the document's own keys).
  */
-async function fillAndSave(protection, sourceBytes, fieldData) {
-  let document = await loadMutationSource(protection, sourceBytes);
+async function fillAndSave(protection, sourceBytes, fieldData, { appendUnsigned = false } = {}) {
+  const document = await loadMutationSource(protection, sourceBytes);
   const state = inspectSignatureState(document);
   if (state.signed.length === 0) {
+    let saveReason = null;
+    if (appendUnsigned) {
+      if ((protection.sources.get(sourceBytes) ?? null) !== null) {
+        saveReason = "encrypted";
+      } else if (fieldsWithReplacedValues(document, fieldData).length > 0) {
+        saveReason = "replaces_existing_values";
+      } else {
+        try {
+          return await appendFill(protection, sourceBytes, fieldData, state);
+        } catch {
+          // Nothing depends on an unsigned source's bytes staying put, so a
+          // fill that cannot be appended faithfully (a damaged cross-reference,
+          // an object pdf-lib touched outside the requested fields) is
+          // rewritten, as fills always were; saveReason says so.
+          saveReason = "append_refused";
+        }
+      }
+    }
+    const replacesValues = saveReason === "replaces_existing_values"
+      || (saveReason === "encrypted" && fieldsWithReplacedValues(document, fieldData).length > 0);
     const expectedPageCount = document.getPageCount();
     const expectedPageRotations = normalizedPageRotations(document);
     const fill = fillFields(document, fieldData);
+    // A fill that set nothing was not refused an append; there was nothing to append.
+    if (fill.filledFields.length === 0) saveReason = null;
+    if (replacesValues) {
+      // pdf-lib gives a regenerated appearance a new object and still writes
+      // the old one, which draws the replaced value, and keeps any object an
+      // earlier revision left unreferenced. Build the appearances now, then
+      // drop every object the document no longer reaches, so the rewrite
+      // holds no earlier value.
+      const form = document.getForm();
+      form.updateFieldAppearances(form.getDefaultFont());
+      dropUnreachableObjects(document);
+    }
     const bytes = await savePdfDocumentSafely(document, { expectedPageCount, expectedPageRotations });
-    return { bytes, fill, saveMode: "rewrite", signaturesKept: 0, formInfo: formInfo(document) };
+    return { bytes, fill, saveMode: "rewrite", saveReason, signaturesKept: 0, formInfo: formInfo(document) };
   }
   const names = state.signed.map(entry => entry.name).join(", ");
   if ((protection.sources.get(sourceBytes) ?? null) !== null) {
@@ -2459,9 +2501,19 @@ async function fillAndSave(protection, sourceBytes, fieldData) {
       );
     }
   }
+  return await appendFill(protection, sourceBytes, fieldData, state);
+}
+
+/**
+ * Fill by appending an incremental update. The update may change only the
+ * requested fields' objects, plus the document's modification dates; any
+ * other change throws and nothing is written.
+ */
+async function appendFill(protection, sourceBytes, fieldData, state) {
+  const names = state.signed.map(entry => entry.name).join(", ");
   // Start again from the bytes on disk: the first load rewrote Producer and
   // ModDate, and an update must not carry changes nobody asked for.
-  document = await loadMutationSource(protection, sourceBytes, { updateMetadata: false });
+  const document = await loadMutationSource(protection, sourceBytes, { updateMetadata: false });
   const snapshot = snapshotIndirectObjects(document, sourceBytes);
   const expectedPageCount = document.getPageCount();
   const expectedPageRotations = normalizedPageRotations(document);
@@ -2504,9 +2556,89 @@ async function fillAndSave(protection, sourceBytes, fieldData) {
     bytes: saved.bytes,
     fill,
     saveMode: "incremental",
+    saveReason: null,
     signaturesKept: state.signed.length,
     formInfo: formInfo(saved.verified),
   };
+}
+
+/**
+ * The requested fields whose current value the fill would replace or clear.
+ * A field that is empty, or already holds the requested value, is not one.
+ * A field whose value cannot be read counts as replaced, so the fill is
+ * rewritten rather than risk keeping an earlier value in the file.
+ */
+function fieldsWithReplacedValues(document, data) {
+  const form = document.getForm();
+  const replaced = [];
+  for (const [fieldName, value] of Object.entries(data ?? {})) {
+    let field;
+    try {
+      field = form.getField(fieldName);
+    } catch {
+      continue;
+    }
+    try {
+      const name = field.constructor.name;
+      let current;
+      let next;
+      if (name.includes("TextField")) {
+        current = field.getText() ?? "";
+        next = String(value ?? "");
+      } else if (name.includes("CheckBox")) {
+        current = field.isChecked() ? "on" : "";
+        next = isCheckedValue(value) ? "on" : "";
+      } else if (name.includes("RadioGroup")) {
+        current = field.getSelected() ?? "";
+        next = String(value);
+      } else if (name.includes("Dropdown") || name.includes("OptionList")) {
+        current = field.getSelected().join("\n");
+        next = String(value);
+      } else {
+        continue;
+      }
+      if (current !== "" && current !== next) replaced.push(fieldName);
+    } catch {
+      replaced.push(fieldName);
+    }
+  }
+  return replaced;
+}
+
+/**
+ * Delete every indirect object the trailer (Root, Info, Encrypt) no longer
+ * reaches, so a rewrite writes only the live document.
+ */
+function dropUnreachableObjects(document) {
+  const context = document.context;
+  const reached = new Set();
+  const pending = [];
+  const follow = value => {
+    if (value instanceof PDFRef) {
+      const key = value.toString();
+      if (reached.has(key)) return;
+      reached.add(key);
+      const object = context.lookup(value);
+      if (object !== undefined) pending.push(object);
+    } else if (value instanceof PDFDict || value instanceof PDFArray || value instanceof PDFStream) {
+      pending.push(value);
+    }
+  };
+  const trailer = context.trailerInfo;
+  for (const root of [trailer.Root, trailer.Info, trailer.Encrypt]) if (root) follow(root);
+  while (pending.length > 0) {
+    const object = pending.pop();
+    if (object instanceof PDFStream) follow(object.dict);
+    else if (object instanceof PDFDict) for (const value of object.values()) follow(value);
+    else if (object instanceof PDFArray) for (const value of object.asArray()) follow(value);
+  }
+  for (const [ref] of [...context.enumerateIndirectObjects()]) {
+    if (!reached.has(ref.toString())) context.delete(ref);
+  }
+}
+
+function isCheckedValue(value) {
+  return value === true || value === "true" || value === "yes" || value === "1" || value === 1;
 }
 
 /**
@@ -2572,7 +2704,7 @@ function fillFields(document, data, { objectErrors = false } = {}) {
       const name = field.constructor.name;
       if (name.includes("TextField")) field.setText(String(value ?? ""));
       else if (name.includes("CheckBox")) {
-        if (value === true || value === "true" || value === "yes" || value === "1" || value === 1) field.check();
+        if (isCheckedValue(value)) field.check();
         else field.uncheck();
       } else if (name.includes("RadioGroup")) field.select(String(value));
       else if (name.includes("Dropdown") || name.includes("OptionList")) field.select(String(value));
@@ -2744,11 +2876,12 @@ async function execute(request, protection) {
   } else if (["inspect_pdf_form", "inspect_import_pdf", "read_pdf_fields", "validate_pdf", "extract_to_csv"].includes(request.operation)) {
     result = await inspectFormSource(sourceBytes[0], request.sources[0], request.operation, request.password);
   } else if (["fill_pdf", "fill_with_profile"].includes(request.operation)) {
-    const filled = await fillAndSave(protection, sourceBytes[0], options.field_data);
+    const filled = await fillAndSave(protection, sourceBytes[0], options.field_data, { appendUnsigned: true });
     outputs = [filled.bytes];
     result = {
       ...filled.fill,
       save_mode: filled.saveMode,
+      save_reason: filled.saveReason,
       signatures_kept: filled.signaturesKept,
       form_info: filled.formInfo,
     };

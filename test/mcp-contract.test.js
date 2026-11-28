@@ -270,7 +270,11 @@ const EXAMPLE_PDF = path.join(REPO_ROOT, "example-fw9.pdf");
 // Inputs, outputs and annotations unchanged. Replaces bc056a750057bae630f7afe6538ba693246366264766402afb2470aef5a68aff.
 // 2026-11-25: set_pdf_metadata is not idempotent (each call appends a
 // revision), so idempotentHint is false. Replaces 6d6259aabe43bf7760c8ef1fe5a156dfcaab7aa2032b00f4e4b9b2d9043c1bf7.
-const TOOL_CONTRACT_SHA256 = "ecdc9b1be2eee776e2aaf40f8802674f1721593d5f3eae393abaf1218845c06a";
+// 2026-11-28: fill_pdf and fill_with_profile say a fresh fill is appended and
+// a fill that replaces or clears a value, or of an encrypted PDF, is
+// rewritten as a single revision. Inputs, outputs and annotations unchanged.
+// Replaces ecdc9b1be2eee776e2aaf40f8802674f1721593d5f3eae393abaf1218845c06a.
+const TOOL_CONTRACT_SHA256 = "19af651cac98dc489d2d1834b294add0ecd3dec42a1e68ad55f715b71fa89c40";
 
 const CLOSED_READ = Object.freeze({
   readOnlyHint: true,
