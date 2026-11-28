@@ -26,7 +26,7 @@ import {
 } from "pdf-lib";
 import { buildIncrementalUpdate, snapshotIndirectObjects } from "../server/incremental-update.js";
 import { dropUnreferencedObjects } from "../server/helpers.js";
-import { executePdfLibMutationRequest } from "../server/pdf-lib-worker.js";
+import { enforceSafeParsedPdfGraph, executePdfLibMutationRequest } from "../server/pdf-lib-worker.js";
 
 const EARLIER_FIELD = "EARLIER-FIELD-SENTINEL-41";
 const EARLIER_TITLE = "EARLIER-TITLE-SENTINEL-73";
@@ -136,7 +136,16 @@ async function fileWithHistory() {
   const field = document.getForm().createTextField("Name");
   field.addToPage(document.getPage(0), { x: 50, y: 700, width: 300, height: 20 });
   field.setText(EARLIER_FIELD);
-  const first = new Uint8Array(await document.save({ useObjectStreams: false }));
+  // The earlier appearance also points at an object that does not exist (a
+  // standards-defined null). Once the next revision leaves it unreferenced, it
+  // must still go.
+  document.getForm().updateFieldAppearances();
+  const earlierAppearance = document.context.lookup(
+    field.acroField.getWidgets()[0].getNormalAppearance(),
+  );
+  const resources = earlierAppearance.dict.lookup(PDFName.of("Resources"), PDFDict);
+  resources.set(PDFName.of("ExtGState"), document.context.obj({ G1: document.context.nextRef() }));
+  const first = new Uint8Array(await document.save({ useObjectStreams: false, updateFieldAppearances: false }));
   const revised = await PDFDocument.load(first, { updateMetadata: false });
   const snapshot = snapshotIndirectObjects(revised, first);
   const form = revised.getForm();
@@ -250,6 +259,8 @@ describe("a rewrite keeps no earlier value", () => {
     const document = await PDFDocument.load(bytes, { updateMetadata: false });
     expect(document.getTitle()).toBe("Current Title");
     expect(document.getForm().getTextField("Name").getText()).toBe(CURRENT_FIELD);
+    // The earlier appearance is unreferenced and points at a missing object.
+    expect(enforceSafeParsedPdfGraph(document).spec_null_orphan_edges).toBeGreaterThan(0);
     expect(dropUnreferencedObjects(document)).toBeGreaterThanOrEqual(2);
   });
 
@@ -282,16 +293,19 @@ describe("a rewrite keeps no earlier value", () => {
     }
   }, 60_000);
 
-  it("keeps an unreferenced object that holds a null reference, and what it reaches", async () => {
+  it("deletes every unreferenced object, including one that points at a missing object", async () => {
     const document = await PDFDocument.create();
     document.addPage([200, 200]);
     const context = document.context;
     const reached = context.register(context.obj({ Kind: PDFName.of("Reached") }));
     const holder = context.register(context.obj({ Missing: context.nextRef(), Next: reached }));
     const plain = context.register(context.obj({ Kind: PDFName.of("Plain") }));
-    expect(dropUnreferencedObjects(document)).toBe(1);
-    expect(context.lookup(holder, PDFDict)).toBeDefined();
-    expect(context.lookup(reached, PDFDict)).toBeDefined();
+    const kept = context.register(context.obj({ Kind: PDFName.of("Kept") }));
+    document.catalog.set(PDFName.of("KeptHere"), kept);
+    expect(dropUnreferencedObjects(document)).toBe(3);
+    expect(context.lookup(holder)).toBeUndefined();
+    expect(context.lookup(reached)).toBeUndefined();
     expect(context.lookup(plain)).toBeUndefined();
+    expect(context.lookup(kept, PDFDict)).toBeDefined();
   });
 });
