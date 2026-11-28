@@ -432,6 +432,77 @@ describe("filling signed and unsigned forms (stdio)", () => {
     }
   });
 
+  it("counts a value drawn through nested parentheses, a form XObject, a one-stream box or /I", async () => {
+    const textWithAppearance = async (label, build) => {
+      const doc = await PDFDocument.create();
+      const field = doc.getForm().createTextField("t");
+      field.addToPage(doc.addPage([400, 400]), { x: 20, y: 300, width: 200, height: 20 });
+      const context = doc.context;
+      const [content, resources] = build(context);
+      const appearance = context.stream(content, {
+        Type: "XObject", Subtype: "Form", BBox: [0, 0, 200, 20], ...(resources ? { Resources: resources } : {}),
+      });
+      field.acroField.getWidgets()[0].dict.set(PDFName.of("AP"), context.obj({ N: context.register(appearance) }));
+      const source = path.join(directory, `drawn-${label}.pdf`);
+      await fs.writeFile(source, await doc.save({ useObjectStreams: false, updateFieldAppearances: false }));
+      return source;
+    };
+    // A literal string with balanced, unescaped parentheses.
+    const nested = await textWithAppearance("nested", () => ["BT /F1 10 Tf 2 5 Td (NESTED-SENTINEL-1 (Jr)) Tj ET"]);
+    const nestedOut = await fillOutcome(nested, "new", { t: "New" });
+    expect(nestedOut.structured.save_mode).toBe("rewrite");
+    expect(findsValue(nestedOut.bytes, "NESTED-SENTINEL-1")).toBe(false);
+    // Text drawn by a form XObject the appearance paints with Do.
+    const xobject = await textWithAppearance("xobject", context => {
+      const inner = context.register(context.stream("BT /F1 10 Tf 2 5 Td (XOBJECT-SENTINEL-2) Tj ET", {
+        Type: "XObject", Subtype: "Form", BBox: [0, 0, 200, 20],
+      }));
+      return ["/X1 Do", context.obj({ XObject: { X1: inner } })];
+    });
+    const xobjectOut = await fillOutcome(xobject, "new", { t: "New" });
+    expect(xobjectOut.structured.save_mode).toBe("rewrite");
+
+    // A checkbox whose normal appearance is one stream, with no /AS or /V.
+    const box = await PDFDocument.create();
+    const boxField = box.getForm().createCheckBox("agree");
+    boxField.addToPage(box.addPage([400, 400]), { x: 20, y: 300, width: 20, height: 20 });
+    const boxWidget = boxField.acroField.getWidgets()[0];
+    const tick = box.context.register(box.context.stream("0 0 m 20 20 l S", {
+      Type: "XObject", Subtype: "Form", BBox: [0, 0, 20, 20],
+    }));
+    boxWidget.dict.set(PDFName.of("AP"), box.context.obj({ N: tick }));
+    boxWidget.dict.delete(PDFName.of("AS"));
+    boxField.acroField.dict.delete(PDFName.of("V"));
+    const boxPath = path.join(directory, "checkbox-one-stream.pdf");
+    await fs.writeFile(boxPath, await box.save({ useObjectStreams: false, updateFieldAppearances: false }));
+    expect((await fillOutcome(boxPath, "uncheck", { agree: false })).structured.save_mode).toBe("rewrite");
+
+    // A list box selected only through /I.
+    const list = await PDFDocument.create();
+    const listField = list.getForm().createOptionList("l");
+    listField.addOptions(["p", "q"]);
+    listField.addToPage(list.addPage([400, 400]), { x: 20, y: 200, width: 80, height: 60 });
+    listField.acroField.dict.delete(PDFName.of("V"));
+    listField.acroField.dict.set(PDFName.of("I"), list.context.obj([0]));
+    const listPath = path.join(directory, "list-indices.pdf");
+    await fs.writeFile(listPath, await list.save({ useObjectStreams: false }));
+    expect((await fillOutcome(listPath, "q", { l: "q" })).structured.save_mode).toBe("rewrite");
+
+    // A radio group whose /V and a widget's /AS disagree.
+    const radioDoc = await PDFDocument.create();
+    const radioPage = radioDoc.addPage([400, 400]);
+    const radio = radioDoc.getForm().createRadioGroup("r");
+    radio.addOptionToPage("a", radioPage, { x: 20, y: 350, width: 15, height: 15 });
+    radio.addOptionToPage("b", radioPage, { x: 50, y: 350, width: 15, height: 15 });
+    radio.select("a");
+    const [first, second] = radio.acroField.getWidgets();
+    first.dict.set(PDFName.of("AS"), PDFName.of("Off"));
+    second.dict.set(PDFName.of("AS"), second.getOnValue());
+    const radioPath = path.join(directory, "radio-disagree.pdf");
+    await fs.writeFile(radioPath, await radioDoc.save({ useObjectStreams: false, updateFieldAppearances: false }));
+    expect((await fillOutcome(radioPath, "a", { r: "a" })).structured.save_mode).toBe("rewrite");
+  });
+
   it("rewrites when an appearance is too large or cannot be read", async () => {
     for (const kind of ["oversized", "unreadable"]) {
       const doc = await PDFDocument.create();

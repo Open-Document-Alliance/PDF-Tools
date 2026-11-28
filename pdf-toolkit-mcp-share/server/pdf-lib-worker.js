@@ -2634,6 +2634,12 @@ function fillReplacesValue(field, value) {
     const rawOn = raw instanceof PDFName && raw !== OFF_STATE;
     const states = widgets.map(widget => widget.getAppearanceState());
     const anyOn = states.some(state => state instanceof PDFName && state !== OFF_STATE);
+    // A widget whose normal appearance is one stream, not a set of states,
+    // always draws it, so it shows whatever that stream shows.
+    const singleAppearance = widgets.some(widget => (
+      widget.dict.context.lookup(widget.getNormalAppearance()) instanceof PDFStream
+    ));
+    if (singleAppearance) return true;
     if (!rawOn && !anyOn) return false;
     // Something is on. Only a request for exactly that state, with every
     // widget showing either Off or the field's own value, changes nothing.
@@ -2648,15 +2654,81 @@ function fillReplacesValue(field, value) {
   else return false;
   const next = name.includes("TextField") ? String(value ?? "") : String(value);
   if (current !== "") return current !== next;
+  if (name.includes("OptionList")) {
+    // A list box can be selected through /I alone, with no /V.
+    const indices = field.acroField.dict.lookup(PDFName.of("I"));
+    return indices instanceof PDFArray && indices.size() > 0;
+  }
   // No value in /V. A text field or combo box whose appearance still draws
-  // text shows a value that a fill would replace.
-  if (name.includes("OptionList")) return false;
+  // something shows a value that a fill would replace.
   return widgets.some(widgetDrawsText);
 }
 
-// Text-showing operators with a non-empty operand: (..) or <..> before Tj, ' or ",
-// or an array holding one before TJ.
-const SHOWN_TEXT_PATTERN = /(?:\((?:[^)\\]|\\.)+\)|<[\s0-9A-Fa-f]*[0-9A-Fa-f][\s0-9A-Fa-f]*>)\s*(?:Tj|'|")|\[[^\]]*(?:\((?:[^)\\]|\\.)+\)|<[\s0-9A-Fa-f]*[0-9A-Fa-f][\s0-9A-Fa-f]*>)[^\]]*\]\s*TJ/;
+const TEXT_SHOWING_OPERATORS = new Set(["Tj", "TJ", "'", "\""]);
+
+/**
+ * Whether a content stream draws anything that could show a value: a text
+ * operator after a non-empty string operand, a form XObject or image (Do), or
+ * an inline image (BI). A small lexer, so that balanced parentheses and
+ * escapes inside a literal string cannot hide a string from the scan.
+ */
+function contentShowsSomething(text) {
+  let sawString = false;
+  let index = 0;
+  const length = text.length;
+  const isWhite = code => code === 0 || code === 9 || code === 10 || code === 12 || code === 13 || code === 32;
+  const isDelimiter = char => "()<>[]{}/%".includes(char);
+  while (index < length) {
+    const char = text[index];
+    const code = text.charCodeAt(index);
+    if (isWhite(code)) { index += 1; continue; }
+    if (char === "%") {
+      while (index < length && text[index] !== "\n" && text[index] !== "\r") index += 1;
+      continue;
+    }
+    if (char === "(") {
+      let depth = 1;
+      let content = 0;
+      index += 1;
+      while (index < length && depth > 0) {
+        const inner = text[index];
+        if (inner === "\\") { index += 2; content += 1; continue; }
+        if (inner === "(") depth += 1;
+        else if (inner === ")") { depth -= 1; if (depth === 0) { index += 1; break; } }
+        content += 1;
+        index += 1;
+      }
+      if (content > 0) sawString = true;
+      continue;
+    }
+    if (char === "<" && text[index + 1] === "<") { index += 2; continue; }
+    if (char === ">" && text[index + 1] === ">") { index += 2; continue; }
+    if (char === "<") {
+      const end = text.indexOf(">", index + 1);
+      const body = text.slice(index + 1, end < 0 ? length : end);
+      if (/[0-9A-Fa-f]/.test(body)) sawString = true;
+      index = end < 0 ? length : end + 1;
+      continue;
+    }
+    if (char === "[" || char === "]" || char === "{" || char === "}") { index += 1; continue; }
+    if (char === "/") {
+      index += 1;
+      while (index < length && !isWhite(text.charCodeAt(index)) && !isDelimiter(text[index])) index += 1;
+      continue;
+    }
+    // A number or an operator: read the token.
+    let end = index;
+    while (end < length && !isWhite(text.charCodeAt(end)) && !isDelimiter(text[end])) end += 1;
+    if (end === index) end += 1;
+    const token = text.slice(index, end);
+    index = end;
+    if (/^[+\-.\d]/.test(token)) continue;
+    if (token === "Do" || token === "BI") return true;
+    if (TEXT_SHOWING_OPERATORS.has(token) && sawString) return true;
+    sawString = false;
+  }
+  return false;
+}
 
 function widgetDrawsText(widget) {
   const context = widget.dict.context;
@@ -2670,7 +2742,7 @@ function widgetDrawsText(widget) {
     const bytes = boundedAppearanceBytes(stream);
     // An appearance that cannot be read cheaply counts as showing a value, so
     // the fill is rewritten rather than appended over it.
-    return bytes === null || SHOWN_TEXT_PATTERN.test(Buffer.from(bytes).toString("latin1"));
+    return bytes === null || contentShowsSomething(Buffer.from(bytes).toString("latin1"));
   });
 }
 
