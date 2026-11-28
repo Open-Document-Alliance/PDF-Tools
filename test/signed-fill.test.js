@@ -181,6 +181,19 @@ describe("filling signed and unsigned forms (stdio)", () => {
     await expectSignatureVerifies(output, directory, skip);
   });
 
+  it("says when a signed fill replaces a value, because the earlier revision keeps it", async () => {
+    const source = path.join(directory, "signed-replace.pdf");
+    const output = path.join(directory, "signed-replace-out.pdf");
+    await fs.copyFile(SIGNED_FIXTURE, source);
+    const { text, structured } = await succeed("fill_pdf", {
+      pdf_path: source, output_path: output, field_data: { full_name: "Jane Q. Example", company: "Renamed LLC" },
+    });
+    expect(structured.save_mode).toBe("incremental");
+    expect(text).toMatch(/The earlier value of 'company' remains in the file's earlier revision/);
+    expect(text).not.toMatch(/'full_name' remains/);
+    expect(await textValue(output, "company")).toBe("Renamed LLC");
+  });
+
   it("fills a signed form in place, keeping a backup", async ({ skip }) => {
     const file = path.join(directory, "in-place.pdf");
     await fs.copyFile(SIGNED_FIXTURE, file);

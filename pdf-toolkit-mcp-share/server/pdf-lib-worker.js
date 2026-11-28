@@ -42,6 +42,7 @@ import {
   stampSignatureOnPage,
   stampTextOnPage,
   validatePdfFormFields,
+  dropUnreferencedObjects,
 } from "./helpers.js";
 import {
   AccessibilityInspectionError,
@@ -2044,6 +2045,11 @@ export async function savePdfDocumentSafely(document, options = {}) {
       ))) {
     throw new TypeError("Saved-output postconditions are invalid.");
   }
+  // pdf-lib's save() regenerates any changed field appearance, as a new
+  // object, before writing. Do it here instead, so the purge below sees the
+  // document exactly as it will be written.
+  const form = document.formCache.getValue();
+  if (form) form.updateFieldAppearances();
   try {
     await document.flush();
   } catch {
@@ -2080,6 +2086,7 @@ export async function savePdfDocumentSafely(document, options = {}) {
       "Mutation introduced or altered a standards-defined null reference",
     );
   }
+  dropUnreferencedObjects(document);
   const bytes = await document.save({ addDefaultPage: false });
   let verified;
   let graphAfterSave;
@@ -2448,25 +2455,13 @@ async function fillAndSave(protection, sourceBytes, fieldData, { appendUnsigned 
         }
       }
     }
-    const replacesValues = saveReason === "replaces_existing_values"
-      || (saveReason === "encrypted" && fieldsWithReplacedValues(document, fieldData).length > 0);
     const expectedPageCount = document.getPageCount();
     const expectedPageRotations = normalizedPageRotations(document);
     const fill = fillFields(document, fieldData);
     // A fill that set nothing was not refused an append; there was nothing to append.
     if (fill.filledFields.length === 0) saveReason = null;
-    if (replacesValues) {
-      // pdf-lib gives a regenerated appearance a new object and still writes
-      // the old one, which draws the replaced value, and keeps any object an
-      // earlier revision left unreferenced. Build the appearances now, then
-      // drop every object the document no longer reaches, so the rewrite
-      // holds no earlier value.
-      const form = document.getForm();
-      form.updateFieldAppearances(form.getDefaultFont());
-      dropUnreachableObjects(document);
-    }
     const bytes = await savePdfDocumentSafely(document, { expectedPageCount, expectedPageRotations });
-    return { bytes, fill, saveMode: "rewrite", saveReason, signaturesKept: 0, formInfo: formInfo(document) };
+    return { bytes, fill, saveMode: "rewrite", saveReason, signaturesKept: 0, historyKeptFields: [], formInfo: formInfo(document) };
   }
   const names = state.signed.map(entry => entry.name).join(", ");
   if ((protection.sources.get(sourceBytes) ?? null) !== null) {
@@ -2518,6 +2513,9 @@ async function appendFill(protection, sourceBytes, fieldData, state) {
   const expectedPageCount = document.getPageCount();
   const expectedPageRotations = normalizedPageRotations(document);
   const owners = fieldObjectOwners(document);
+  // An appended update keeps the earlier revision, so a value this fill
+  // replaces stays in the file; the reply names those fields.
+  const historyKeptFields = fieldsWithReplacedValues(document, fieldData);
   const fill = fillFields(document, fieldData);
   if (fill.filledFields.length === 0) {
     throw new Error(`No requested field could be filled, so nothing was appended. ${fill.errors.join(" ")}`.trim());
@@ -2558,6 +2556,7 @@ async function appendFill(protection, sourceBytes, fieldData, state) {
     saveMode: "incremental",
     saveReason: null,
     signaturesKept: state.signed.length,
+    historyKeptFields: historyKeptFields.filter(name => fill.filledFields.includes(name)),
     formInfo: formInfo(saved.verified),
   };
 }
@@ -2603,38 +2602,6 @@ function fieldsWithReplacedValues(document, data) {
     }
   }
   return replaced;
-}
-
-/**
- * Delete every indirect object the trailer (Root, Info, Encrypt) no longer
- * reaches, so a rewrite writes only the live document.
- */
-function dropUnreachableObjects(document) {
-  const context = document.context;
-  const reached = new Set();
-  const pending = [];
-  const follow = value => {
-    if (value instanceof PDFRef) {
-      const key = value.toString();
-      if (reached.has(key)) return;
-      reached.add(key);
-      const object = context.lookup(value);
-      if (object !== undefined) pending.push(object);
-    } else if (value instanceof PDFDict || value instanceof PDFArray || value instanceof PDFStream) {
-      pending.push(value);
-    }
-  };
-  const trailer = context.trailerInfo;
-  for (const root of [trailer.Root, trailer.Info, trailer.Encrypt]) if (root) follow(root);
-  while (pending.length > 0) {
-    const object = pending.pop();
-    if (object instanceof PDFStream) follow(object.dict);
-    else if (object instanceof PDFDict) for (const value of object.values()) follow(value);
-    else if (object instanceof PDFArray) for (const value of object.asArray()) follow(value);
-  }
-  for (const [ref] of [...context.enumerateIndirectObjects()]) {
-    if (!reached.has(ref.toString())) context.delete(ref);
-  }
 }
 
 function isCheckedValue(value) {
@@ -2883,18 +2850,21 @@ async function execute(request, protection) {
       save_mode: filled.saveMode,
       save_reason: filled.saveReason,
       signatures_kept: filled.signaturesKept,
+      history_kept_fields: filled.historyKeptFields,
       form_info: filled.formInfo,
     };
   } else if (request.operation === "bulk_fill_from_csv") {
     const rows = [];
+    const historyKept = new Set();
     let saveMode = "rewrite";
     for (const record of options.records) {
       const filled = await fillAndSave(protection, sourceBytes[0], record);
       outputs.push(filled.bytes);
       rows.push(filled.fill);
       saveMode = filled.saveMode;
+      for (const name of filled.historyKeptFields) historyKept.add(name);
     }
-    result = { rows, save_mode: saveMode };
+    result = { rows, save_mode: saveMode, history_kept_fields: [...historyKept] };
   } else if (request.operation === "merge_pdfs") {
     const target = await PDFDocument.create();
     const metadata = [];
