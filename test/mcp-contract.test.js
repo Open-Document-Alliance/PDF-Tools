@@ -277,7 +277,11 @@ const EXAMPLE_PDF = path.join(REPO_ROOT, "example-fw9.pdf");
 // a fill that replaces or clears a value, or of an encrypted PDF, is
 // rewritten as a single revision. Inputs, outputs and annotations unchanged.
 // Replaces 23ac27e1521bbe22bf536e0c8c4b93003c7dd448b9c37cbe19959176e93065ee.
-const TOOL_CONTRACT_SHA256 = "b656ffdcbb0cb7a14581edf94ce0e9d64182126e4aebd74af50fc259213184d6";
+// 2026-11-28: fill_pdf and fill_with_profile outputs carry save_reason (null,
+// or why the fill was rewritten), and their descriptions name the
+// damaged-structure fallback. Inputs and annotations unchanged.
+// Replaces b656ffdcbb0cb7a14581edf94ce0e9d64182126e4aebd74af50fc259213184d6.
+const TOOL_CONTRACT_SHA256 = "713174e9b3ae9d4ec5b0ec270a5afdcb92aa47e924358fcb74e5eee8e7cef8ae";
 
 const CLOSED_READ = Object.freeze({
   readOnlyHint: true,
