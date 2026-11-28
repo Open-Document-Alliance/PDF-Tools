@@ -2,8 +2,9 @@
 // shows, whether in an appearance stream an edit replaced or in an object an
 // earlier revision left unreferenced. Every mutation runs here on a
 // file whose history holds sentinel values, and each output is searched for
-// them: in the raw bytes, in every inflated stream, and in a qpdf --qdf walk of
-// the objects. A rewrite must not contain them. An appended update keeps the
+// them: in the raw bytes, in every inflated stream, in a walk of every object
+// pdf-lib parses, and (where the qpdf command is installed) in a qpdf --qdf
+// walk. A rewrite must not contain them. An appended update keeps the
 // earlier revision by design, so it still does, and the test says so.
 
 import { execFileSync } from "node:child_process";
@@ -13,7 +14,16 @@ import os from "node:os";
 import path from "node:path";
 import { inflateSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
-import { PDFDict, PDFDocument, PDFName, PDFString } from "pdf-lib";
+import {
+  PDFArray,
+  PDFDict,
+  PDFDocument,
+  PDFHexString,
+  PDFName,
+  PDFStream,
+  PDFString,
+  decodePDFRawStream,
+} from "pdf-lib";
 import { buildIncrementalUpdate, snapshotIndirectObjects } from "../server/incremental-update.js";
 import { dropUnreferencedObjects } from "../server/helpers.js";
 import { executePdfLibMutationRequest } from "../server/pdf-lib-worker.js";
@@ -44,11 +54,15 @@ afterEach(async () => {
  * field value as UTF-16BE hex and keeps most objects in compressed object
  * streams, so a plain byte search alone would miss it).
  */
-function findsValue(bytes, value) {
+function needlesFor(value) {
   const latin = Buffer.from(value, "latin1");
   const utf16 = Buffer.from(value, "utf16le").swap16();
-  const needles = [value, latin.toString("hex"), utf16.toString("hex")]
+  return [value, latin.toString("hex"), utf16.toString("hex")]
     .flatMap(needle => [needle, needle.toUpperCase()]);
+}
+
+function findsValue(bytes, value) {
+  const needles = needlesFor(value);
   const text = bytes.toString("latin1");
   const haystacks = [text];
   const streamPattern = /stream\r?\n/g;
@@ -64,6 +78,38 @@ function findsValue(bytes, value) {
     }
   }
   return haystacks.some(haystack => needles.some(needle => haystack.includes(needle)));
+}
+
+/**
+ * The same search over every indirect object pdf-lib parses from the output,
+ * referenced or not: decoded string values, and every stream decoded through
+ * its filters. Runs everywhere; the qpdf walk below needs the qpdf command.
+ */
+async function objectWalkFindsValue(bytes, value) {
+  const document = await PDFDocument.load(bytes, { updateMetadata: false });
+  // A content stream draws text as a hex string in the font's encoding.
+  const needles = needlesFor(value);
+  const found = text => typeof text === "string" && needles.some(needle => text.includes(needle));
+  const pending = [];
+  for (const [, object] of document.context.enumerateIndirectObjects()) pending.push(object);
+  while (pending.length > 0) {
+    const object = pending.pop();
+    if (object instanceof PDFString || object instanceof PDFHexString) {
+      if (found(object.decodeText())) return true;
+    } else if (object instanceof PDFStream) {
+      pending.push(object.dict);
+      try {
+        if (found(Buffer.from(decodePDFRawStream(object).decode()).toString("latin1"))) return true;
+      } catch {
+        // A filter pdf-lib does not decode; the raw search covers its bytes.
+      }
+    } else if (object instanceof PDFDict) {
+      for (const entry of object.values()) pending.push(entry);
+    } else if (object instanceof PDFArray) {
+      for (const entry of object.asArray()) pending.push(entry);
+    }
+  }
+  return false;
 }
 
 /** The same search over qpdf's uncompressed, one-object-per-entry rewrite. */
@@ -197,6 +243,9 @@ describe("a rewrite keeps no earlier value", () => {
     expect(findsValue(bytes, EARLIER_FIELD)).toBe(true);
     expect(findsValue(bytes, EARLIER_TITLE)).toBe(true);
     expect(findsValue(bytes, CURRENT_FIELD)).toBe(true);
+    // The object walk sees the unreferenced earlier objects too.
+    expect(await objectWalkFindsValue(bytes, EARLIER_FIELD)).toBe(true);
+    expect(await objectWalkFindsValue(bytes, EARLIER_TITLE)).toBe(true);
     // pdf-lib keeps the unreferenced objects when it loads the file.
     const document = await PDFDocument.load(bytes, { updateMetadata: false });
     expect(document.getTitle()).toBe("Current Title");
@@ -218,11 +267,13 @@ describe("a rewrite keeps no earlier value", () => {
       }
       expect(findsValue(output, EARLIER_FIELD), `${operation}: earlier field value`).toBe(false);
       expect(findsValue(output, EARLIER_TITLE), `${operation}: earlier title`).toBe(false);
+      expect(await objectWalkFindsValue(output, EARLIER_FIELD), `${operation}: object walk`).toBe(false);
+      expect(await objectWalkFindsValue(output, EARLIER_TITLE), `${operation}: object walk`).toBe(false);
+      // qpdf writes only referenced objects, so its walk checks what a reader
+      // reaches; the two searches above also see unreferenced objects.
       if (QPDF) {
         expect(await qpdfWalkFindsValue(output, EARLIER_FIELD, root)).toBe(false);
         expect(await qpdfWalkFindsValue(output, EARLIER_TITLE, root)).toBe(false);
-      } else if (process.env.CI) {
-        throw new Error("qpdf is required in CI for the object walk");
       }
       // A fill replaces the current value too, so that one is gone as well.
       if (operation.includes("fill") || operation === "prepare_signing_packet") {
