@@ -611,7 +611,7 @@ import { describeOutlineReport } from "./outline-carry.js";
 // rewritten, and the reply says why.
 const FILL_REWRITE_REASONS = {
   replaces_existing_values: "The fill replaced or cleared existing field values, so the file was rewritten as a "
-    + "single revision: the earlier values are not kept anywhere in it.",
+    + "single revision: the earlier revision is not kept.",
   encrypted: "The PDF is encrypted, so the file was rewritten with its protection restored rather than appended to.",
   append_refused: "The fill could not be appended to this PDF's existing structure, so the file was rewritten.",
 };
@@ -625,7 +625,8 @@ function fillSaveNotice(result) {
   }
   if (result.save_mode === "incremental") {
     return "\nThe fill was appended as an incremental update: the original file's bytes are unchanged at the start "
-      + "of the output.";
+      + "of the output."
+      + (result.prior_revisions_kept ? " Earlier revisions already in the file are kept." : "");
   }
   const reason = FILL_REWRITE_REASONS[result.save_reason];
   return reason ? `\n${reason}` : "";
@@ -3588,7 +3589,7 @@ async function listTools(request) {
       },
       {
         name: "fill_pdf",
-        description: "Fill a PDF form with provided data and save it. output_path may be the same as pdf_path for in-place editing; the original is backed up on the first same-path mutation. The fill is appended as an incremental update, leaving the original bytes unchanged, unless it replaces or clears an existing value or the PDF is encrypted; then the file is rewritten as a single revision, so replaced values are not kept. If the PDF is already signed, the fill is always appended so the bytes existing signatures cover are not changed, and a value it replaces stays in the file's earlier revision; a field a signature locks, a signature field itself, and a certified PDF that permits no changes are refused. All paths must be absolute paths on the user's local machine, NOT Claude container paths (/mnt/...).",
+        description: "Fill a PDF form with provided data and save it. output_path may be the same as pdf_path for in-place editing; the original is backed up on the first same-path mutation. The fill is appended as an incremental update, leaving the original bytes unchanged, unless it replaces or clears an existing value, the PDF is encrypted, or its structure cannot take an appended update; then the file is rewritten as a single revision, without the earlier revision. If the PDF is already signed, the fill is always appended so the bytes existing signatures cover are not changed, and a value it replaces stays in the file's earlier revision; a field a signature locks, a signature field itself, and a certified PDF that permits no changes are refused. All paths must be absolute paths on the user's local machine, NOT Claude container paths (/mnt/...).",
         inputSchema: {
           type: "object",
           properties: {
@@ -3780,7 +3781,7 @@ async function listTools(request) {
       },
       {
         name: "fill_with_profile",
-        description: "Fill a PDF using a saved profile. The fill is appended as an incremental update, leaving the original bytes unchanged, unless it replaces or clears an existing value or the PDF is encrypted; then the file is rewritten as a single revision. A signed PDF is always filled by appending, so the bytes its signatures cover are not changed and a value it replaces stays in the earlier revision.",
+        description: "Fill a PDF using a saved profile. The fill is appended as an incremental update, leaving the original bytes unchanged, unless it replaces or clears an existing value, the PDF is encrypted, or its structure cannot take an appended update; then the file is rewritten as a single revision. A signed PDF is always filled by appending, so the bytes its signatures cover are not changed and a value it replaces stays in the earlier revision.",
         inputSchema: {
           type: "object",
           properties: {
@@ -5278,6 +5279,7 @@ async function handleToolCall(request) {
               filled_fields: filledFields,
               fill_errors: errors,
               save_mode: result.save_mode,
+              save_reason: result.save_reason ?? null,
               signatures_kept: result.signatures_kept,
             },
           });
@@ -5588,6 +5590,7 @@ async function handleToolCall(request) {
               filled_fields: result.filledFields,
               fill_errors: result.errors,
               save_mode: result.save_mode,
+              save_reason: result.save_reason ?? null,
               signatures_kept: result.signatures_kept,
             },
           });

@@ -18,7 +18,7 @@ import { inflateSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { PDFDocument, PDFName, PDFString } from "pdf-lib";
+import { PDFDocument, PDFHexString, PDFName, PDFString } from "pdf-lib";
 import { validateStructuredToolResult } from "../server/output-schemas.js";
 import {
   buildIncrementalUpdate,
@@ -362,13 +362,149 @@ describe("filling signed and unsigned forms (stdio)", () => {
     const { structured, text } = await succeed("fill_pdf", {
       pdf_path: first, output_path: corrected, field_data: { name: "Corrected Name", company: "Example Widgets LLC" },
     });
-    expect(structured).toMatchObject({ save_mode: "rewrite", filled_fields: ["name", "company"] });
+    expect(structured).toMatchObject({
+      save_mode: "rewrite", save_reason: "replaces_existing_values", filled_fields: ["name", "company"],
+    });
     expect(text).toMatch(/replaced or cleared existing field values, so the file was rewritten as a single revision/);
     const bytes = await fs.readFile(corrected);
     expect(findsValue(bytes, OLD)).toBe(false);
     expect(bytes.toString("latin1").match(/%%EOF/g)).toHaveLength(1);
     expect(await textValue(corrected, "name")).toBe("Corrected Name");
     expect(await textValue(corrected, "company")).toBe("Example Widgets LLC");
+  });
+
+  async function fillOutcome(source, label, field_data) {
+    const output = path.join(directory, `${path.basename(source, ".pdf")}-${label}.pdf`);
+    const { structured, text } = await succeed("fill_pdf", { pdf_path: source, output_path: output, field_data });
+    return { structured, text, bytes: await fs.readFile(output) };
+  }
+
+  it("counts a value a widget shows, not only /V", async () => {
+    // A checkbox whose two widgets turn on as /A and /B, with /V /B.
+    const group = await PDFDocument.create();
+    const groupPage = group.addPage([400, 400]);
+    const box = group.getForm().createCheckBox("grp");
+    box.addToPage(groupPage, { x: 20, y: 300, width: 20, height: 20 });
+    box.addToPage(groupPage, { x: 60, y: 300, width: 20, height: 20 });
+    box.acroField.getWidgets().forEach((widget, index) => {
+      const name = index === 0 ? "A" : "B";
+      const appearances = widget.dict.lookup(PDFName.of("AP"));
+      for (const key of ["N", "D"]) {
+        const states = appearances.lookup(PDFName.of(key));
+        if (!states) continue;
+        const on = states.get(PDFName.of("Yes"));
+        states.delete(PDFName.of("Yes"));
+        states.set(PDFName.of(name), on);
+      }
+      widget.dict.set(PDFName.of("AS"), PDFName.of(index === 1 ? "B" : "Off"));
+    });
+    box.acroField.dict.set(PDFName.of("V"), PDFName.of("B"));
+    const groupPath = path.join(directory, "checkbox-group.pdf");
+    await fs.writeFile(groupPath, await group.save({ useObjectStreams: false }));
+    for (const [value, label] of [[true, "check"], [false, "uncheck"]]) {
+      expect((await fillOutcome(groupPath, label, { grp: value })).structured.save_mode, label).toBe("rewrite");
+    }
+
+    // A checkbox shown checked (/AS /Yes) with no /V.
+    const shown = await PDFDocument.create();
+    const shownBox = shown.getForm().createCheckBox("agree");
+    shownBox.addToPage(shown.addPage([400, 400]), { x: 20, y: 300, width: 20, height: 20 });
+    shownBox.check();
+    shownBox.acroField.dict.delete(PDFName.of("V"));
+    const shownPath = path.join(directory, "checkbox-shown.pdf");
+    await fs.writeFile(shownPath, await shown.save({ useObjectStreams: false }));
+    expect((await fillOutcome(shownPath, "uncheck", { agree: false })).structured.save_mode).toBe("rewrite");
+
+    // A text field whose appearance draws a value its /V does not hold.
+    for (const mode of ["absent", "empty"]) {
+      const doc = await PDFDocument.create();
+      const field = doc.getForm().createTextField("t");
+      field.addToPage(doc.addPage([400, 400]), { x: 20, y: 300, width: 200, height: 20 });
+      field.setText("SHOWN-VALUE-SENTINEL-5");
+      doc.getForm().updateFieldAppearances();
+      if (mode === "absent") field.acroField.dict.delete(PDFName.of("V"));
+      else field.acroField.dict.set(PDFName.of("V"), PDFString.of(""));
+      const source = path.join(directory, `text-shown-${mode}.pdf`);
+      await fs.writeFile(source, await doc.save({ useObjectStreams: false, updateFieldAppearances: false }));
+      const { structured, bytes } = await fillOutcome(source, "new", { t: "New" });
+      expect(structured.save_mode, mode).toBe("rewrite");
+      expect(findsValue(bytes, "SHOWN-VALUE-SENTINEL-5"), mode).toBe(false);
+    }
+  });
+
+  it("counts an inherited value, and says only that the earlier revision is gone", async () => {
+    const doc = await PDFDocument.create();
+    const field = doc.getForm().createTextField("p.k");
+    field.addToPage(doc.addPage([400, 400]), { x: 20, y: 300, width: 200, height: 20 });
+    const parent = doc.context.lookup(field.acroField.dict.get(PDFName.of("Parent")));
+    parent.set(PDFName.of("V"), PDFHexString.fromText("Inherited"));
+    parent.set(PDFName.of("FT"), PDFName.of("Tx"));
+    const source = path.join(directory, "inherited.pdf");
+    await fs.writeFile(source, await doc.save({ useObjectStreams: false }));
+    const { structured, text } = await fillOutcome(source, "new", { "p.k": "New" });
+    expect(structured).toMatchObject({ save_mode: "rewrite", save_reason: "replaces_existing_values" });
+    expect(text).toMatch(/rewritten as a single revision: the earlier revision is not kept/);
+  });
+
+  it("appends a fresh radio, dropdown or list choice, and rewrites a changed one", async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([400, 400]);
+    const form = doc.getForm();
+    const radio = form.createRadioGroup("r");
+    radio.addOptionToPage("a", page, { x: 20, y: 350, width: 15, height: 15 });
+    radio.addOptionToPage("b", page, { x: 50, y: 350, width: 15, height: 15 });
+    radio.select("a");
+    const freshRadio = form.createRadioGroup("r2");
+    freshRadio.addOptionToPage("a", page, { x: 20, y: 320, width: 15, height: 15 });
+    freshRadio.addOptionToPage("b", page, { x: 50, y: 320, width: 15, height: 15 });
+    const dropdown = form.createDropdown("d");
+    dropdown.addOptions(["x", "y"]);
+    dropdown.addToPage(page, { x: 20, y: 280, width: 80, height: 20 });
+    dropdown.select("x");
+    const freshDropdown = form.createDropdown("d2");
+    freshDropdown.addOptions(["x", "y"]);
+    freshDropdown.addToPage(page, { x: 120, y: 280, width: 80, height: 20 });
+    const list = form.createOptionList("l");
+    list.addOptions(["p", "q", "s"]);
+    list.enableMultiselect();
+    list.addToPage(page, { x: 20, y: 200, width: 80, height: 60 });
+    list.select(["p", "q"]);
+    const freshList = form.createOptionList("l2");
+    freshList.addOptions(["p", "q", "s"]);
+    freshList.enableMultiselect();
+    freshList.addToPage(page, { x: 120, y: 200, width: 80, height: 60 });
+    const source = path.join(directory, "choices.pdf");
+    await fs.writeFile(source, await doc.save());
+    const cases = [
+      [{ r: "b" }, "radio-replace", "rewrite"],
+      [{ r: "a" }, "radio-same", "incremental"],
+      [{ r2: "b" }, "radio-fresh", "incremental"],
+      [{ d: "y" }, "dropdown-replace", "rewrite"],
+      [{ d: "x" }, "dropdown-same", "incremental"],
+      [{ d2: "y" }, "dropdown-fresh", "incremental"],
+      [{ l: "p" }, "list-narrow", "rewrite"],
+      [{ l2: "q" }, "list-fresh", "incremental"],
+    ];
+    for (const [field_data, label, expected] of cases) {
+      expect((await fillOutcome(source, label, field_data)).structured.save_mode, label).toBe(expected);
+    }
+  });
+
+  it("says a fresh append keeps the revisions the file already had", async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([400, 400]);
+    const form = doc.getForm();
+    form.createTextField("first").addToPage(page, { x: 20, y: 300, width: 200, height: 20 });
+    form.createTextField("second").addToPage(page, { x: 20, y: 250, width: 200, height: 20 });
+    const source = path.join(directory, "revisions.pdf");
+    await fs.writeFile(source, await doc.save());
+    const once = await fillOutcome(source, "once", { first: "One" });
+    expect(once.structured).toMatchObject({ save_mode: "incremental", save_reason: null });
+    expect(once.text).not.toMatch(/Earlier revisions already in the file are kept/);
+    const appended = path.join(directory, "revisions-once.pdf");
+    const twice = await fillOutcome(appended, "twice", { second: "Two" });
+    expect(twice.structured.save_mode).toBe("incremental");
+    expect(twice.text).toMatch(/Earlier revisions already in the file are kept/);
   });
 
   it("treats clearing a value, or unchecking a box, as replacing it", async () => {

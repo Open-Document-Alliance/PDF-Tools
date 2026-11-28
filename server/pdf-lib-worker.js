@@ -2555,6 +2555,8 @@ async function appendFill(protection, sourceBytes, fieldData, state) {
     fill,
     saveMode: "incremental",
     saveReason: null,
+    // The appended update keeps whatever revisions the source already had.
+    priorRevisionsKept: hasEarlierRevision(sourceBytes),
     signaturesKept: state.signed.length,
     historyKeptFields: historyKeptFields.filter(name => fill.filledFields.includes(name)),
     formInfo: formInfo(saved.verified),
@@ -2564,8 +2566,12 @@ async function appendFill(protection, sourceBytes, fieldData, state) {
 /**
  * The requested fields whose current value the fill would replace or clear.
  * A field that is empty, or already holds the requested value, is not one.
- * A field whose value cannot be read counts as replaced, so the fill is
- * rewritten rather than risk keeping an earlier value in the file.
+ * A field counts as holding a value when its /V (inherited or its own) is set,
+ * when any widget's appearance state is not Off, or, for a text field or a
+ * combo box, when a widget's normal appearance draws text: a value a reader
+ * can see is a value, whatever /V says. A field whose state cannot be read
+ * counts as replaced, so the fill is rewritten rather than risk keeping an
+ * earlier value in the file.
  */
 function fieldsWithReplacedValues(document, data) {
   const form = document.getForm();
@@ -2578,30 +2584,68 @@ function fieldsWithReplacedValues(document, data) {
       continue;
     }
     try {
-      const name = field.constructor.name;
-      let current;
-      let next;
-      if (name.includes("TextField")) {
-        current = field.getText() ?? "";
-        next = String(value ?? "");
-      } else if (name.includes("CheckBox")) {
-        current = field.isChecked() ? "on" : "";
-        next = isCheckedValue(value) ? "on" : "";
-      } else if (name.includes("RadioGroup")) {
-        current = field.getSelected() ?? "";
-        next = String(value);
-      } else if (name.includes("Dropdown") || name.includes("OptionList")) {
-        current = field.getSelected().join("\n");
-        next = String(value);
-      } else {
-        continue;
-      }
-      if (current !== "" && current !== next) replaced.push(fieldName);
+      if (fillReplacesValue(field, value)) replaced.push(fieldName);
     } catch {
       replaced.push(fieldName);
     }
   }
   return replaced;
+}
+
+/** Whether the file already ends more than one revision (two %%EOF markers). */
+function hasEarlierRevision(bytes) {
+  const marker = Buffer.from("%%EOF", "latin1");
+  const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const first = buffer.indexOf(marker);
+  return first >= 0 && buffer.indexOf(marker, first + marker.length) >= 0;
+}
+
+const OFF_STATE = PDFName.of("Off");
+
+function fillReplacesValue(field, value) {
+  const name = field.constructor.name;
+  const widgets = field.acroField.getWidgets();
+  if (name.includes("CheckBox") || name.includes("RadioGroup")) {
+    const raw = field.acroField.V();
+    const rawOn = raw instanceof PDFName && raw !== OFF_STATE;
+    const states = widgets.map(widget => widget.getAppearanceState());
+    const anyOn = states.some(state => state instanceof PDFName && state !== OFF_STATE);
+    if (!rawOn && !anyOn) return false;
+    // Something is on. Only a request for exactly that state, with every
+    // widget showing either Off or the field's own value, changes nothing.
+    const consistent = rawOn && states.every(state => !(state instanceof PDFName) || state === OFF_STATE || state === raw);
+    if (!consistent) return true;
+    if (name.includes("CheckBox")) return !(isCheckedValue(value) && field.isChecked());
+    return field.getSelected() !== String(value);
+  }
+  let current;
+  if (name.includes("TextField")) current = field.getText() ?? "";
+  else if (name.includes("Dropdown") || name.includes("OptionList")) current = field.getSelected().join("\n");
+  else return false;
+  const next = name.includes("TextField") ? String(value ?? "") : String(value);
+  if (current !== "") return current !== next;
+  // No value in /V. A text field or combo box whose appearance still draws
+  // text shows a value that a fill would replace.
+  if (name.includes("OptionList")) return false;
+  return widgets.some(widgetDrawsText);
+}
+
+// Text-showing operators with a non-empty operand: (..) or <..> before Tj, ' or ",
+// or an array holding one before TJ.
+const SHOWN_TEXT_PATTERN = /(?:\((?:[^)\\]|\\.)+\)|<[\s0-9A-Fa-f]*[0-9A-Fa-f][\s0-9A-Fa-f]*>)\s*(?:Tj|'|")|\[[^\]]*(?:\((?:[^)\\]|\\.)+\)|<[\s0-9A-Fa-f]*[0-9A-Fa-f][\s0-9A-Fa-f]*>)[^\]]*\]\s*TJ/;
+
+function widgetDrawsText(widget) {
+  const context = widget.dict.context;
+  const normal = context.lookup(widget.getNormalAppearance());
+  const streams = normal instanceof PDFStream
+    ? [normal]
+    : normal instanceof PDFDict
+      ? normal.values().map(entry => context.lookup(entry)).filter(entry => entry instanceof PDFStream)
+      : [];
+  return streams.some(stream => {
+    const bytes = stream instanceof PDFRawStream ? decodePDFRawStream(stream).decode() : stream.getContents();
+    return SHOWN_TEXT_PATTERN.test(Buffer.from(bytes).toString("latin1"));
+  });
 }
 
 function isCheckedValue(value) {
@@ -2849,6 +2893,7 @@ async function execute(request, protection) {
       ...filled.fill,
       save_mode: filled.saveMode,
       save_reason: filled.saveReason,
+      prior_revisions_kept: filled.priorRevisionsKept === true,
       signatures_kept: filled.signaturesKept,
       history_kept_fields: filled.historyKeptFields,
       form_info: filled.formInfo,
