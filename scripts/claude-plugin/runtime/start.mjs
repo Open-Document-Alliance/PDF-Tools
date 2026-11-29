@@ -188,9 +188,12 @@ function lockOwnerIsGone(lockDir) {
 
 // On Windows a directory that was just removed can stay "delete pending" for a
 // moment while another process has it open, and mkdir then fails with EPERM.
-// That means busy, not broken.
-function lockBusy(error) {
-  return error.code === "EEXIST" || (process.platform === "win32" && (error.code === "EPERM" || error.code === "EACCES"));
+// That means busy, not broken, but only briefly: a permission error that lasts
+// is a real one and is reported as such.
+const DELETE_PENDING_MS = 5 * 1000;
+
+function deletePending(error) {
+  return process.platform === "win32" && (error.code === "EPERM" || error.code === "EACCES");
 }
 
 const REMOVE = Object.freeze({ recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
@@ -211,7 +214,7 @@ export function takeOverStaleLock(lockDir) {
   try {
     mkdirSync(takeover);
   } catch (error) {
-    if (!lockBusy(error)) throw error;
+    if (error.code !== "EEXIST" && !deletePending(error)) throw error;
     try {
       if (Date.now() - statSync(takeover).mtimeMs > TAKEOVER_STALE_MS) rmSync(takeover, REMOVE);
     } catch {}
@@ -227,13 +230,21 @@ export function takeOverStaleLock(lockDir) {
 
 export function acquireLock(lockDir, { waitMs = LOCK_WAIT_MS } = {}) {
   const deadline = Date.now() + waitMs;
+  let pendingSince = null;
   for (;;) {
     try {
       mkdirSync(lockDir);
       writeFileSync(path.join(lockDir, "owner"), `${process.pid}\n`);
       return;
     } catch (error) {
-      if (!lockBusy(error)) throw error;
+      if (deletePending(error)) {
+        pendingSince ??= Date.now();
+        if (Date.now() - pendingSince > DELETE_PENDING_MS) throw error;
+      } else if (error.code !== "EEXIST") {
+        throw error;
+      } else {
+        pendingSince = null;
+      }
       if (lockIsStale(lockDir) && takeOverStaleLock(lockDir)) continue;
       if (Date.now() > deadline) throw new Error(`another install still holds ${lockDir}`);
       sleep(500);
