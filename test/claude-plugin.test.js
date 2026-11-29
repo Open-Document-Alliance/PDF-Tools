@@ -24,7 +24,7 @@ import {
   pluginManifest,
   pluginReadme,
 } from "../scripts/build-claude-plugin.mjs";
-import { REVIEWED_CANVAS, acquireLock, hostCanvasPackage, npmCli, releaseLock, unreviewedCanvas } from "../scripts/claude-plugin/runtime/start.mjs";
+import { REVIEWED_CANVAS, acquireLock, hostCanvasPackage, npmCli, releaseLock, takeOverStaleLock, unreviewedCanvas } from "../scripts/claude-plugin/runtime/start.mjs";
 
 const REPO_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const LAUNCHER = path.join(REPO_ROOT, "scripts", "claude-plugin", "runtime", "start.mjs");
@@ -37,7 +37,7 @@ function tempDir(prefix) {
 }
 
 afterEach(() => {
-  while (temporary.length) rmSync(temporary.pop(), { recursive: true, force: true });
+  while (temporary.length) rmSync(temporary.pop(), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 describe("Claude plugin config", () => {
@@ -164,6 +164,15 @@ describe("Claude plugin launcher helpers", () => {
     expect(readFileSync(path.join(lockDir, "owner"), "utf8").trim()).toBe(String(process.pid));
     expect(existsSync(takeover)).toBe(false);
 
+    // Holding the takeover lock, a waiter checks again: a lock that a live
+    // process has recreated since is left in place.
+    expect(takeOverStaleLock(lockDir)).toBe(true);
+    expect(readFileSync(path.join(lockDir, "owner"), "utf8").trim()).toBe(String(process.pid));
+    writeFileSync(path.join(lockDir, "owner"), `${process.ppid}\n`);
+    expect(takeOverStaleLock(lockDir)).toBe(true);
+    expect(existsSync(lockDir)).toBe(true);
+    expect(existsSync(takeover)).toBe(false);
+
     // A lock now owned by someone else is not removed on release.
     writeFileSync(path.join(lockDir, "owner"), `${process.ppid}\n`);
     releaseLock(lockDir);
@@ -254,11 +263,20 @@ describe("Claude plugin launcher", () => {
     const failed = () => logs(data).some(name => /payload file does not match/.test(readFileSync(path.join(data, "runtime", name), "utf8")));
     expect(waitFor(failed)).toBe(true);
 
+    // Repeated failing hook runs keep one log, not one per session.
+    const allFailed = () => logs(data).every(name => /payload file does not match/.test(readFileSync(path.join(data, "runtime", name), "utf8")));
+    for (let n = 0; n < 3; n += 1) {
+      expect(launch(failing.root, data, ["--prepare"]).status).toBe(0);
+      expect(waitFor(() => logs(data).length > 0 && allFailed())).toBe(true);
+      spawnSync(process.execPath, ["-e", "setTimeout(() => {}, 300)"]);
+    }
+    expect(logs(data)).toHaveLength(1);
+
     const { root, digest } = stubPlugin();
     expect(launch(root, data, ["--prepare"]).status).toBe(0);
     const ready = path.join(data, "runtime", digest.slice(0, 16), ".pdf-tools-ready");
     expect(waitFor(() => existsSync(ready) && logs(data).length === 0)).toBe(true);
-  });
+  }, 90000);
 
   it("refuses a payload that does not match its manifest", () => {
     const { root } = stubPlugin();

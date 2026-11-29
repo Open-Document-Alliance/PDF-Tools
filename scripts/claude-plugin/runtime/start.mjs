@@ -186,6 +186,15 @@ function lockOwnerIsGone(lockDir) {
   }
 }
 
+// On Windows a directory that was just removed can stay "delete pending" for a
+// moment while another process has it open, and mkdir then fails with EPERM.
+// That means busy, not broken.
+function lockBusy(error) {
+  return error.code === "EEXIST" || (process.platform === "win32" && (error.code === "EPERM" || error.code === "EACCES"));
+}
+
+const REMOVE = Object.freeze({ recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+
 // An installer that was killed leaves its lock behind; it is taken over at
 // once rather than making every launcher wait out the age limit.
 function lockIsStale(lockDir) {
@@ -197,21 +206,21 @@ function lockIsStale(lockDir) {
 // Remove a stale lock under the takeover lock, checking again once that is
 // held: a waiter that saw the old lock dead must not remove a new one another
 // waiter has just created. Returns false if another waiter is taking over.
-function takeOverStaleLock(lockDir) {
+export function takeOverStaleLock(lockDir) {
   const takeover = `${lockDir}.takeover`;
   try {
     mkdirSync(takeover);
   } catch (error) {
-    if (error.code !== "EEXIST") throw error;
+    if (!lockBusy(error)) throw error;
     try {
-      if (Date.now() - statSync(takeover).mtimeMs > TAKEOVER_STALE_MS) rmSync(takeover, { recursive: true, force: true });
+      if (Date.now() - statSync(takeover).mtimeMs > TAKEOVER_STALE_MS) rmSync(takeover, REMOVE);
     } catch {}
     return false;
   }
   try {
-    if (lockIsStale(lockDir)) rmSync(lockDir, { recursive: true, force: true });
+    if (lockIsStale(lockDir)) rmSync(lockDir, REMOVE);
   } finally {
-    rmSync(takeover, { recursive: true, force: true });
+    rmSync(takeover, REMOVE);
   }
   return true;
 }
@@ -224,7 +233,7 @@ export function acquireLock(lockDir, { waitMs = LOCK_WAIT_MS } = {}) {
       writeFileSync(path.join(lockDir, "owner"), `${process.pid}\n`);
       return;
     } catch (error) {
-      if (error.code !== "EEXIST") throw error;
+      if (!lockBusy(error)) throw error;
       if (lockIsStale(lockDir) && takeOverStaleLock(lockDir)) continue;
       if (Date.now() > deadline) throw new Error(`another install still holds ${lockDir}`);
       sleep(500);
@@ -240,7 +249,7 @@ export function releaseLock(lockDir) {
   } catch {
     return;
   }
-  rmSync(lockDir, { recursive: true, force: true });
+  rmSync(lockDir, REMOVE);
 }
 
 // The canvas package @napi-rs/canvas loads on this machine.
@@ -299,15 +308,21 @@ function renameWithRetry(from, to) {
 // older goes, as do staging folders and logs left by installers that died. A
 // folder that cannot be removed (in use on Windows) stays for the next install
 // to try again; pruning never fails a start.
+function removeDeadLeftovers(runtimeRoot) {
+  let names = [];
+  try { names = readdirSync(runtimeRoot); } catch {}
+  for (const name of names) {
+    const owner = /^\.(?:staging|install)-(\d+)(?:\.log)?$/.exec(name);
+    if (owner && pidIsGone(Number(owner[1]))) {
+      try { rmSync(path.join(runtimeRoot, name), { recursive: true, force: true }); } catch {}
+    }
+  }
+  return names;
+}
+
 function pruneRuntimes(runtimeRoot, keep) {
   try {
-    const names = readdirSync(runtimeRoot);
-    for (const name of names) {
-      const owner = /^\.(?:staging|install)-(\d+)(?:\.log)?$/.exec(name);
-      if (owner && pidIsGone(Number(owner[1]))) {
-        try { rmSync(path.join(runtimeRoot, name), { recursive: true, force: true }); } catch {}
-      }
-    }
+    const names = removeDeadLeftovers(runtimeRoot);
     const others = names
       .filter(name => name !== keep && !name.startsWith("."))
       .map(name => ({ name, mtime: statSync(path.join(runtimeRoot, name)).mtimeMs }))
@@ -442,10 +457,19 @@ function main() {
   const { runtimeRoot, target, ready } = runtimePaths(dataDir, manifest);
 
   // SessionStart hook: never hold up the session. The installer's output goes
-  // to a log in the runtime folder, which stays if the install fails and is
-  // removed by the next install that succeeds.
+  // to a log in the runtime folder, named after the installer so it is kept
+  // while that installer runs. A failed install's log stays until the next
+  // hook run or successful install, so failures never pile up logs.
   if (process.argv.includes("--prepare")) {
-    if (!existsSync(ready)) spawnInstaller(runtimeRoot, path.join(runtimeRoot, `.install-${process.pid}.log`)).unref();
+    if (existsSync(ready)) return;
+    mkdirSync(runtimeRoot, { recursive: true });
+    removeDeadLeftovers(runtimeRoot);
+    const hookLog = path.join(runtimeRoot, `.install-${process.pid}.log`);
+    const installer = spawnInstaller(runtimeRoot, hookLog);
+    installer.unref();
+    if (installer.pid) {
+      try { renameSync(hookLog, path.join(runtimeRoot, `.install-${installer.pid}.log`)); } catch {}
+    }
     return;
   }
   // The detached installer itself.
@@ -456,6 +480,9 @@ function main() {
       log(error.message);
       process.exit(1);
     }
+    // A hook-started installer's log is named after it; once it succeeds the
+    // log has nothing worth keeping.
+    try { rmSync(path.join(runtimeRoot, `.install-${process.pid}.log`), { force: true }); } catch {}
     return;
   }
 
