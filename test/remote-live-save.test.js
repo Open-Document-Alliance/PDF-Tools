@@ -1,13 +1,24 @@
 import { createHash } from "node:crypto";
-import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFHexString, PDFRawStream, PDFStream, PDFString, StandardFonts } from "pdf-lib";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRawStream, PDFRef, PDFStream, PDFString, StandardFonts } from "pdf-lib";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { callTool } from "../remote/server.mjs";
 import { buildIncrementalUpdate, snapshotIndirectObjects } from "../server/incremental-update.js";
 
 // Every hosted tool that returns a PDF saves through remote/live-save.mjs. A
 // value the input once held, and then replaced, must not be anywhere in the
 // output: not in an orphaned appearance stream, not in a field dictionary an
-// earlier writer left behind, and not in replaced document metadata.
+// earlier writer left behind, and not in replaced document metadata. What the
+// output still uses must survive: every reference resolves, fonts are fonts,
+// and the current metadata is kept.
+
+// merge_pdfs fetches its inputs; route that through a stub without egress.
+vi.mock("../remote/fetch-guard.mjs", async importOriginal => {
+  const original = await importOriginal();
+  return { ...original, fetchPdfBytes: (url, options = {}) => original.fetchPdfBytes(url, {
+    ...options, fetchImpl: (...args) => globalThis.fetch(...args),
+  }) };
+});
+afterEach(() => vi.unstubAllGlobals());
 
 const OLD = "SUPERSEDED-VALUE-7Q4";
 const CURRENT = "CURRENT-VALUE-K2M";
@@ -45,6 +56,47 @@ async function locate(bytes, text) {
     if (stringHit(object instanceof PDFStream ? object.dict : object)) found.push(`string ${ref}`);
   }
   return found;
+}
+
+/**
+ * Checks that the output is whole: every reference reachable from the trailer
+ * resolves, every font a page names is a font, and the Info title is the
+ * current one when `title` is given. Page /Annots entries are not counted as
+ * dangling: pdf-lib's own flatten leaves those behind, with or without the purge.
+ */
+async function expectIntact(bytes, { title } = {}) {
+  const document = await PDFDocument.load(bytes, { updateMetadata: false });
+  const { context } = document;
+  const dangling = [];
+  const seen = new Set();
+  const walk = (value, inAnnots = false) => {
+    if (value instanceof PDFRef) {
+      const target = context.lookup(value);
+      if (target === undefined) { if (!inAnnots) dangling.push(value.toString()); return; }
+      if (seen.has(value.toString())) return;
+      seen.add(value.toString());
+      walk(target);
+    } else if (value instanceof PDFStream) {
+      walk(value.dict);
+    } else if (value instanceof PDFDict) {
+      for (const [key, entry] of value.entries()) walk(entry, key === PDFName.of("Annots"));
+    } else if (value instanceof PDFArray) {
+      for (const entry of value.asArray()) walk(entry, inAnnots);
+    }
+  };
+  for (const entry of Object.values(context.trailerInfo)) walk(entry);
+  expect(dangling).toEqual([]);
+  let fonts = 0;
+  for (const page of document.getPages()) {
+    const resources = page.node.Resources();
+    const fontDict = resources?.lookupMaybe(PDFName.of("Font"), PDFDict);
+    for (const [, ref] of fontDict?.entries() ?? []) {
+      expect(context.lookup(ref, PDFDict).get(PDFName.of("Type"))).toBe(PDFName.of("Font"));
+      fonts++;
+    }
+  }
+  expect(fonts).toBeGreaterThan(0);
+  if (title) expect(document.getTitle()).toBe(title);
 }
 
 async function syntheticForm() {
@@ -96,9 +148,10 @@ describe.each(SOURCES)("from %s", (_, build) => {
     source = await build();
     base64 = source.toString("base64");
   });
-  const gone = async bytes => {
+  const gone = async (bytes, { title = "Current title" } = {}) => {
     expect(await locate(bytes, OLD)).toEqual([]);
     expect(await locate(bytes, OLD_TITLE)).toEqual([]);
+    await expectIntact(bytes, { title });
   };
 
   it("the check finds the earlier values in the input", async () => {
@@ -138,6 +191,7 @@ describe.each(SOURCES)("from %s", (_, build) => {
     }));
     expect(await fieldValue(bytes)).toBe(CURRENT);
     expect(await locate(bytes, OLD_KEYWORDS)).toEqual([]);
+    expect(await locate(bytes, "Synthetic Signer")).not.toEqual([]);
     await gone(bytes);
   });
 
@@ -149,7 +203,15 @@ describe.each(SOURCES)("from %s", (_, build) => {
   });
 
   it("select_pdf_pages", async () => {
-    await gone(output(await callTool("select_pdf_pages", { pdf_base64: base64, page_numbers: [1] })));
+    await gone(output(await callTool("select_pdf_pages", { pdf_base64: base64, page_numbers: [1] })), { title: null });
+  });
+
+  it("merge_pdfs", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(source)));
+    const file = id => ({ download_url: `https://93.184.216.34/${id}.pdf`, file_id: id, file_name: `${id}.pdf`, mime_type: "application/pdf" });
+    const bytes = output(await callTool("merge_pdfs", { files: [file("a"), file("b")] }));
+    expect((await PDFDocument.load(bytes)).getPageCount()).toBe(2);
+    await gone(bytes, { title: null });
   });
 
   describe("Lumin preparation", () => {
