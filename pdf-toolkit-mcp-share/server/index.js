@@ -8508,7 +8508,7 @@ function buildPdfToolsServer({ era }) {
   const server = new Server(
     {
       name: "pdf-tools",
-      version: "0.15.0",
+      version: "0.16.0",
     },
     {
       capabilities: {
