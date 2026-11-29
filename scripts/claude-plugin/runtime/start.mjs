@@ -58,7 +58,14 @@ const NPM_TIMEOUT_MS = 10 * 60 * 1000;
 // Longer than a payload copy plus the npm timeout, so a live install is never
 // taken for stale. An installer that died is detected by its PID at once.
 const LOCK_STALE_MS = 30 * 60 * 1000;
-const LOCK_WAIT_MS = 5 * 60 * 1000;
+// A waiter waits as long as a live installer may legitimately hold the lock
+// (the SessionStart hook's install on a slow connection, say), then takes the
+// lock over as stale.
+const LOCK_WAIT_MS = LOCK_STALE_MS + 60 * 1000;
+// Taking over a stale lock is itself done under a short-lived lock, so two
+// waiters cannot both remove and recreate it. Holding that lock takes
+// milliseconds; one older than this was left by a process that died holding it.
+const TAKEOVER_STALE_MS = 10 * 1000;
 
 // The native canvas builds the release reviews (docs/MAINTAINERS.md, "Canvas
 // archive policy"). npm picks the build for this machine from the lockfile;
@@ -179,6 +186,36 @@ function lockOwnerIsGone(lockDir) {
   }
 }
 
+// An installer that was killed leaves its lock behind; it is taken over at
+// once rather than making every launcher wait out the age limit.
+function lockIsStale(lockDir) {
+  let age;
+  try { age = Date.now() - statSync(lockDir).mtimeMs; } catch { return false; }
+  return age > LOCK_STALE_MS || lockOwnerIsGone(lockDir);
+}
+
+// Remove a stale lock under the takeover lock, checking again once that is
+// held: a waiter that saw the old lock dead must not remove a new one another
+// waiter has just created. Returns false if another waiter is taking over.
+function takeOverStaleLock(lockDir) {
+  const takeover = `${lockDir}.takeover`;
+  try {
+    mkdirSync(takeover);
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+    try {
+      if (Date.now() - statSync(takeover).mtimeMs > TAKEOVER_STALE_MS) rmSync(takeover, { recursive: true, force: true });
+    } catch {}
+    return false;
+  }
+  try {
+    if (lockIsStale(lockDir)) rmSync(lockDir, { recursive: true, force: true });
+  } finally {
+    rmSync(takeover, { recursive: true, force: true });
+  }
+  return true;
+}
+
 export function acquireLock(lockDir, { waitMs = LOCK_WAIT_MS } = {}) {
   const deadline = Date.now() + waitMs;
   for (;;) {
@@ -188,15 +225,22 @@ export function acquireLock(lockDir, { waitMs = LOCK_WAIT_MS } = {}) {
       return;
     } catch (error) {
       if (error.code !== "EEXIST") throw error;
-      let age = 0;
-      try { age = Date.now() - statSync(lockDir).mtimeMs; } catch { continue; }
-      // An installer that was killed leaves its lock behind; take it over at
-      // once rather than making every launcher wait out the age limit.
-      if (age > LOCK_STALE_MS || lockOwnerIsGone(lockDir)) { rmSync(lockDir, { recursive: true, force: true }); continue; }
+      if (lockIsStale(lockDir) && takeOverStaleLock(lockDir)) continue;
       if (Date.now() > deadline) throw new Error(`another install still holds ${lockDir}`);
       sleep(500);
     }
   }
+}
+
+// Release only a lock this process still owns. An installer that outlived the
+// age limit may have had its lock taken over, and must not remove the new one.
+export function releaseLock(lockDir) {
+  try {
+    if (Number.parseInt(readFileSync(path.join(lockDir, "owner"), "utf8"), 10) !== process.pid) return;
+  } catch {
+    return;
+  }
+  rmSync(lockDir, { recursive: true, force: true });
 }
 
 // The canvas package @napi-rs/canvas loads on this machine.
@@ -344,7 +388,7 @@ function install(dataDir, manifest) {
     pruneRuntimes(runtimeRoot, path.basename(target));
     return target;
   } finally {
-    rmSync(lockDir, { recursive: true, force: true });
+    releaseLock(lockDir);
   }
 }
 
@@ -397,9 +441,11 @@ function main() {
   }
   const { runtimeRoot, target, ready } = runtimePaths(dataDir, manifest);
 
-  // SessionStart hook: never hold up the session.
+  // SessionStart hook: never hold up the session. The installer's output goes
+  // to a log in the runtime folder, which stays if the install fails and is
+  // removed by the next install that succeeds.
   if (process.argv.includes("--prepare")) {
-    if (!existsSync(ready)) spawnInstaller(runtimeRoot, null).unref();
+    if (!existsSync(ready)) spawnInstaller(runtimeRoot, path.join(runtimeRoot, `.install-${process.pid}.log`)).unref();
     return;
   }
   // The detached installer itself.
