@@ -1,5 +1,5 @@
 test/
-vendor/
+/vendor/
 docs/
 ui/
 dist-ui/
