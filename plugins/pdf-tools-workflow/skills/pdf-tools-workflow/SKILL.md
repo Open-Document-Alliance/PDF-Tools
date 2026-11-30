@@ -85,10 +85,19 @@ configure an MCP server.
    - selected raster regions only when visual evidence is necessary.
 4. State coverage and gaps. PDF Tools has no bundled OCR engine. A textless
    result or page image is not recognized text.
-5. When the user requests recognized text but only a scanned image is
+5. When the user asks for all of a document's text and a page has no text
+   layer, render that page and read it. Include what you can read in the
+   output, in a block marked with the page number and labelled as a visual
+   reading of the rendered page, not OCR and not extracted text. Copy only what
+   the page shows, and mark words you cannot make out as illegible instead of
+   guessing. In the reply, name the pages that came from a visual reading and
+   say to check them against the page where accuracy matters. If the page
+   cannot be read, leave a marked gap in the output and say so.
+6. When the user requests recognized text but only a scanned image is
    available and no OCR engine or recognized-text result exists, a structured
-   planning record reports `OCR_UNAVAILABLE` and `COVERAGE_PARTIAL`. Do not
-   invent a transcription or repeat a text-layer call as if it were OCR.
+   planning record reports `OCR_UNAVAILABLE` and `COVERAGE_PARTIAL`, also when
+   a visual reading was given. Do not invent a transcription or repeat a
+   text-layer call as if it were OCR.
 
 ## 2. Compare
 
