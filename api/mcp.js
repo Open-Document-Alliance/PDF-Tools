@@ -19,7 +19,8 @@ export const config = {
 };
 
 export function POST(request) {
-  return handleMcpFetch(request);
+  // The public route is the only one that offers the Files extension (docs/REMOTE_FILES_PROFILE_2026-11-25.md, decision 4).
+  return handleMcpFetch(request, { files: true });
 }
 
 /** Stateless serving has no session to resume or delete, so say so plainly. */

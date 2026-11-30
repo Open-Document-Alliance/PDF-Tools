@@ -79,7 +79,7 @@ allocation, documentation that matches, and a reproducible deploy.
 
 ## Notes
 
-- Public `/mcp` needs no caller key and stores no documents. The optional
+- Public `/mcp` needs no caller key. It stores no documents, except Files transfers (uploads and download copies), which the sweeper deletes within 2 hours; see [`../docs/REMOTE_FILES_PROFILE_2026-11-25.md`](../docs/REMOTE_FILES_PROFILE_2026-11-25.md). The optional
   `/mcp/connect` surface uses `PDF_TOOLS_CONNECT_SIGNING_SECRET` and signed
   app keys, without adding stored documents or user accounts. It fails closed
   when unconfigured. See [`../docs/REMOTE_CONNECT_API_KEYS.md`](../docs/REMOTE_CONNECT_API_KEYS.md)
@@ -89,5 +89,4 @@ allocation, documentation that matches, and a reproducible deploy.
   invocation cap. V8 heap limits are not a total-memory cap or OS sandbox.
   Platform packaging, worker resolution and resource behavior need deployed
   evidence; a source-level cap is not proof of hosting capacity.
-- Moving to other infrastructure later is a redeploy plus a DNS change, since
-  nothing is stored and there is no state to migrate.
+- Moving to other infrastructure later is a redeploy plus a DNS change, plus moving the Files transfer bucket and `files.opendocuments.ai`. Transfers live at most 2 hours, so there is no other state to migrate.

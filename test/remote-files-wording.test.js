@@ -15,7 +15,7 @@ import { createRemoteServer, FILES_RETENTION, INSTRUCTIONS } from "../remote/ser
 // public /mcp only, never on the app-key route /mcp/connect (decision 4).
 
 const MODERN = "2026-07-28";
-const NOTHING_STORED = /nothing is stored|stores nothing|keeps nothing|without storing it/i;
+const NOTHING_STORED = /nothing is stored|stores? nothing|keeps nothing|nothing kept|without storing|not stored on the server/i;
 const F1 = "held up to 2 hours for transfer, then deleted automatically";
 
 function client(fetchImpl, url = "http://localhost/mcp", headers = {}) {
@@ -51,7 +51,7 @@ describe("what the server says about storage", () => {
     expect(discover.result.instructions).not.toMatch(NOTHING_STORED);
     const tools = (await rpc("tools/list")).result.tools;
     for (const tool of tools) expect(tool.description, tool.name).not.toMatch(NOTHING_STORED);
-    expect(tools.find(tool => tool.name === "fill_form").description).toContain(FILES_RETENTION);
+    for (const name of ["fill_form", "get_pdf_info"]) expect(tools.find(tool => tool.name === name).description, name).toContain(FILES_RETENTION);
     expect(FILES_RETENTION).toContain(F1);
   });
 
@@ -60,8 +60,9 @@ describe("what the server says about storage", () => {
     const discover = await rpc("server/discover");
     expect(advertised(discover)).toBeUndefined();
     expect(discover.result.instructions).toBe(INSTRUCTIONS);
-    const fill = (await rpc("tools/list")).result.tools.find(tool => tool.name === "fill_form");
-    expect(fill.description).toContain("Nothing is stored on the server.");
+    const tools = (await rpc("tools/list")).result.tools;
+    expect(tools.find(tool => tool.name === "fill_form").description).toContain("Nothing is stored on the server.");
+    expect(tools.find(tool => tool.name === "get_pdf_info").description).toContain("Runs remotely without storing the PDF.");
   });
 
   it("the hosted skill, the landing page and remote-mcp.md hold in both states", () => {
@@ -90,8 +91,9 @@ describe("the app-key route /mcp/connect", () => {
 
   it("never offers Files, with a configuration under which /mcp does", async () => {
     stubFilesEnv();
-    expect(advertised(await client(handleMcpFetch)("server/discover"))).toEqual({ upload: {} });
-    expect(advertised(await client(request => handleMcpFetch(request, { files: false }))("server/discover"))).toBeUndefined();
+    const { POST: publicPost } = await import("../api/mcp.js");
+    expect(advertised(await client(publicPost)("server/discover"))).toEqual({ upload: {} });
+    expect(advertised(await client(handleMcpFetch)("server/discover")), "a caller that does not ask gets no Files").toBeUndefined();
 
     const secret = "d".repeat(64);
     vi.stubEnv("PDF_TOOLS_CONNECT_SIGNING_SECRET", secret);

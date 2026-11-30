@@ -53,11 +53,11 @@ function mcpHandler({ files }) {
 const handlers = { withFiles: mcpHandler({ files: true }), withoutFiles: mcpHandler({ files: false }) };
 
 /**
- * `files: false` keeps the Files extension off for a route whatever the
- * environment says. The app-key route /mcp/connect passes it: Files is offered
- * on the public /mcp only (profile decision 4).
+ * The Files extension is off unless the route asks for it with `files: true`
+ * and the environment configures it. Only the public /mcp asks (profile
+ * decision 4), so a new caller that forgets the option gets no Files.
  */
-export async function handleMcpFetch(request, { files = true } = {}) {
+export async function handleMcpFetch(request, { files = false } = {}) {
   const handler = files ? handlers.withFiles : handlers.withoutFiles;
   return withOidcToken(request, () => trackRequest(async () => withIsolationHeader(await handler.fetch(request))));
 }
@@ -125,7 +125,8 @@ if (isEntrypoint) {
         nodeResponse.end('{"error":"not found"}');
         return;
       }
-      const webResponse = await handleMcpFetch(await toWebRequest(nodeRequest));
+      // The local listener stands in for the public /mcp, so it offers Files the same way.
+      const webResponse = await handleMcpFetch(await toWebRequest(nodeRequest), { files: true });
       await writeWebResponse(webResponse, nodeResponse);
     } catch (error) {
       const status = error?.statusCode ?? 500;

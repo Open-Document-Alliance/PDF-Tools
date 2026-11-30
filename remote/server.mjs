@@ -392,8 +392,13 @@ const SIGNING_TOOLS = createLuminTools({ PDF_INPUT_PROPERTIES, resolveBytes, loa
  * says this instead of "nothing is stored", which is then no longer true.
  */
 export const FILES_RETENTION = "Uploaded files and download copies are held up to 2 hours for transfer, then deleted automatically.";
-const NOTHING_STORED = "Nothing is stored on the server.";
 const RETURNS_WITHOUT_STORING = "returns its result without storing it.";
+/** Tool-description sentences that say nothing is stored, and what each says while Files is on. */
+const STORAGE_SENTENCES = [
+  ["Nothing is stored on the server.", FILES_RETENTION],
+  ["Runs remotely without storing the PDF.", `Runs remotely. ${FILES_RETENTION}`],
+];
+const withFilesRetention = description => STORAGE_SENTENCES.reduce((text, [claim, replacement]) => text.replace(claim, replacement), description);
 
 export const INSTRUCTIONS =
   "PDF Tools runs on a server. Each call takes an explicit PDF attachment, URL or inline PDF and returns its result without storing it. Read or convert bounded page ranges, search text, fill forms, and assemble or rotate pages. Extraction reports gaps and page coverage; no OCR is performed. " +
@@ -477,7 +482,7 @@ export function listTools({ signing = false, files = false } = {}) {
       const inputSchema = files && baseSchema.properties?.file ? { ...baseSchema, properties: { ...baseSchema.properties, upload: UPLOAD_PROPERTY } } : baseSchema;
       return {
       name,
-      description: files ? description.replace(NOTHING_STORED, FILES_RETENTION) : description,
+      description: files ? withFilesRetention(description) : description,
       inputSchema: OUTPUT_TOOL_NAMES.has(name) ? { ...inputSchema, properties: { ...inputSchema.properties,
         output_mode: { type: "string", enum: ["inline", "download"], default: "inline", description: "Choose download for a user-facing result card; its PDF bytes stay out of model-visible text. Inline returns base64 for machine clients and backwards compatibility. Host download support must be tested." },
       } } : inputSchema,
@@ -495,7 +500,7 @@ export const SIGNING_INSTRUCTIONS =
 
 /** The instructions with Files on: inline and URL inputs are still not stored, and uploads are held as F1 says. */
 function filesInstructions() {
-  return INSTRUCTIONS.replace(RETURNS_WITHOUT_STORING, `returns its result. Inline documents and URLs are processed in memory and not stored. ${FILES_RETENTION}`);
+  return INSTRUCTIONS.replace(RETURNS_WITHOUT_STORING, `returns its result. PDF attachments, URLs and inline PDFs are processed in memory and not stored. ${FILES_RETENTION}`);
 }
 
 /**

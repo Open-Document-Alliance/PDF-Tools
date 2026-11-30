@@ -5,7 +5,7 @@ description: Read, search, convert, fill, stamp and reorganize PDFs with the hos
 
 # Hosted PDF Tools
 
-This server runs remotely. Documents sent inline or by URL are processed in memory and not stored. When the connection offers file uploads, uploaded files and download copies are held up to 2 hours for transfer, then deleted automatically. Each call takes one explicit document and returns its result in the response. It has no access to the person's files, folders, saved profiles or saved signatures.
+This server runs remotely. PDF attachments, URLs and inline PDFs are processed in memory and not stored. When the connection offers file uploads, uploaded files and download copies are held up to 2 hours for transfer, then deleted automatically. Each call takes one explicit document and returns its result in the response. It has no access to the person's files, folders, saved profiles or saved signatures.
 
 ## Supplying the document
 
