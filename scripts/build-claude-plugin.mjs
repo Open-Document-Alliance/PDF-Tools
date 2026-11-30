@@ -14,7 +14,7 @@
 // first run. npm then fetches only this machine's canvas build, which is also
 // what lets each supported platform work without shipping every build.
 //
-// Usage: node scripts/build-claude-plugin.mjs [output-dir] [--no-smoke] [--marketplace <owner>/<repo>]
+// Usage: node scripts/build-claude-plugin.mjs [output-dir] [--no-smoke] [--marketplace <owner>/<repo>[#<branch>]]
 //   default output: dist-plugin/claude-pdf-tools
 //   --marketplace adds the README's install line for the repository that
 //   lists the plugin. Leave it out until that repository is decided.
@@ -214,12 +214,18 @@ function smoke(pluginDir) {
   });
 }
 
+// A GitHub marketplace source as `/plugin marketplace add` takes it. The ref is
+// needed when the marketplace is not on the repository's default branch, as
+// with the claude-directory branch of pdf-tools-plugin, whose default branch
+// holds the Codex layout.
+export const MARKETPLACE_SOURCE_PATTERN = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+(#[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*)?$/;
+
 // The listing README: the source README with the icon under the title and,
 // once the listing repository is known, an Install section naming it.
 export function pluginReadme(source, marketplace = null) {
   let readme = source.replace(/^# PDF Tools\n/, "# PDF Tools\n\n![PDF Tools](assets/icon.png)\n");
   if (marketplace === null) return readme;
-  if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(marketplace)) throw new Error(`--marketplace must be <owner>/<repo>, got ${marketplace}`);
+  if (!MARKETPLACE_SOURCE_PATTERN.test(marketplace)) throw new Error(`--marketplace must be <owner>/<repo> or <owner>/<repo>#<branch>, got ${marketplace}`);
   const install = [
     "## Install",
     "",
@@ -247,7 +253,7 @@ export function parseBuildArgs(args) {
     if (arg === "--no-smoke") smoke = false;
     else if (arg === "--marketplace") {
       marketplace = args[index + 1];
-      if (!marketplace || marketplace.startsWith("--")) throw new Error("--marketplace needs <owner>/<repo>");
+      if (!marketplace || marketplace.startsWith("--")) throw new Error("--marketplace needs <owner>/<repo> or <owner>/<repo>#<branch>");
       index += 1;
     } else if (arg.startsWith("--")) throw new Error(`unknown option ${arg}`);
     else positional.push(arg);

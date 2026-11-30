@@ -36,6 +36,23 @@ Items the directory holds for a reviewer, all expected: `server/index.js`, `serv
 
 Remote connectors come from `REMOTE_CONNECTORS` in `scripts/build-claude-plugin.mjs`. Another connector is one more entry there, with its host added to `network.hosts`, a README line, and a routing row in the `pdf-tools` skill.
 
-## Not yet decided
+## Where it's published
 
-The listing needs a public GitHub repository whose tracked branch archives under 50 MiB, so it cannot share the default branch of `Open-Document-Alliance/pdf-tools-plugin` (177 MB). Once the repository is decided, build with `--marketplace <owner>/<repo>` so the README carries the `/plugin install pdf-tools --marketplace <owner>/<repo>` line `claude plugin validate` asks for; without it validate passes with that one README warning. The plugin's `name` (`pdf-tools`) is permanent once submitted, and the icon is taken only on the first save in the portal.
+The directory checks a plugin's tracked branch as GitHub archives it and stops over 50 MiB. The default branch of `Open-Document-Alliance/pdf-tools-plugin` holds the Codex plugin with vendored dependencies (177 MB), so the Claude plugin is published to its own orphan branch of that repository, `claude-directory`:
+
+| Path on `claude-directory` | What it is |
+| --- | --- |
+| `.claude-plugin/marketplace.json` | A Claude Code marketplace, `open-document-alliance`, with the one plugin |
+| `plugins/pdf-tools/` | The plugin. This is the directory submission's plugin path, and it can't change once submitted |
+| `README.md`, `PROVENANCE.md` | Generated. PROVENANCE.md names the source commit |
+
+Claude Code users install it with `/plugin install pdf-tools --marketplace Open-Document-Alliance/pdf-tools-plugin#claude-directory`. The directory submission uses repository `Open-Document-Alliance/pdf-tools-plugin`, plugin path `plugins/pdf-tools` and branch `claude-directory`.
+
+To publish by hand:
+
+```
+npm run build:claude-plugin -- --marketplace Open-Document-Alliance/pdf-tools-plugin#claude-directory
+npm run publish:claude-plugin -- <checkout-of-claude-directory> --push
+```
+
+The pdf-tools-plugin repository runs the same two steps hourly from PDF-Tools master. `publish-claude-plugin.mjs` refuses a build whose version this tree doesn't derive, a dirty source tree, a checkout on another branch, and a README without that install line. It commits only when something the plugin ships changes: the version names the source commit, so a commit that changed only `plugin.json` would give the directory a new version to scan with nothing new in it. The plugin's `name` (`pdf-tools`) is permanent once submitted, and the portal takes the icon only on the first save.
