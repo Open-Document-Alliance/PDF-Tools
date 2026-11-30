@@ -51,8 +51,8 @@ Claude Code users install it with `/plugin install pdf-tools --marketplace Open-
 To publish by hand:
 
 ```
-npm run build:claude-plugin -- --committed-ui --marketplace Open-Document-Alliance/pdf-tools-plugin#claude-directory
-npm run publish:claude-plugin -- <checkout-of-claude-directory> --push
+node scripts/build-claude-plugin.mjs --committed-ui --marketplace Open-Document-Alliance/pdf-tools-plugin#claude-directory
+node scripts/publish-claude-plugin.mjs <checkout-of-claude-directory> --push
 ```
 
 The pdf-tools-plugin repository runs the same two steps hourly from PDF-Tools master. `--committed-ui` ships the committed viewer bundle rather than rebuilding it, so the published bytes are exactly what the named commit holds and a stale bundle can't leave the tree dirty. `publish-claude-plugin.mjs` refuses a build whose version this tree doesn't derive, a dirty source tree, a checkout on another branch, and a README without that install line. It commits only when something the plugin ships changes: the version names the source commit, so a commit that changed only `plugin.json` would give the directory a new version to scan with nothing new in it. The plugin's `name` (`pdf-tools`) is permanent once submitted, and the portal takes the icon only on the first save.
