@@ -20,7 +20,7 @@
 //   node scripts/publish-claude-plugin.mjs <checkout-of-claude-directory> [--push] [--plugin <built-dir>]
 //
 // Build first with
-//   node scripts/build-claude-plugin.mjs --marketplace Open-Document-Alliance/pdf-tools-plugin#claude-directory
+//   node scripts/build-claude-plugin.mjs --committed-ui --marketplace Open-Document-Alliance/pdf-tools-plugin#claude-directory
 //
 // It commits only when something the plugin ships has changed. The plugin
 // version names the source commit, so every source commit changes plugin.json;
@@ -108,7 +108,9 @@ export function shippedFingerprint(root) {
     if (UNSHIPPED.has(rel)) continue;
     let bytes = readFileSync(path.join(root, rel));
     if (VERSIONED[rel]) bytes = Buffer.from(JSON.stringify(VERSIONED[rel](JSON.parse(bytes.toString("utf8")))));
-    hash.update(`${rel}\0${createHash("sha256").update(bytes).digest("hex")}\n`);
+    // Git records the executable bit, so a mode change is a change too.
+    const executable = (statSync(path.join(root, rel)).mode & 0o111) !== 0;
+    hash.update(`${rel}\0${executable ? "x" : "-"}\0${createHash("sha256").update(bytes).digest("hex")}\n`);
   }
   return hash.digest("hex");
 }
@@ -179,7 +181,7 @@ function main() {
       `| Plugin version | \`${manifest.version}\` |\n` +
       `| Built from | [\`${sourceCommit}\`](https://github.com/Open-Document-Alliance/PDF-Tools/commit/${sourceCommit}) |\n` +
       `| Source describes as | \`${expected.described}\` |\n\n` +
-      `This file is rewritten only when something the plugin ships changes, so the commit above is the last source commit that changed the plugin.\n`,
+      `This file is rewritten only when something the plugin ships changes. The commit above is the source master the build ran from, which can be a few commits after the change itself.\n`,
   );
 
   const restore = () => {

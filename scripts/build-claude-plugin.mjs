@@ -14,8 +14,12 @@
 // first run. npm then fetches only this machine's canvas build, which is also
 // what lets each supported platform work without shipping every build.
 //
-// Usage: node scripts/build-claude-plugin.mjs [output-dir] [--no-smoke] [--marketplace <owner>/<repo>[#<branch>]]
+// Usage: node scripts/build-claude-plugin.mjs [output-dir] [--no-smoke] [--committed-ui] [--marketplace <owner>/<repo>[#<branch>]]
 //   default output: dist-plugin/claude-pdf-tools
+//   --committed-ui ships the committed dist-ui/index.html instead of rebuilding
+//   it. The hourly publish uses it: a rebuild that differs from the committed
+//   bundle would leave the tree dirty, and the publish would then refuse every
+//   run, while the committed bundle is exactly what the named commit holds.
 //   --marketplace adds the README's install line for the repository that
 //   lists the plugin. Leave it out until that repository is decided.
 
@@ -247,10 +251,12 @@ export function pluginReadme(source, marketplace = null) {
 export function parseBuildArgs(args) {
   let marketplace = null;
   let smoke = true;
+  let committedUi = false;
   const positional = [];
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
     if (arg === "--no-smoke") smoke = false;
+    else if (arg === "--committed-ui") committedUi = true;
     else if (arg === "--marketplace") {
       marketplace = args[index + 1];
       if (!marketplace || marketplace.startsWith("--")) throw new Error("--marketplace needs <owner>/<repo> or <owner>/<repo>#<branch>");
@@ -263,16 +269,21 @@ export function parseBuildArgs(args) {
     outputDir: path.resolve(positional[0] || path.join(REPO_ROOT, "dist-plugin", `claude-${PLUGIN_NAME}`)),
     marketplace,
     smoke,
+    committedUi,
   };
 }
 
 async function main() {
   const args = process.argv.slice(2);
-  const { outputDir, marketplace, smoke: runSmoke } = parseBuildArgs(args);
+  const { outputDir, marketplace, smoke: runSmoke, committedUi } = parseBuildArgs(args);
   const version = derivePluginVersion(PACKAGE_JSON.version, { cwd: REPO_ROOT }).version;
   console.error(`[claude-plugin] building ${PLUGIN_NAME}@${version} -> ${outputDir}`);
 
-  run(process.platform === "win32" ? "npm.cmd" : "npm", ["run", "build:ui"]);
+  if (committedUi) {
+    if (!existsSync(path.join(REPO_ROOT, "dist-ui", "index.html"))) throw new Error("--committed-ui: dist-ui/index.html is missing");
+  } else {
+    run(process.platform === "win32" ? "npm.cmd" : "npm", ["run", "build:ui"]);
+  }
   const stage = mkdtempSync(path.join(tmpdir(), "pdf-tools-claude-plugin-"));
   try {
     copyRuntimeSource(stage, { includeMcpbManifest: false });

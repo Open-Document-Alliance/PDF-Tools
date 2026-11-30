@@ -8,7 +8,7 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -94,7 +94,8 @@ describe("Claude plugin config", () => {
   });
 
   it("reads the output folder, --no-smoke and --marketplace in any order", () => {
-    expect(parseBuildArgs(["out", "--no-smoke"])).toMatchObject({ outputDir: path.resolve("out"), smoke: false, marketplace: null });
+    expect(parseBuildArgs(["out", "--no-smoke"])).toMatchObject({ outputDir: path.resolve("out"), smoke: false, marketplace: null, committedUi: false });
+    expect(parseBuildArgs(["--committed-ui"])).toMatchObject({ committedUi: true });
     expect(parseBuildArgs(["--marketplace", "Org/repo", "out"])).toMatchObject({ outputDir: path.resolve("out"), smoke: true, marketplace: "Org/repo" });
     expect(parseBuildArgs([]).outputDir).toMatch(/dist-plugin[\\/]claude-pdf-tools$/);
     expect(() => parseBuildArgs(["--marketplace"])).toThrow(/needs <owner>\/<repo>/);
@@ -181,6 +182,13 @@ describe("Claude plugin publishing", () => {
     write("plugins/pdf-tools/runtime/payload.json", JSON.stringify({ version: 1, plugin: "0.16.0-post.2", digest: "b" }));
     expect(shippedFingerprint(root)).not.toBe(first);
     write("plugins/pdf-tools/runtime/payload.json", JSON.stringify({ version: 1, plugin: "0.16.0-post.2", digest: "a" }));
+    expect(shippedFingerprint(root)).toBe(first);
+    if (process.platform !== "win32") {
+      chmodSync(path.join(root, "plugins/pdf-tools/server/index.js"), 0o755);
+      expect(shippedFingerprint(root)).not.toBe(first);
+      chmodSync(path.join(root, "plugins/pdf-tools/server/index.js"), 0o644);
+      expect(shippedFingerprint(root)).toBe(first);
+    }
     write("plugins/pdf-tools/server/index.js", "two");
     expect(shippedFingerprint(root)).not.toBe(first);
   });
