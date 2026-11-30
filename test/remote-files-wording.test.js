@@ -1,0 +1,107 @@
+import { readFileSync } from "node:fs";
+import { createMcpHandler } from "@modelcontextprotocol/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { mintApiKey } from "../remote/connect-auth.mjs";
+import { createMemoryFileStore } from "../remote/file-store.mjs";
+import { createFilesHandler } from "../remote/files.mjs";
+import { handleMcpFetch } from "../remote/http.mjs";
+import { parseSealingKeys } from "../remote/sealed.mjs";
+import { createRemoteServer, FILES_RETENTION, INSTRUCTIONS } from "../remote/server.mjs";
+
+// While the Files extension is on, uploaded files and download copies are held
+// for up to 2 hours (F1, docs/REMOTE_FILES_PROFILE_2026-11-25.md). Nothing the
+// server serves may then say that nothing is stored. Files is offered on the
+// public /mcp only, never on the app-key route /mcp/connect (decision 4).
+
+const MODERN = "2026-07-28";
+const NOTHING_STORED = /nothing is stored|stores nothing|keeps nothing|without storing it/i;
+const F1 = "held up to 2 hours for transfer, then deleted automatically";
+
+function client(fetchImpl, url = "http://localhost/mcp", headers = {}) {
+  let id = 0;
+  return async (method) => {
+    const body = { jsonrpc: "2.0", id: ++id, method, params: { _meta: {
+      "io.modelcontextprotocol/protocolVersion": MODERN,
+      "io.modelcontextprotocol/clientInfo": { name: "synthetic-wording-test", version: "0" },
+      "io.modelcontextprotocol/clientCapabilities": { extensions: { "io.modelcontextprotocol/files": { upload: {}, download: {} } } },
+    } } };
+    const response = await fetchImpl(new Request(url, { method: "POST", body: JSON.stringify(body), headers: {
+      "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": MODERN, "mcp-method": method, ...headers,
+    } }));
+    const raw = await response.text();
+    expect(response.status, raw.slice(0, 200)).toBe(200);
+    return JSON.parse(raw.startsWith("{") ? raw : raw.split(/\r?\n/).filter(line => line.startsWith("data: ")).map(line => line.slice(6)).join(""));
+  };
+}
+
+function server({ files }) {
+  const handler = createMcpHandler(({ era }) => createRemoteServer({ era, files: files ? createFilesHandler({ store: createMemoryFileStore(), keys: parseSealingKeys(`w1:${"b2".repeat(32)}`) }) : null }));
+  return client(request => handler.fetch(request));
+}
+
+const advertised = discover => discover.result.capabilities.extensions?.["io.modelcontextprotocol/files"];
+
+describe("what the server says about storage", () => {
+  it("with Files on: the F1 statement, and never that nothing is stored", async () => {
+    const rpc = server({ files: true });
+    const discover = await rpc("server/discover");
+    expect(advertised(discover)).toEqual({ upload: {} });
+    expect(discover.result.instructions).toContain(FILES_RETENTION);
+    expect(discover.result.instructions).not.toMatch(NOTHING_STORED);
+    const tools = (await rpc("tools/list")).result.tools;
+    for (const tool of tools) expect(tool.description, tool.name).not.toMatch(NOTHING_STORED);
+    expect(tools.find(tool => tool.name === "fill_form").description).toContain(FILES_RETENTION);
+    expect(FILES_RETENTION).toContain(F1);
+  });
+
+  it("with Files off: unchanged", async () => {
+    const rpc = server({ files: false });
+    const discover = await rpc("server/discover");
+    expect(advertised(discover)).toBeUndefined();
+    expect(discover.result.instructions).toBe(INSTRUCTIONS);
+    const fill = (await rpc("tools/list")).result.tools.find(tool => tool.name === "fill_form");
+    expect(fill.description).toContain("Nothing is stored on the server.");
+  });
+
+  it("the hosted skill, the landing page and remote-mcp.md hold in both states", () => {
+    for (const path of ["../remote/skills/pdf-tools-hosted/SKILL.md", "../public/index.html"]) {
+      const text = readFileSync(new URL(path, import.meta.url), "utf8");
+      expect(text, path).toContain(F1);
+      expect(text, path).not.toMatch(NOTHING_STORED);
+    }
+    expect(readFileSync(new URL("../remote-mcp.md", import.meta.url), "utf8")).toContain(F1);
+  });
+});
+
+describe("the app-key route /mcp/connect", () => {
+  const FILES_ENV = {
+    PDF_TOOLS_FILES_ENABLED: "1",
+    PDF_TOOLS_FILES_ORIGIN: "https://files.example.test",
+    PDF_TOOLS_FILES_QUOTA_RULES: "files-upload-ip:ip",
+    PDF_TOOLS_FILES_SEALING_KEYS: `w2:${"c3".repeat(32)}`,
+    CRON_SECRET: "synthetic-cron-secret",
+    S3_BUCKET_NAME: "synthetic-bucket",
+    AWS_REGION: "us-east-1",
+    AWS_ROLE_ARN: "arn:aws:iam::000000000000:role/synthetic",
+  };
+  const stubFilesEnv = () => { for (const [name, value] of Object.entries(FILES_ENV)) vi.stubEnv(name, value); };
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("never offers Files, with a configuration under which /mcp does", async () => {
+    stubFilesEnv();
+    expect(advertised(await client(handleMcpFetch)("server/discover"))).toEqual({ upload: {} });
+    expect(advertised(await client(request => handleMcpFetch(request, { files: false }))("server/discover"))).toBeUndefined();
+
+    const secret = "d".repeat(64);
+    vi.stubEnv("PDF_TOOLS_CONNECT_SIGNING_SECRET", secret);
+    const { apiKey } = mintApiKey(secret, Math.floor(Date.now() / 1000));
+    const { POST } = await import("../api/mcp-connect.js");
+    const rpc = client(POST, "https://mcp.opendocuments.ai/mcp/connect", { authorization: `Bearer ${apiKey}` });
+    const discover = await rpc("server/discover");
+    expect(advertised(discover)).toBeUndefined();
+    expect(discover.result.instructions).toBe(INSTRUCTIONS);
+    const tools = (await rpc("tools/list")).result.tools;
+    expect(tools.some(tool => tool.inputSchema.properties.upload)).toBe(false);
+  });
+});

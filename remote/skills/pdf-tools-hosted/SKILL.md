@@ -1,11 +1,11 @@
 ---
 name: pdf-tools-hosted
-description: Read, search, convert, fill, stamp and reorganize PDFs with the hosted PDF Tools server, which keeps nothing. Use when the person supplies a PDF as an attachment, a URL or inline data and wants text, Markdown, form filling, page changes or a visible signature stamp.
+description: Read, search, convert, fill, stamp and reorganize PDFs with the hosted PDF Tools server. Use when the person supplies a PDF as an attachment, a URL or inline data and wants text, Markdown, form filling, page changes or a visible signature stamp.
 ---
 
 # Hosted PDF Tools
 
-This server runs remotely and stores nothing. Each call takes one explicit document and returns its result in the response. It has no access to the person's files, folders, saved profiles or saved signatures.
+This server runs remotely. Documents sent inline or by URL are processed in memory and not stored. When the connection offers file uploads, uploaded files and download copies are held up to 2 hours for transfer, then deleted automatically. Each call takes one explicit document and returns its result in the response. It has no access to the person's files, folders, saved profiles or saved signatures.
 
 ## Supplying the document
 

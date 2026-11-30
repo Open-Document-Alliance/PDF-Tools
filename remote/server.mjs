@@ -386,6 +386,15 @@ TOOLS.push(...createDocumentTools({ PDF_INPUT_PROPERTIES, resolveBytes, loadDocu
  */
 const SIGNING_TOOLS = createLuminTools({ PDF_INPUT_PROPERTIES, resolveBytes, loadDocument, ok, ToolRefusal, MAX_INLINE_PDF_BYTES });
 
+/**
+ * The approved retention statement (F1, docs/REMOTE_FILES_PROFILE_2026-11-25.md).
+ * Wherever the server describes storage while the Files extension is on, it
+ * says this instead of "nothing is stored", which is then no longer true.
+ */
+export const FILES_RETENTION = "Uploaded files and download copies are held up to 2 hours for transfer, then deleted automatically.";
+const NOTHING_STORED = "Nothing is stored on the server.";
+const RETURNS_WITHOUT_STORING = "returns its result without storing it.";
+
 export const INSTRUCTIONS =
   "PDF Tools runs on a server. Each call takes an explicit PDF attachment, URL or inline PDF and returns its result without storing it. Read or convert bounded page ranges, search text, fill forms, and assemble or rotate pages. Extraction reports gaps and page coverage; no OCR is performed. " +
   "Signatures are visible stamps, not cryptographic signatures, and need the person's own words confirming intent. " +
@@ -468,7 +477,7 @@ export function listTools({ signing = false, files = false } = {}) {
       const inputSchema = files && baseSchema.properties?.file ? { ...baseSchema, properties: { ...baseSchema.properties, upload: UPLOAD_PROPERTY } } : baseSchema;
       return {
       name,
-      description,
+      description: files ? description.replace(NOTHING_STORED, FILES_RETENTION) : description,
       inputSchema: OUTPUT_TOOL_NAMES.has(name) ? { ...inputSchema, properties: { ...inputSchema.properties,
         output_mode: { type: "string", enum: ["inline", "download"], default: "inline", description: "Choose download for a user-facing result card; its PDF bytes stay out of model-visible text. Inline returns base64 for machine clients and backwards compatibility. Host download support must be tested." },
       } } : inputSchema,
@@ -483,6 +492,11 @@ export function listTools({ signing = false, files = false } = {}) {
 
 export const SIGNING_INSTRUCTIONS =
   " This connection is linked to the person's Lumin account. To send a PDF for signature: find the boxes with detect_signature_zones, call prepare_lumin_request, show the person the disclosure and recipients, and ask them to confirm with the exact statement it returns. Only then call send_lumin_request with their own words and the time they confirmed. Never send without that confirmation, and never resend after an unknown outcome without checking first.";
+
+/** The instructions with Files on: inline and URL inputs are still not stored, and uploads are held as F1 says. */
+function filesInstructions() {
+  return INSTRUCTIONS.replace(RETURNS_WITHOUT_STORING, `returns its result. Inline documents and URLs are processed in memory and not stored. ${FILES_RETENTION}`);
+}
 
 /**
  * One server per request. `signing` is set only by the authenticated
@@ -508,7 +522,7 @@ export function createRemoteServer({ dispatchTool = callTool, signing = null, er
         tools: {}, resources: {},
         ...((skills || filesOn) ? { extensions: { ...(skills ? { [SKILLS_EXTENSION]: {} } : {}), ...(filesOn ? { [FILES_EXTENSION]: files.capability } : {}) } } : {}),
       },
-      instructions: signing ? INSTRUCTIONS + SIGNING_INSTRUCTIONS : INSTRUCTIONS,
+      instructions: signing ? INSTRUCTIONS + SIGNING_INSTRUCTIONS : filesOn ? filesInstructions() : INSTRUCTIONS,
     },
   );
   const context = signing ? { lumin: { accessToken: signing.luminAccessToken } } : {};

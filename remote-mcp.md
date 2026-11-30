@@ -72,9 +72,9 @@ full desktop viewer, saved extraction workspace, profiles or Lumin signing.
 
 ## What this service does not do
 
-**It does not store your document.** Bytes exist in memory for the length of one
-request. There is no database, no object storage, no cache, and no download link
-that outlives the response, because there is nothing kept to link to.
+**It does not store a document you send inline or by URL.** Bytes exist in memory for the length of one request. There is no database, no cache, and no download link that outlives the response, because there is nothing kept to link to.
+
+**File uploads are held up to 2 hours for transfer, then deleted automatically.** Where the service offers the MCP Files extension, a host can upload a PDF straight to transfer storage, and a result can come back as a download. Uploaded files and download copies are held up to 2 hours for transfer, then deleted automatically. Nothing else is kept: no index of files and no copy after deletion. Files is offered on the public `/mcp` only, not on `/mcp/connect` or `/mcp/sign`. Details: [Remote Files profile](docs/REMOTE_FILES_PROFILE_2026-11-25.md).
 
 **The public endpoint does not know who you are.** It requires no accounts,
 API keys or sessions. Nothing associates one request with another.

@@ -43,12 +43,22 @@ export const MAX_REQUEST_BYTES = 34 * 1024 * 1024; // base64 inflates by about a
 export const MAX_HANDLER_BODY_BYTES = 4.5 * 1024 * 1024;
 
 /** Errors are reported without request content, per property P4 of the profile. */
-const handler = createMcpHandler(({ era }) => createRemoteServer({ dispatchTool: callToolIsolated, era, files: filesFromEnv() }), {
-  maxRequestBodySize: MAX_HANDLER_BODY_BYTES,
-  onerror: (error) => process.stderr.write(`mcp error: ${error?.name ?? "Error"}\n`),
-});
+function mcpHandler({ files }) {
+  return createMcpHandler(({ era }) => createRemoteServer({ dispatchTool: callToolIsolated, era, files: files ? filesFromEnv() : null }), {
+    maxRequestBodySize: MAX_HANDLER_BODY_BYTES,
+    onerror: (error) => process.stderr.write(`mcp error: ${error?.name ?? "Error"}\n`),
+  });
+}
 
-export async function handleMcpFetch(request) {
+const handlers = { withFiles: mcpHandler({ files: true }), withoutFiles: mcpHandler({ files: false }) };
+
+/**
+ * `files: false` keeps the Files extension off for a route whatever the
+ * environment says. The app-key route /mcp/connect passes it: Files is offered
+ * on the public /mcp only (profile decision 4).
+ */
+export async function handleMcpFetch(request, { files = true } = {}) {
+  const handler = files ? handlers.withFiles : handlers.withoutFiles;
   return withOidcToken(request, () => trackRequest(async () => withIsolationHeader(await handler.fetch(request))));
 }
 
