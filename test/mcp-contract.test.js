@@ -270,10 +270,22 @@ const EXAMPLE_PDF = path.join(REPO_ROOT, "example-fw9.pdf");
 // Inputs, outputs and annotations unchanged. Replaces bc056a750057bae630f7afe6538ba693246366264766402afb2470aef5a68aff.
 // 2026-11-25: set_pdf_metadata is not idempotent (each call appends a
 // revision), so idempotentHint is false. Replaces 6d6259aabe43bf7760c8ef1fe5a156dfcaab7aa2032b00f4e4b9b2d9043c1bf7.
-// 2026-11-25: render_pdf_page and render_pdf_region may report
+// 2026-11-28: the three fill descriptions say a value a signed fill replaces
+// stays in the earlier revision. Inputs, outputs and annotations unchanged.
+// Replaces ecdc9b1be2eee776e2aaf40f8802674f1721593d5f3eae393abaf1218845c06a.
+// 2026-11-28: fill_pdf and fill_with_profile say a fresh fill is appended and
+// a fill that replaces or clears a value, or of an encrypted PDF, is
+// rewritten as a single revision. Inputs, outputs and annotations unchanged.
+// Replaces 23ac27e1521bbe22bf536e0c8c4b93003c7dd448b9c37cbe19959176e93065ee.
+// 2026-11-28: fill_pdf and fill_with_profile outputs carry save_reason (null,
+// or why the fill was rewritten), and their descriptions name the
+// damaged-structure fallback. Inputs and annotations unchanged.
+// Replaces b656ffdcbb0cb7a14581edf94ce0e9d64182126e4aebd74af50fc259213184d6.
+// 2026-11-30: render_pdf_page and render_pdf_region may report
 // images_skipped_at_limit (present only when an image exceeded the decode
-// limits and was not drawn). Inputs and annotations unchanged. Replaces ecdc9b1be2eee776e2aaf40f8802674f1721593d5f3eae393abaf1218845c06a.
-const TOOL_CONTRACT_SHA256 = "18917ebfe7b4345126e6039a6d4b6dcf8f8342bea8e26bec53ee6ee26dd36cc9";
+// limits and was not drawn). Inputs and annotations unchanged.
+// Replaces 713174e9b3ae9d4ec5b0ec270a5afdcb92aa47e924358fcb74e5eee8e7cef8ae.
+const TOOL_CONTRACT_SHA256 = "877ce36eafeb0c8560fe69e10d024c28c518f5e98d64732c92d84e99f28ff899";
 
 const CLOSED_READ = Object.freeze({
   readOnlyHint: true,

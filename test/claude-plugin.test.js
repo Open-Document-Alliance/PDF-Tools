@@ -8,7 +8,7 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,7 +24,7 @@ import {
   pluginManifest,
   pluginReadme,
 } from "../scripts/build-claude-plugin.mjs";
-import { REVIEWED_CANVAS, acquireLock, hostCanvasPackage, npmCli, unreviewedCanvas } from "../scripts/claude-plugin/runtime/start.mjs";
+import { REVIEWED_CANVAS, acquireLock, hostCanvasPackage, npmCli, releaseLock, takeOverStaleLock, unreviewedCanvas } from "../scripts/claude-plugin/runtime/start.mjs";
 
 const REPO_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const LAUNCHER = path.join(REPO_ROOT, "scripts", "claude-plugin", "runtime", "start.mjs");
@@ -37,7 +37,7 @@ function tempDir(prefix) {
 }
 
 afterEach(() => {
-  while (temporary.length) rmSync(temporary.pop(), { recursive: true, force: true });
+  while (temporary.length) rmSync(temporary.pop(), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 describe("Claude plugin config", () => {
@@ -144,6 +144,44 @@ describe("Claude plugin launcher helpers", () => {
     expect(() => acquireLock(lockDir, { waitMs: 600 })).toThrow(/another install still holds/);
   });
 
+  it("takes over a dead lock only under the takeover lock, and releases only its own", () => {
+    const root = tempDir("claude-plugin-takeover-");
+    const lockDir = path.join(root, ".install-lock");
+    const takeover = `${lockDir}.takeover`;
+    const dead = spawnSync(process.execPath, ["-e", "process.stdout.write(String(process.pid))"], { encoding: "utf8" });
+    mkdirSync(lockDir);
+    writeFileSync(path.join(lockDir, "owner"), `${dead.stdout}\n`);
+
+    // Another waiter is mid-takeover: this one leaves the dead lock alone.
+    mkdirSync(takeover);
+    expect(() => acquireLock(lockDir, { waitMs: 600 })).toThrow(/another install still holds/);
+    expect(readFileSync(path.join(lockDir, "owner"), "utf8").trim()).toBe(dead.stdout);
+
+    // A takeover lock left by a process that died holding it is cleared.
+    const old = new Date(Date.now() - 60 * 1000);
+    utimesSync(takeover, old, old);
+    acquireLock(lockDir, { waitMs: 5000 });
+    expect(readFileSync(path.join(lockDir, "owner"), "utf8").trim()).toBe(String(process.pid));
+    expect(existsSync(takeover)).toBe(false);
+
+    // Holding the takeover lock, a waiter checks again: a lock that a live
+    // process has recreated since is left in place.
+    expect(takeOverStaleLock(lockDir)).toBe(true);
+    expect(readFileSync(path.join(lockDir, "owner"), "utf8").trim()).toBe(String(process.pid));
+    writeFileSync(path.join(lockDir, "owner"), `${process.ppid}\n`);
+    expect(takeOverStaleLock(lockDir)).toBe(true);
+    expect(existsSync(lockDir)).toBe(true);
+    expect(existsSync(takeover)).toBe(false);
+
+    // A lock now owned by someone else is not removed on release.
+    writeFileSync(path.join(lockDir, "owner"), `${process.ppid}\n`);
+    releaseLock(lockDir);
+    expect(existsSync(lockDir)).toBe(true);
+    writeFileSync(path.join(lockDir, "owner"), `${process.pid}\n`);
+    releaseLock(lockDir);
+    expect(existsSync(lockDir)).toBe(false);
+  });
+
   it("names the canvas build each platform loads", () => {
     expect(hostCanvasPackage({ platform: "darwin", arch: "arm64" })).toBe("canvas-darwin-arm64");
     expect(hostCanvasPackage({ platform: "win32", arch: "x64" })).toBe("canvas-win32-x64-msvc");
@@ -207,6 +245,38 @@ describe("Claude plugin launcher", () => {
     expect(second.stderr).not.toMatch(/First run/);
     expect(JSON.parse(second.stdout.trim()).ok).toBe(true);
   });
+
+  it("logs the SessionStart install, and removes the log once an install succeeds", () => {
+    const logs = dir => readdirSync(path.join(dir, "runtime")).filter(name => /^\.install-\d+\.log$/.test(name));
+    const waitFor = condition => {
+      const deadline = Date.now() + 30000;
+      while (!condition() && Date.now() < deadline) spawnSync(process.execPath, ["-e", "setTimeout(() => {}, 100)"]);
+      return condition();
+    };
+
+    const failing = stubPlugin();
+    const data = tempDir("claude-plugin-data-");
+    writeFileSync(path.join(failing.root, "server", "index.js"), "process.stdout.write('tampered\\n');\n");
+    const hook = launch(failing.root, data, ["--prepare"]);
+    expect(hook.status, hook.stderr).toBe(0);
+    expect(hook.stdout).toBe("");
+    const failed = () => logs(data).some(name => /payload file does not match/.test(readFileSync(path.join(data, "runtime", name), "utf8")));
+    expect(waitFor(failed)).toBe(true);
+
+    // Repeated failing hook runs keep one log, not one per session.
+    const allFailed = () => logs(data).every(name => /payload file does not match/.test(readFileSync(path.join(data, "runtime", name), "utf8")));
+    for (let n = 0; n < 3; n += 1) {
+      expect(launch(failing.root, data, ["--prepare"]).status).toBe(0);
+      expect(waitFor(() => logs(data).length > 0 && allFailed())).toBe(true);
+      spawnSync(process.execPath, ["-e", "setTimeout(() => {}, 300)"]);
+    }
+    expect(logs(data)).toHaveLength(1);
+
+    const { root, digest } = stubPlugin();
+    expect(launch(root, data, ["--prepare"]).status).toBe(0);
+    const ready = path.join(data, "runtime", digest.slice(0, 16), ".pdf-tools-ready");
+    expect(waitFor(() => existsSync(ready) && logs(data).length === 0)).toBe(true);
+  }, 90000);
 
   it("refuses a payload that does not match its manifest", () => {
     const { root } = stubPlugin();

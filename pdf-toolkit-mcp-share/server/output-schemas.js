@@ -1468,6 +1468,7 @@ export const TOOL_SUCCESS_OUTPUT_SCHEMAS = Object.freeze({
     filled_fields: stringArray,
     fill_errors: stringArray,
     save_mode: enumString(["incremental", "rewrite"]),
+    save_reason: nullable(enumString(["replaces_existing_values", "encrypted", "append_refused"])),
     signatures_kept: integer,
   }),
   set_pdf_metadata: activeDocument({
@@ -1497,6 +1498,7 @@ export const TOOL_SUCCESS_OUTPUT_SCHEMAS = Object.freeze({
     filled_fields: stringArray,
     fill_errors: stringArray,
     save_mode: enumString(["incremental", "rewrite"]),
+    save_reason: nullable(enumString(["replaces_existing_values", "encrypted", "append_refused"])),
     signatures_kept: integer,
   }),
   extract_to_csv: object({
