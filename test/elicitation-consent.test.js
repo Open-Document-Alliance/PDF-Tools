@@ -237,8 +237,15 @@ describe("signature consent (form mode)", () => {
     for (const part of ["Test Signer", "form.pdf", "page 1", "100 pt from the left", "600 pt from the top", "150 by 36 pt", "signed.pdf"]) {
       expect(message).toContain(part);
     }
+    expect(message).not.toContain("no longer verify");
     expect(result.isError).not.toBe(true);
     expect(await exists(path.join(stateRoot, "signed.pdf"))).toBe(true);
+    const resign = [];
+    await callModernTool(server, {
+      name: "apply_signature", args: { ...signArgs(), output_path: path.join(stateRoot, "signed-2.pdf"), allow_resign: true }, capabilities: BOTH,
+      answer: (_key, request) => { resign.push(request.params.message); return { action: "decline" }; },
+    });
+    expect(resign[0]).toContain("Existing signatures in the document will no longer verify.");
   });
 
   for (const [label, reply] of [
