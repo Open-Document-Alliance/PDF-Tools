@@ -84,6 +84,7 @@ export const SERVER_FILES = [
   "decode-memory-guard.js",
   "document-map.js",
   "download-transport.js",
+  "elicitation.js",
   "extraction-review.js",
   "helpers.js",
   "host-pdf-import.js",

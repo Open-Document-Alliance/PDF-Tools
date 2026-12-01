@@ -5,6 +5,7 @@ import {
   ProtocolErrorCode as ErrorCode,
   ResourceNotFoundError,
   Server,
+  isInputRequiredResult,
 } from "@modelcontextprotocol/server";
 import { loadSkills, skillParams, SKILLS_EXTENSION } from "./skills.js";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
@@ -62,6 +63,7 @@ import {
 } from "./pdf-comparison.js";
 import {
   PDF_DECRYPTABLE_PASSWORD_DESCRIPTION,
+  PDF_PASSWORD_REQUIRED_MESSAGE,
   PDF_REPROTECTING_PASSWORD_DESCRIPTION,
   PdfDecryptionError,
   forceTerminateAllDecryptionWorkers,
@@ -97,6 +99,13 @@ import {
   terminateAllPdfLibMutations,
 } from "./pdf-lib-subprocess.js";
 import { createPrivatePdfCredentials } from "./private-pdf-credentials.js";
+import {
+  InputRequiredSignal,
+  clientElicitationSupport,
+  createElicitationSession,
+  createElicitationStateCodec,
+  describeClientCapabilities,
+} from "./elicitation.js";
 import {
   VERIFIED_EXTRACTION_TOOL_DEFINITIONS,
   createVerifiedExtractionToolHandler,
@@ -8457,6 +8466,290 @@ async function callTool(request) {
   return validateStructuredToolResult(request.params.name, await handleToolCall(request));
 }
 
+// ---------------------------------------------------------------------------
+// Human confirmation through MCP elicitation (server/elicitation.js).
+//
+// Three questions, each asked only when the client declares the mode it needs,
+// and each falling back to today's behaviour when it does not:
+// - URL mode: enter a locked PDF's password on the private local page, for
+//   unlock_pdf and for any tool that stopped because its PDF needs a password.
+// - Form mode: confirm a signature (apply_signature) or a signing packet
+//   (prepare_signing_packet) before anything is drawn.
+// - Form mode: replace an existing output file, or save under a free name,
+//   instead of refusing.
+// Decline, cancel, timeout and errors all mean "no". The signature tools still
+// require their intent fields: a confirmation adds a person, it never stands in
+// for the intent record.
+// ---------------------------------------------------------------------------
+
+const elicitationStateCodec = createElicitationStateCodec();
+const loggedClientCapabilities = new Set();
+// Under Claude Code's 120-second point, after which a tool call moves to the
+// background. The page itself stays open for its own five minutes.
+const UNLOCK_WAIT_MS = Math.min(100_000, Math.max(1000,
+  Number(process.env.PDF_TOOLS_ELICITATION_UNLOCK_WAIT_MS) || 100_000));
+const UNLOCK_POLL_MS = 500;
+let replaceableOutputToolNames;
+
+async function outputReplacementTools() {
+  if (!replaceableOutputToolNames) {
+    const { tools } = await listTools({ params: {} });
+    replaceableOutputToolNames = new Set(tools
+      .filter(tool => tool.inputSchema?.properties?.output_path && tool.inputSchema?.properties?.expected_output_identity)
+      .map(tool => tool.name));
+  }
+  return replaceableOutputToolNames;
+}
+
+function elicitationErrorResult(toolName, message, code) {
+  return validateStructuredToolResult(toolName, createTypedToolError({ message, code }));
+}
+
+function withAddedNote(result, note) {
+  const content = Array.isArray(result?.content) ? [...result.content] : [];
+  content.push({ type: "text", text: note });
+  return { ...result, content };
+}
+
+function resultNeedsPrivatePassword(result) {
+  if (result?.isError !== true) return false;
+  if (result.structuredContent?.error?.code === "PASSWORD_REQUIRED") return true;
+  const text = (result.content ?? []).filter(item => item?.type === "text").map(item => item.text).join("\n");
+  return text.includes(PDF_PASSWORD_REQUIRED_MESSAGE)
+    || text.includes(PDFJS_NO_PASSWORD_ARGUMENT_MESSAGE)
+    || text.includes("This PDF requires a password. Use unlock_pdf");
+}
+
+async function waitForPrivateUnlock(pdfPath, signal) {
+  const deadline = Date.now() + UNLOCK_WAIT_MS;
+  for (;;) {
+    const status = await privatePdfCredentials.status(pdfPath);
+    if (status.status !== "awaiting_password" || Date.now() >= deadline || signal?.aborted) return status;
+    await new Promise(resolve => setTimeout(resolve, UNLOCK_POLL_MS));
+  }
+}
+
+// Ask for the password on the private page. Returns the final status, or the
+// person's refusal. The link carries a one-time launch code and is never logged.
+async function askForPrivatePassword(pdfPath, session, ctx) {
+  let elicitationId;
+  const answer = await session.ask("enter_password", {
+    mode: "url",
+    message: `${path.basename(pdfPath)} is password-protected. Open PDF Tools' private page on this computer and enter the password there. It stays on this computer and is never sent to chat.`,
+    url: async () => {
+      const link = await privatePdfCredentials.prepareUnlockLink(pdfPath);
+      if (!link.url) throw new Error("PRIVATE_PDF_ALREADY_UNLOCKED");
+      return link.url;
+    },
+    onUrlAccepted: id => { elicitationId = id; },
+  });
+  if (answer.action === "unsupported") return { action: "unsupported" };
+  if (answer.action !== "accept") {
+    await privatePdfCredentials.lock(pdfPath).catch(() => {});
+    return { action: answer.action };
+  }
+  const status = await waitForPrivateUnlock(pdfPath, ctx?.mcpReq?.signal);
+  if (elicitationId) {
+    try { await ctx.mcpReq.notify({ method: "notifications/elicitation/complete", params: { elicitationId } }); } catch {}
+  }
+  return { action: "accept", status };
+}
+
+async function signerDisplayName(signatureName) {
+  try {
+    const clean = validateSignatureName(signatureName);
+    const record = JSON.parse(await fs.readFile(path.join(SIGNATURES_DIR, `${clean.replace(/\s+/g, "-")}.json`), "utf8"));
+    return (typeof record.display_name === "string" && record.display_name.trim()) || record.name || clean;
+  } catch {
+    return null;
+  }
+}
+
+function formatPoints(value) {
+  return Number.isFinite(value) ? `${Math.round(value * 10) / 10}` : "?";
+}
+
+const CONFIRM_SCHEMA = title => ({
+  type: "object",
+  properties: { confirm: { type: "boolean", title, default: false } },
+  required: ["confirm"],
+});
+
+// Returns { args } to proceed (possibly with changed arguments) or { result }
+// to stop with that result. Throws InputRequiredSignal on the modern era while
+// a question is open.
+async function confirmBeforeCall(name, args, session) {
+  if (!args || typeof args !== "object" || Array.isArray(args)) return { args };
+
+  if (name === "apply_signature" && session.support.form) {
+    let normalized;
+    try {
+      normalized = normalizeApplySignatureArguments(args);
+      validateSigningIntent(normalized);
+    } catch {
+      return { args }; // The tool reports the argument error itself.
+    }
+    const signer = await signerDisplayName(normalized.signature_name);
+    if (signer === null) return { args };
+    const what = normalized.signing_mode === "initials" ? "initials" : "signature";
+    const answer = await session.ask("confirm_signature", {
+      message: `Apply the ${what} of ${signer} to ${path.basename(normalized.pdf_path)}, page ${normalized.page}, `
+        + `with its top-left corner ${formatPoints(normalized.x)} pt from the left and ${formatPoints(normalized.y)} pt from the top `
+        + `(${formatPoints(normalized.width)} by ${formatPoints(normalized.height)} pt)? `
+        + `The signed copy is saved as ${path.basename(normalized.output_path)}.`,
+      requestedSchema: CONFIRM_SCHEMA(`Yes, apply this ${what}`),
+    });
+    if (answer.action === "unsupported") return { args };
+    if (answer.action === "accept" && answer.content?.confirm === true) return { args };
+    return {
+      result: elicitationErrorResult(name,
+        `No ${what} was applied: the person did not confirm it (${answer.action === "accept" ? "not confirmed" : answer.action}). Nothing was written.`,
+        "SIGNATURE_NOT_CONFIRMED"),
+    };
+  }
+
+  if (name === "prepare_signing_packet" && session.support.form) {
+    const locations = Array.isArray(args.signature_locations) ? args.signature_locations : [];
+    const fieldCount = args.field_values && typeof args.field_values === "object" ? Object.keys(args.field_values).length : 0;
+    if (typeof args.pdf_path !== "string" || typeof args.output_path !== "string") return { args };
+    const listed = locations.slice(0, 10).map(location => {
+      const label = typeof location?.label === "string" && location.label ? `"${location.label}" ` : "";
+      return `${label}on page ${location?.page} at ${formatPoints(location?.x)}, ${formatPoints(location?.y)} pt from the top-left (${formatPoints(location?.width)} by ${formatPoints(location?.height)} pt)`;
+    });
+    const more = locations.length > 10 ? `, and ${locations.length - 10} more` : "";
+    const answer = await session.ask("confirm_signing_packet", {
+      message: `Prepare ${path.basename(args.pdf_path)} for signing as ${path.basename(args.output_path)}: `
+        + `fill ${fieldCount} field${fieldCount === 1 ? "" : "s"} and add ${locations.length} sign-here box${locations.length === 1 ? "" : "es"}`
+        + `${listed.length ? `: ${listed.join("; ")}${more}` : ""}. No signature is applied.`,
+      requestedSchema: CONFIRM_SCHEMA("Yes, prepare this signing packet"),
+    });
+    if (answer.action !== "unsupported" && !(answer.action === "accept" && answer.content?.confirm === true)) {
+      return {
+        result: elicitationErrorResult(name,
+          `The signing packet was not prepared: the person did not confirm it (${answer.action === "accept" ? "not confirmed" : answer.action}). Nothing was written.`,
+          "SIGNING_PACKET_NOT_CONFIRMED"),
+      };
+    }
+  }
+
+  if (session.support.form && typeof args.output_path === "string" && args.expected_output_identity === undefined
+      && (await outputReplacementTools()).has(name)) {
+    let target;
+    let canonical;
+    try {
+      target = resolvePath(args.output_path);
+      if (!(await fs.lstat(target)).isFile()) return { args };
+      canonical = await fs.realpath(target);
+      const inputs = [args.pdf_path, ...(Array.isArray(args.pdf_paths) ? args.pdf_paths : [])].filter(value => typeof value === "string");
+      for (const input of inputs) {
+        if (await fs.realpath(resolvePath(input)).catch(() => null) === canonical) return { args };
+      }
+    } catch {
+      return { args }; // Missing or unusable: the tool decides as before.
+    }
+    const answer = await session.ask("replace_output", {
+      message: `${path.basename(target)} already exists in ${path.dirname(target)}. Replace it with this result, or save the result under a new name?`,
+      requestedSchema: {
+        type: "object",
+        properties: {
+          choice: {
+            type: "string",
+            title: "What should PDF Tools do?",
+            oneOf: [
+              { const: "new_name", title: "Save under a new name and keep the existing file" },
+              { const: "replace", title: `Replace ${path.basename(target)}` },
+            ],
+          },
+        },
+        required: ["choice"],
+      },
+      bind: async () => {
+        const bytes = await fs.readFile(canonical);
+        return {
+          identity: { canonical_path: canonical, size_bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") },
+          alternative: await findUniquePath(target),
+        };
+      },
+    });
+    if (answer.action === "unsupported") return { args };
+    if (answer.action === "accept" && answer.content?.choice === "replace" && answer.bound?.identity) {
+      return {
+        args: { ...args, expected_output_identity: answer.bound.identity, ...(name === "convert_pdf_to_markdown" ? { overwrite: true } : {}) },
+        note: `${path.basename(target)} already existed; the person chose to replace it.`,
+      };
+    }
+    if (answer.action === "accept" && answer.content?.choice === "new_name" && typeof answer.bound?.alternative === "string") {
+      return {
+        args: { ...args, output_path: answer.bound.alternative },
+        note: `${path.basename(target)} already existed, so the person chose a new name: the result was saved as ${path.basename(answer.bound.alternative)} and ${path.basename(target)} was left unchanged.`,
+      };
+    }
+    return {
+      result: elicitationErrorResult(name,
+        `Nothing was written: ${path.basename(target)} already exists and the person did not choose to replace it or save under a new name (${answer.action}).`,
+        "OUTPUT_REPLACEMENT_NOT_CONFIRMED"),
+    };
+  }
+  return { args };
+}
+
+async function callToolWithConsent(request, ctx, server) {
+  const name = request.params?.name;
+  const originalArgs = request.params?.arguments;
+  const support = clientElicitationSupport({ ctx, server });
+  const capabilityLine = describeClientCapabilities(support);
+  if (!loggedClientCapabilities.has(capabilityLine) && loggedClientCapabilities.size < 8) {
+    loggedClientCapabilities.add(capabilityLine);
+    // Names declared capability keys only: no parameters, paths or secrets.
+    console.error(`[PDF Tools] Client capabilities: ${capabilityLine}`);
+  }
+  if (!support.form && !support.url) return callTool(request);
+  const session = createElicitationSession({ ctx, server, toolName: name, args: originalArgs, codec: elicitationStateCodec, support });
+  try {
+    if (name === "unlock_pdf" && support.url && originalArgs && typeof originalArgs.pdf_path === "string"
+        && Object.keys(originalArgs).length === 1) {
+      const current = await privatePdfCredentials.status(originalArgs.pdf_path).catch(() => null);
+      if (current && current.status !== "unlocked") {
+        let outcome;
+        try { outcome = await askForPrivatePassword(originalArgs.pdf_path, session, ctx); }
+        catch (error) {
+          if (error instanceof InputRequiredSignal) throw error;
+          outcome = { action: "unsupported" };
+        }
+        if (outcome.action === "accept") return { content: [{ type: "text", text: JSON.stringify(outcome.status) }] };
+        if (outcome.action !== "unsupported") {
+          return { content: [{ type: "text", text: JSON.stringify({ status: "locked", password_entry: outcome.action }) }] };
+        }
+      }
+      return callTool(request);
+    }
+    const prepared = await confirmBeforeCall(name, originalArgs, session);
+    if (prepared.result) return prepared.result;
+    const call = prepared.args === originalArgs ? request : { ...request, params: { ...request.params, arguments: prepared.args } };
+    let result = await callTool(call);
+    if (prepared.note && result?.isError !== true) result = withAddedNote(result, prepared.note);
+    if (support.url && !PRIVATE_PDF_TOOL_NAMES.has(name) && typeof originalArgs?.pdf_path === "string" && resultNeedsPrivatePassword(result)) {
+      let outcome;
+      try { outcome = await askForPrivatePassword(originalArgs.pdf_path, session, ctx); }
+      catch (error) {
+        if (error instanceof InputRequiredSignal) throw error;
+        outcome = { action: "unsupported" };
+      }
+      if (outcome.action === "accept" && outcome.status?.status === "unlocked") {
+        result = await callTool(call);
+      } else if (outcome.action === "accept") {
+        result = withAddedNote(result, "The PDF is still locked: the password was not entered on the private page in time. Call unlock_pdf, or retry once the password has been entered.");
+      } else if (outcome.action !== "unsupported") {
+        result = withAddedNote(result, `Password entry was ${outcome.action === "decline" ? "declined" : "cancelled"}, so the PDF stayed locked and nothing was changed.`);
+      }
+    }
+    return result;
+  } catch (error) {
+    if (error instanceof InputRequiredSignal) return error.result;
+    throw error;
+  }
+}
+
 // Resource handlers for PDFs
 async function listResources(request) {
   rejectUnissuedCursor(request, "resources/list");
@@ -8590,11 +8883,11 @@ function buildPdfToolsServer({ era }) {
   );
 
   server.setRequestHandler("tools/list", listTools);
-  server.setRequestHandler("tools/call", async (request) =>
-    server.projectCallToolResult(
-      await callTool(request),
-      TOOL_OUTPUT_SCHEMAS[request.params.name],
-    ));
+  server.setRequestHandler("tools/call", async (request, ctx) => {
+    const result = await callToolWithConsent(request, ctx, server);
+    if (isInputRequiredResult(result)) return result;
+    return server.projectCallToolResult(result, TOOL_OUTPUT_SCHEMAS[request.params.name]);
+  });
   server.setRequestHandler("resources/list", async request => {
     const result = await listResources(request);
     if (skills) result.resources.push(...skills.resources());

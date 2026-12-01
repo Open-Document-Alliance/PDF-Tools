@@ -13,6 +13,10 @@ const VALIDATION_TIMEOUT_MS = 30_000;
 const PAGE_SCRIPT = `
 (() => {
   let token = location.hash.slice(1);
+  // A link handed to an MCP client carries a one-time launch code instead of
+  // the session capability. The page trades it for the capability once.
+  let launch = token.startsWith("launch=") ? token.slice(7) : "";
+  if (launch) token = "";
   history.replaceState(null, "", location.pathname);
   const message = document.getElementById("message");
   const password = document.getElementById("password");
@@ -23,8 +27,18 @@ const PAGE_SCRIPT = `
       headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, ...values }) });
     return { ok: response.ok, data: await response.json() };
   }
+  async function claim() {
+    const code = launch;
+    launch = "";
+    const response = await fetch("/claim", { method: "POST", credentials: "omit",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ launch: code }) });
+    if (!response.ok) return false;
+    token = (await response.json()).token;
+    return typeof token === "string" && token.length > 0;
+  }
   async function refresh() {
     try {
+      if (launch && !(await claim())) { message.textContent = "This unlock link has already been used or has expired. Request a new one in PDF Tools."; unlock.disabled = true; return; }
       const result = await send("/session");
       if (!result.ok) { message.textContent = "This unlock window has expired. Request a new window in PDF Tools."; unlock.disabled = true; password.value = ""; return; }
       document.getElementById("document").textContent = result.data.filename;
@@ -227,12 +241,21 @@ export function createPrivatePdfCredentials({ bindSource, validatePassword, open
       response.end(PAGE);
       return;
     }
-    if (request.method !== "POST" || !["/session", "/unlock", "/lock", "/cancel"].includes(request.url) ||
+    if (request.method !== "POST" || !["/claim", "/session", "/unlock", "/lock", "/cancel"].includes(request.url) ||
         request.headers.origin !== origin || !/^application\/json(?:;\s*charset=utf-8)?$/i.test(request.headers["content-type"] ?? "") ||
         Number(request.headers["content-length"] ?? 0) > MAX_BODY_BYTES) return denied();
     let body;
     try { body = await readBody(request); } catch { return denied(400); }
     prune();
+    if (request.url === "/claim") {
+      // One use only: a launch link that reached a client log is dead once the
+      // person opened it, and it never carried the session capability itself.
+      if (!exactKeys(body, ["launch"])) return denied(400);
+      const claimed = [...windows.values()].find(item => item.launch && tokenMatches(item.launch, body.launch));
+      if (!claimed || closed) return denied();
+      claimed.launch = undefined;
+      return respond(response, 200, { token: claimed.token });
+    }
     if (!exactKeys(body, request.url === "/unlock" ? ["token", "password"] : ["token"])) return denied(400);
     const session = [...windows.values()].find(item => tokenMatches(item.token, body.token));
     if (!session || closed) return denied();
@@ -330,38 +353,48 @@ export function createPrivatePdfCredentials({ bindSource, validatePassword, open
     return lookup(source)?.password;
   }
 
+  async function startWindow(pdfPath, { link }) {
+    const source = await bind(pdfPath);
+    let entry = lookup(source);
+    if (entry?.password !== undefined) return result(entry);
+    if (!entry) {
+      // Locked/expired records carry no secret and can be evicted to admit a
+      // new document. Active credentials and windows count against the cap.
+      for (const [name, item] of documents) {
+        if (documents.size < MAX_DOCUMENTS) break;
+        if (!item.password && item.status !== "awaiting_password") documents.delete(name);
+      }
+      if (documents.size >= MAX_DOCUMENTS) throw fixedError("PRIVATE_PDF_CAPACITY_REACHED");
+      entry = { source, key: sourceIdentity(source), password: undefined, expiresAt: 0, generation: 0, status: "locked" };
+      documents.set(source.canonical_path, entry);
+    }
+    clearDocument(entry);
+    const generation = entry.generation;
+    await ensureServer();
+    if (closed || entry.generation !== generation || documents.get(source.canonical_path) !== entry) throw fixedError("PRIVATE_PDF_UNAVAILABLE");
+    const token = randomBytes(32).toString("hex");
+    const session = { token, entry, expiresAt: now() + WINDOW_TTL_MS, attempts: 0, validating: false };
+    windows.set(token, session);
+    entry.status = "awaiting_password";
+    if (link) {
+      session.launch = randomBytes(32).toString("hex");
+      return { ...result(entry), url: `${origin}/#launch=${session.launch}` };
+    }
+    try { await openWindow(`${origin}/#${token}`); }
+    catch {
+      if (windows.get(token) === session) clearDocument(entry);
+      throw fixedError("PRIVATE_PDF_WINDOW_UNAVAILABLE");
+    }
+    if (closed || windows.get(token) !== session) throw fixedError("PRIVATE_PDF_UNAVAILABLE");
+    return result(entry);
+  }
+
   return {
-    async requestUnlock(pdfPath) {
-      const source = await bind(pdfPath);
-      let entry = lookup(source);
-      if (entry?.password !== undefined) return result(entry);
-      if (!entry) {
-        // Locked/expired records carry no secret and can be evicted to admit a
-        // new document. Active credentials and windows count against the cap.
-        for (const [name, item] of documents) {
-          if (documents.size < MAX_DOCUMENTS) break;
-          if (!item.password && item.status !== "awaiting_password") documents.delete(name);
-        }
-        if (documents.size >= MAX_DOCUMENTS) throw fixedError("PRIVATE_PDF_CAPACITY_REACHED");
-        entry = { source, key: sourceIdentity(source), password: undefined, expiresAt: 0, generation: 0, status: "locked" };
-        documents.set(source.canonical_path, entry);
-      }
-      clearDocument(entry);
-      const generation = entry.generation;
-      await ensureServer();
-      if (closed || entry.generation !== generation || documents.get(source.canonical_path) !== entry) throw fixedError("PRIVATE_PDF_UNAVAILABLE");
-      const token = randomBytes(32).toString("hex");
-      const session = { token, entry, expiresAt: now() + WINDOW_TTL_MS, attempts: 0, validating: false };
-      windows.set(token, session);
-      entry.status = "awaiting_password";
-      try { await openWindow(`${origin}/#${token}`); }
-      catch {
-        if (windows.get(token) === session) clearDocument(entry);
-        throw fixedError("PRIVATE_PDF_WINDOW_UNAVAILABLE");
-      }
-      if (closed || windows.get(token) !== session) throw fixedError("PRIVATE_PDF_UNAVAILABLE");
-      return result(entry);
-    },
+    requestUnlock: pdfPath => startWindow(pdfPath, { link: false }),
+    // For a client that opens links itself (MCP URL-mode elicitation). The
+    // returned URL holds a one-time launch code, never the session capability.
+    // An already unlocked document returns its status and no URL.
+    prepareUnlockLink: pdfPath => startWindow(pdfPath, { link: true }),
     async status(pdfPath) {
       const source = await bind(pdfPath);
       return result(lookup(source));

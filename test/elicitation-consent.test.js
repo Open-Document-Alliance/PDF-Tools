@@ -1,0 +1,421 @@
+// End-to-end: human confirmation through MCP elicitation, on both protocol
+// eras, plus the fallback for clients that declare nothing.
+import { createHash } from "node:crypto";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  callModernTool,
+  enterPasswordOnPage,
+  legacyInitialize,
+  modernMeta,
+  resultText,
+  startPdfToolsServer,
+} from "./helpers/elicitation-stdio-client.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const FW9 = path.join(ROOT, "example-fw9.pdf");
+const PASSWORD = "elicitation-synthetic-password";
+const BOTH = { elicitation: { form: {}, url: {} } };
+const FORM_ONLY = { elicitation: {} };
+const NONE = {};
+const FIELD = "topmostSubform[0].Page1[0].EmployerID[0].f1_15[0]";
+
+const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
+const fileSha = async file => sha256(await fs.readFile(file));
+const exists = file => fs.access(file).then(() => true, () => false);
+
+let lockedBytes;
+
+beforeAll(async () => {
+  const createQpdf = (await import("../vendor/qpdf-wasm/runtime/qpdf.mjs")).default;
+  const qpdf = await createQpdf({ print: () => {}, printErr: () => {} });
+  qpdf.FS.writeFile("/in.pdf", new Uint8Array(await fs.readFile(FW9)));
+  let code;
+  try {
+    code = qpdf.callMain(["--encrypt", `--user-password=${PASSWORD}`, `--owner-password=${PASSWORD}`,
+      "--bits=256", "--", "/in.pdf", "/out.pdf"]);
+  } catch (error) { code = Number.isInteger(error?.status) ? error.status : -1; }
+  expect(code).toBe(0);
+  lockedBytes = Buffer.from(qpdf.FS.readFile("/out.pdf"));
+}, 60_000);
+
+let stateRoot;
+let server;
+
+async function start(env = {}) {
+  server = startPdfToolsServer({ root: ROOT, stateRoot, env });
+  return server;
+}
+
+async function discover(capabilities) {
+  const response = await server.request("server/discover", { _meta: modernMeta(capabilities) });
+  expect(response.error).toBeUndefined();
+}
+
+beforeEach(async () => {
+  stateRoot = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "pdf-elicitation-")));
+  await fs.mkdir(path.join(stateRoot, "profiles"), { mode: 0o700 });
+  await fs.mkdir(path.join(stateRoot, "home"), { mode: 0o700 });
+  await fs.copyFile(FW9, path.join(stateRoot, "form.pdf"));
+  await fs.writeFile(path.join(stateRoot, "locked.pdf"), lockedBytes, { mode: 0o600 });
+});
+
+afterEach(async () => {
+  await server?.close();
+  server = undefined;
+  await fs.rm(stateRoot, { recursive: true, force: true });
+});
+
+const fillArgs = (output, input = "form.pdf") => ({
+  pdf_path: path.join(stateRoot, input),
+  output_path: path.join(stateRoot, output),
+  field_data: { [FIELD]: "1234567" },
+});
+
+async function seedExistingOutput(name = "out.pdf") {
+  const target = path.join(stateRoot, name);
+  await fs.copyFile(FW9, target);
+  return { target, before: await fileSha(target) };
+}
+
+describe("replacing an existing output (form mode)", () => {
+  it("asks once, binds the answer to the file it described, and replaces it on 'replace'", async () => {
+    await start();
+    await discover(BOTH);
+    const { target, before } = await seedExistingOutput();
+    const asked = [];
+    const { result, rounds } = await callModernTool(server, {
+      name: "fill_pdf", args: fillArgs("out.pdf"), capabilities: BOTH,
+      answer: (key, request) => { asked.push([key, request]); return { action: "accept", content: { choice: "replace" } }; },
+    });
+    expect(asked).toHaveLength(1);
+    expect(asked[0][0]).toBe("replace_output");
+    expect(asked[0][1].method).toBe("elicitation/create");
+    expect(asked[0][1].params.mode ?? "form").toBe("form");
+    expect(asked[0][1].params.message).toContain("out.pdf already exists");
+    expect(rounds).toHaveLength(2);
+    expect(result.isError).not.toBe(true);
+    expect(resultText(result)).toContain("out.pdf already existed; the person chose to replace it.");
+    expect(await fileSha(target)).not.toBe(before);
+  });
+
+  it("saves under a free name on 'new_name' and leaves the existing file alone", async () => {
+    await start();
+    await discover(BOTH);
+    const { target, before } = await seedExistingOutput();
+    const { result } = await callModernTool(server, {
+      name: "fill_pdf", args: fillArgs("out.pdf"), capabilities: BOTH,
+      answer: () => ({ action: "accept", content: { choice: "new_name" } }),
+    });
+    expect(result.isError).not.toBe(true);
+    expect(resultText(result)).toContain("the person chose a new name: the result was saved as out (2).pdf and out.pdf was left unchanged.");
+    expect(await fileSha(target)).toBe(before);
+    expect(await exists(path.join(stateRoot, "out (2).pdf"))).toBe(true);
+  });
+
+  for (const action of ["decline", "cancel"]) {
+    it(`writes nothing on ${action}`, async () => {
+      await start();
+      await discover(BOTH);
+      const { target, before } = await seedExistingOutput();
+      const { result } = await callModernTool(server, {
+        name: "fill_pdf", args: fillArgs("out.pdf"), capabilities: BOTH, answer: () => ({ action }),
+      });
+      expect(result.isError).toBe(true);
+      expect(result.structuredContent.error.code).toBe("OUTPUT_REPLACEMENT_NOT_CONFIRMED");
+      expect(await fileSha(target)).toBe(before);
+      expect(await exists(path.join(stateRoot, "out (2).pdf"))).toBe(false);
+    });
+  }
+
+  it("refuses the replacement when the file changed after the person was asked", async () => {
+    await start();
+    await discover(BOTH);
+    const { target } = await seedExistingOutput();
+    const { result } = await callModernTool(server, {
+      name: "fill_pdf", args: fillArgs("out.pdf"), capabilities: BOTH,
+      answer: async () => {
+        await fs.appendFile(target, "\n% changed meanwhile\n");
+        return { action: "accept", content: { choice: "replace" } };
+      },
+    });
+    expect(result.isError).toBe(true);
+    expect((await fs.readFile(target, "latin1")).endsWith("% changed meanwhile\n")).toBe(true);
+  });
+
+  it("ignores forged or foreign request state and asks again", async () => {
+    await start();
+    await discover(BOTH);
+    const { target, before } = await seedExistingOutput();
+    const forged = await callModernTool(server, {
+      name: "fill_pdf", args: fillArgs("out.pdf"), capabilities: BOTH, maxRounds: 3,
+      answer: () => ({ action: "accept", content: { choice: "replace" } }),
+      tamper: (params, round) => (round === 0 ? params : { ...params, requestState: `${params.requestState}x` }),
+    }).catch(error => error);
+    expect(String(forged)).toContain("still asked");
+    // An answer minted for one set of arguments does not carry to another.
+    let state;
+    await callModernTool(server, {
+      name: "fill_pdf", args: fillArgs("out.pdf"), capabilities: BOTH, maxRounds: 1,
+      answer: () => ({ action: "accept", content: { choice: "replace" } }),
+    }).catch(() => {});
+    const first = server.inbound.filter(message => message.result?.resultType === "input_required").at(-1);
+    state = first.result.requestState;
+    const other = { ...fillArgs("out.pdf"), field_data: { [FIELD]: "7654321" } };
+    const replay = await server.request("tools/call", {
+      name: "fill_pdf", arguments: other, _meta: modernMeta(BOTH),
+      inputResponses: { replace_output: { action: "accept", content: { choice: "replace" } } }, requestState: state,
+    });
+    expect(replay.result.resultType).toBe("input_required");
+    expect(await fileSha(target)).toBe(before);
+  });
+
+  it("keeps today's refusal for a client without elicitation", async () => {
+    await start();
+    await discover(NONE);
+    const { target, before } = await seedExistingOutput();
+    const { result, rounds } = await callModernTool(server, {
+      name: "fill_pdf", args: fillArgs("out.pdf"), capabilities: NONE, answer: () => { throw new Error("must not ask"); },
+    });
+    expect(rounds).toHaveLength(1);
+    expect(result.isError).toBe(true);
+    expect(resultText(result)).toMatch(/already exists/);
+    expect(await fileSha(target)).toBe(before);
+  });
+
+  it("does not ask for a new destination or for the same document", async () => {
+    await start();
+    await discover(BOTH);
+    const ask = () => { throw new Error("must not ask"); };
+    const fresh = await callModernTool(server, { name: "fill_pdf", args: fillArgs("new.pdf"), capabilities: BOTH, answer: ask });
+    expect(fresh.result.isError).not.toBe(true);
+    const inPlace = await callModernTool(server, { name: "fill_pdf", args: fillArgs("form.pdf"), capabilities: BOTH, answer: ask });
+    expect(inPlace.rounds).toHaveLength(1);
+  });
+});
+
+describe("signature consent (form mode)", () => {
+  const signArgs = () => ({
+    pdf_path: path.join(stateRoot, "form.pdf"),
+    output_path: path.join(stateRoot, "signed.pdf"),
+    signature_name: "Test Signer",
+    page: 1, x: 100, y: 600, width: 150, height: 36,
+    user_intent_statement: "I, Test Signer, intend to sign this synthetic test form.",
+    user_confirmed_at: new Date().toISOString(),
+  });
+
+  async function createSignature(capabilities) {
+    const { result } = await callModernTool(server, {
+      name: "create_signature", args: { name: "Test Signer", display_name: "Test Signer" }, capabilities,
+      answer: () => { throw new Error("must not ask"); },
+    });
+    expect(result.isError).not.toBe(true);
+  }
+
+  it("shows signer, document, page and placement, and signs only on an explicit yes", async () => {
+    await start();
+    await discover(BOTH);
+    await createSignature(BOTH);
+    const asked = [];
+    const { result } = await callModernTool(server, {
+      name: "apply_signature", args: signArgs(), capabilities: BOTH,
+      answer: (key, request) => { asked.push([key, request]); return { action: "accept", content: { confirm: true } }; },
+    });
+    expect(asked.map(([key]) => key)).toEqual(["confirm_signature"]);
+    const message = asked[0][1].params.message;
+    for (const part of ["Test Signer", "form.pdf", "page 1", "100 pt from the left", "600 pt from the top", "150 by 36 pt", "signed.pdf"]) {
+      expect(message).toContain(part);
+    }
+    expect(result.isError).not.toBe(true);
+    expect(await exists(path.join(stateRoot, "signed.pdf"))).toBe(true);
+  });
+
+  for (const [label, reply] of [
+    ["an unchecked box", { action: "accept", content: { confirm: false } }],
+    ["decline", { action: "decline" }],
+    ["cancel", { action: "cancel" }],
+  ]) {
+    it(`applies no signature on ${label}`, async () => {
+      await start();
+      await discover(BOTH);
+      await createSignature(BOTH);
+      const { result } = await callModernTool(server, {
+        name: "apply_signature", args: signArgs(), capabilities: BOTH, answer: () => reply,
+      });
+      expect(result.isError).toBe(true);
+      expect(result.structuredContent.error.code).toBe("SIGNATURE_NOT_CONFIRMED");
+      expect(await exists(path.join(stateRoot, "signed.pdf"))).toBe(false);
+    });
+  }
+
+  it("still requires the intent record: a confirmation never replaces it", async () => {
+    await start();
+    await discover(BOTH);
+    await createSignature(BOTH);
+    const { user_intent_statement: _omitted, ...args } = signArgs();
+    const { result } = await callModernTool(server, {
+      name: "apply_signature", args, capabilities: BOTH, answer: () => { throw new Error("must not ask"); },
+    });
+    expect(result.isError).toBe(true);
+    expect(await exists(path.join(stateRoot, "signed.pdf"))).toBe(false);
+  });
+
+  it("signs as before for a client without elicitation", async () => {
+    await start();
+    await discover(NONE);
+    await createSignature(NONE);
+    const { result, rounds } = await callModernTool(server, {
+      name: "apply_signature", args: signArgs(), capabilities: NONE, answer: () => { throw new Error("must not ask"); },
+    });
+    expect(rounds).toHaveLength(1);
+    expect(result.isError).not.toBe(true);
+  });
+
+  it("asks before preparing a signing packet and writes nothing on decline", async () => {
+    await start();
+    await discover(BOTH);
+    const args = {
+      pdf_path: path.join(stateRoot, "form.pdf"),
+      output_path: path.join(stateRoot, "packet.pdf"),
+      signature_locations: [{ label: "Signature (Applicant)", page: 1, x: 100, y: 600, width: 150, height: 36 }],
+    };
+    const asked = [];
+    const declined = await callModernTool(server, {
+      name: "prepare_signing_packet", args, capabilities: BOTH,
+      answer: (key, request) => { asked.push(request.params.message); return { action: "decline" }; },
+    });
+    expect(asked[0]).toContain('"Signature (Applicant)" on page 1');
+    expect(asked[0]).toContain("No signature is applied");
+    expect(declined.result.structuredContent.error.code).toBe("SIGNING_PACKET_NOT_CONFIRMED");
+    expect(await exists(args.output_path)).toBe(false);
+    const accepted = await callModernTool(server, {
+      name: "prepare_signing_packet", args, capabilities: BOTH, answer: () => ({ action: "accept", content: { confirm: true } }),
+    });
+    expect(accepted.result.isError).not.toBe(true);
+    expect(await exists(args.output_path)).toBe(true);
+  });
+
+  it("asks over a 2025-era connection too, and a form-only client gets no URL question", async () => {
+    await start();
+    const requests = [];
+    server.setServerRequestHandler(message => {
+      requests.push(message);
+      return { result: { action: "decline" } };
+    });
+    await legacyInitialize(server, FORM_ONLY);
+    const created = await server.request("tools/call", { name: "create_signature", arguments: { name: "Test Signer", display_name: "Test Signer" } });
+    expect(created.result.isError).not.toBe(true);
+    const signed = await server.request("tools/call", { name: "apply_signature", arguments: signArgs() });
+    expect(requests).toHaveLength(1);
+    expect(requests[0].method).toBe("elicitation/create");
+    expect(signed.result.structuredContent.error.code).toBe("SIGNATURE_NOT_CONFIRMED");
+    // Form-only: a locked PDF keeps today's message and asks nothing.
+    const locked = await server.request("tools/call", { name: "fill_pdf", arguments: fillArgs("locked-out.pdf", "locked.pdf") });
+    expect(requests).toHaveLength(1);
+    expect(locked.result.isError).toBe(true);
+  });
+});
+
+describe("password entry (URL mode)", () => {
+  it("unlock_pdf hands the client a one-time link and returns the unlocked status", async () => {
+    await start();
+    await discover(BOTH);
+    const links = [];
+    const { result, rounds } = await callModernTool(server, {
+      name: "unlock_pdf", args: { pdf_path: path.join(stateRoot, "locked.pdf") }, capabilities: BOTH,
+      answer: async (key, request) => {
+        expect(key).toBe("enter_password");
+        expect(request.params.mode).toBe("url");
+        links.push(request.params.url);
+        const page = await enterPasswordOnPage(request.params.url, PASSWORD);
+        expect(page.unlockStatus).toBe(200);
+        return { action: "accept" };
+      },
+    });
+    const url = new URL(links[0]);
+    expect(url.hostname).toBe("127.0.0.1");
+    expect(url.hash).toMatch(/^#launch=[0-9a-f]{64}$/);
+    expect(JSON.parse(resultText(result)).status).toBe("unlocked");
+    // The launch code is spent once the page has used it.
+    expect((await enterPasswordOnPage(links[0], PASSWORD)).claimStatus).toBe(403);
+    const transcript = JSON.stringify(rounds);
+    expect(transcript).not.toContain(PASSWORD);
+    expect(server.stderr.join("")).not.toContain(PASSWORD);
+    expect(server.stderr.join("")).not.toContain(url.hash.slice(8));
+  });
+
+  it("fill_pdf on a locked PDF asks for the password, then fills and keeps the protection", async () => {
+    await start();
+    await discover(BOTH);
+    const { result, rounds } = await callModernTool(server, {
+      name: "fill_pdf", args: fillArgs("locked-filled.pdf", "locked.pdf"), capabilities: BOTH,
+      answer: async (_key, request) => {
+        await enterPasswordOnPage(request.params.url, PASSWORD);
+        return { action: "accept" };
+      },
+    });
+    expect(result.isError).not.toBe(true);
+    const output = await fs.readFile(path.join(stateRoot, "locked-filled.pdf"), "latin1");
+    expect(output).toContain("/Encrypt");
+    expect(JSON.stringify(rounds)).not.toContain(PASSWORD);
+  });
+
+  for (const action of ["decline", "cancel"]) {
+    it(`fill_pdf stays locked and writes nothing on ${action}`, async () => {
+      await start();
+      await discover(BOTH);
+      const { result } = await callModernTool(server, {
+        name: "fill_pdf", args: fillArgs("locked-filled.pdf", "locked.pdf"), capabilities: BOTH, answer: () => ({ action }),
+      });
+      expect(result.isError).toBe(true);
+      expect(resultText(result)).toContain(action === "decline" ? "declined" : "cancelled");
+      expect(await exists(path.join(stateRoot, "locked-filled.pdf"))).toBe(false);
+      const status = await callModernTool(server, {
+        name: "get_pdf_unlock_status", args: { pdf_path: path.join(stateRoot, "locked.pdf") }, capabilities: BOTH,
+        answer: () => { throw new Error("must not ask"); },
+      });
+      expect(JSON.parse(resultText(status.result)).status).toBe("locked");
+    });
+  }
+
+  it("stops waiting when the password is not entered in time", async () => {
+    await start({ PDF_TOOLS_ELICITATION_UNLOCK_WAIT_MS: "1000" });
+    await discover(BOTH);
+    const started = Date.now();
+    const { result } = await callModernTool(server, {
+      name: "fill_pdf", args: fillArgs("locked-filled.pdf", "locked.pdf"), capabilities: BOTH, answer: () => ({ action: "accept" }),
+    });
+    expect(Date.now() - started).toBeLessThan(20_000);
+    expect(result.isError).toBe(true);
+    expect(resultText(result)).toContain("still locked");
+    expect(await exists(path.join(stateRoot, "locked-filled.pdf"))).toBe(false);
+  });
+
+  it("unlock_pdf reports a declined entry and cancels the page", async () => {
+    await start();
+    await discover(BOTH);
+    let link;
+    const { result } = await callModernTool(server, {
+      name: "unlock_pdf", args: { pdf_path: path.join(stateRoot, "locked.pdf") }, capabilities: BOTH,
+      answer: (_key, request) => { link = request.params.url; return { action: "decline" }; },
+    });
+    expect(JSON.parse(resultText(result))).toEqual({ status: "locked", password_entry: "decline" });
+    expect((await enterPasswordOnPage(link, PASSWORD)).claimStatus).toBe(403);
+  });
+
+  it("logs the client's declared capabilities once, without paths or secrets", async () => {
+    await start();
+    await discover(BOTH);
+    await callModernTool(server, {
+      name: "get_pdf_unlock_status", args: { pdf_path: path.join(stateRoot, "locked.pdf") }, capabilities: BOTH,
+      answer: () => { throw new Error("must not ask"); },
+    });
+    const lines = server.stderr.join("").split("\n").filter(line => line.includes("Client capabilities"));
+    expect(lines).toEqual(["[PDF Tools] Client capabilities: era=modern elicitation=form,url tasks=no"]);
+  });
+});
+
+afterAll(() => {});
