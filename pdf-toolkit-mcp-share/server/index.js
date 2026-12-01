@@ -8725,7 +8725,30 @@ async function confirmBeforeCall(name, args, session) {
     }
   }
 
-  if (session.support.form && typeof args.output_path === "string" && args.expected_output_identity === undefined
+  // Replacing a file needs a person. An agent can fetch the existing file's
+  // identity itself (get_pdf_identity), so a supplied expected_output_identity
+  // is asked about too when the client can ask; without elicitation it stays
+  // the acknowledgement it always was.
+  if (name === "bulk_fill_from_csv" && session.support.form && Array.isArray(args.expected_output_identities)
+      && args.expected_output_identities.length > 0) {
+    const replacing = args.expected_output_identities.map(entry => String(entry?.output_path ?? entry?.canonical_path ?? "?"));
+    const listed = replacing.slice(0, 10).map(file => path.basename(file)).join(", ");
+    const more = replacing.length > 10 ? `, and ${replacing.length - 10} more` : "";
+    const answer = await session.ask("replace_bulk_outputs", {
+      message: `This bulk fill replaces ${replacing.length} existing file${replacing.length === 1 ? "" : "s"}: ${listed}${more}. Replace them?`,
+      requestedSchema: CONFIRM_SCHEMA(`Yes, replace ${replacing.length === 1 ? "it" : "them"}`),
+    });
+    if (answer.action !== "unsupported" && !(answer.action === "accept" && answer.content?.confirm === true)) {
+      return {
+        result: elicitationErrorResult(name,
+          `Nothing was written: the person did not confirm replacing the existing files (${answer.action === "accept" ? "not confirmed" : answer.action}).${unattendedHint(answer.action)}`,
+          "OUTPUT_REPLACEMENT_NOT_CONFIRMED"),
+      };
+    }
+    return { args };
+  }
+
+  if (session.support.form && typeof args.output_path === "string"
       && (await outputReplacementTools()).has(name)) {
     let target;
     let canonical;
@@ -8768,8 +8791,9 @@ async function confirmBeforeCall(name, args, session) {
       };
     }
     if (answer.action === "accept" && answer.content?.choice === "new_name" && typeof answer.bound?.alternative === "string") {
+      const { expected_output_identity: _replaced, ...rest } = args;
       return {
-        args: { ...args, output_path: answer.bound.alternative },
+        args: { ...rest, output_path: answer.bound.alternative, ...(name === "convert_pdf_to_markdown" ? { overwrite: false } : {}) },
         note: `${path.basename(target)} already existed, so the person chose a new name: the result was saved as ${path.basename(answer.bound.alternative)} and ${path.basename(target)} was left unchanged.`,
       };
     }
