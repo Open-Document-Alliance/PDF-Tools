@@ -16,6 +16,7 @@ import {
   DecodeBudgetExceeded,
   MAX_DECODED_CALL_BYTES,
   MAX_DECODED_STREAM_BYTES,
+  decodeLimitHits,
   decodeLimitReached,
   imagesSkippedAtLimit,
   withCallBudget,
@@ -747,9 +748,21 @@ export async function readContentFromDocument(document, options, pdfjs = null) {
   let pageReadError = null;
   for (let pageNumber = 1; pageNumber <= pagesRead; pageNumber += 1) {
     let page = null;
+    // A page that stopped at the decode limit was not read. PDF.js skips a
+    // content stream it cannot decode and carries on, so such a page comes
+    // back looking empty, or fails with the limit re-wrapped by PDF.js. Either
+    // way fail the call with the typed limit, as read_pdf_pages does, rather
+    // than report the page as having no text. The call's budget counts every
+    // limit reached by the work it started; the text-visibility measurement
+    // below runs in a budget of its own, so the images it decodes (PDF.js
+    // finishes those in the background, after the operator list resolves)
+    // are never counted against a page's text.
+    const limitHitsAtPageStart = decodeLimitHits();
+    const pageReachedLimit = () => decodeLimitHits() > limitHitsAtPageStart;
     try {
       page = await document.getPage(pageNumber);
       const textContent = await page.getTextContent();
+      if (pageReachedLimit()) throw new DecodeBudgetExceeded();
       const textItems = textContent.items
         .filter(item => typeof item?.str === "string")
         .map(item => item.str);
@@ -768,7 +781,9 @@ export async function readContentFromDocument(document, options, pdfjs = null) {
       if (hasText) {
         let visibility = measureTextVisibility(null, null);
         try {
-          visibility = measureTextVisibility(pdfjs, await page.getOperatorList());
+          // Images are bounded per image, so a budget of its own loosens no
+          // image limit; it keeps the measurement's limits out of the page's.
+          visibility = measureTextVisibility(pdfjs, await withCallBudget(() => page.getOperatorList()));
         } catch { /* Preserve extracted text; unavailable is not a clean bill of health. */ }
         if (visibility.status === "unavailable") pagesWithUnavailableTextVisibility.push(pageNumber);
         else if (visibility.invisible_text_show_count > 0) {
@@ -792,7 +807,8 @@ export async function readContentFromDocument(document, options, pdfjs = null) {
       });
       previewRemaining -= returned.length;
       pagesReadSuccessfully += 1;
-    } catch {
+    } catch (error) {
+      if (error instanceof DecodeBudgetExceeded || pageReachedLimit()) throw new DecodeBudgetExceeded();
       pageReadError = {
         page: pageNumber,
         code: "PDFJS_PAGE_READ_FAILED",

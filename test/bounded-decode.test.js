@@ -35,6 +35,7 @@ import {
 } from "../server/decode-budget.js";
 import { BoundedPdfjsUnavailable, boundedWorkerSource } from "../server/pdfjs-bounded.js";
 import { hashBoundedPdfFileSafely } from "../server/bounded-pdf-file.js";
+import { readContentFromDocument } from "../server/pdfjs-worker.js";
 import { PDF_RESOURCE_LIMIT_CODE, createPdfjsSubprocessRequest, runPdfjsSubprocess } from "../server/pdfjs-subprocess.js";
 import { createTestTempDirectory, removeTestTempDirectory } from "./helpers/temp-directory.js";
 
@@ -160,6 +161,78 @@ describe("bounded decode budget", () => {
   });
 });
 
+// read_pdf_content's page loop, driven with stand-in pages so each place a
+// limit can surface is exercised deterministically.
+describe("read_pdf_content pages that reach the decode limit", () => {
+  const overLimit = () => guardDecodeGrowth(MAX_DECODED_STREAM_BYTES + 1, 0);
+  const textOf = (...strings) => ({ items: strings.map(str => ({ str })) });
+  const operatorList = { fnArray: [], argsArray: [] };
+  const fakeDocument = pages => ({
+    numPages: pages.length,
+    async getPage(number) {
+      return { getOperatorList: async () => operatorList, cleanup() {}, ...pages[number - 1] };
+    },
+  });
+  const read = document => withCallBudget(() => readContentFromDocument(document, { max_pages: null }));
+
+  it("fails the read when PDF.js swallows the limit and returns the page as empty", async () => {
+    const document = fakeDocument([{
+      async getTextContent() {
+        try { overLimit(); } catch { /* PDF.js skips the stream */ }
+        return textOf();
+      },
+    }]);
+    await expect(read(document)).rejects.toBeInstanceOf(DecodeBudgetExceeded);
+  });
+
+  it("fails the read when PDF.js re-wraps the limit", async () => {
+    const document = fakeDocument([
+      { getTextContent: async () => textOf("First page") },
+      {
+        async getTextContent() {
+          try { overLimit(); } catch { throw new Error("re-wrapped by PDF.js"); }
+          return textOf();
+        },
+      },
+    ]);
+    await expect(read(document)).rejects.toBeInstanceOf(DecodeBudgetExceeded);
+  });
+
+  it("keeps an unrelated page failure as a page read error", async () => {
+    const document = fakeDocument([{
+      async getTextContent() { throw new Error("damaged page"); },
+    }]);
+    const result = await read(document);
+    expect(result.page_read_error).toEqual({ page: 1, code: "PDFJS_PAGE_READ_FAILED" });
+  });
+
+  it("does not charge a later page for a limit the visibility measurement reaches", async () => {
+    // PDF.js finishes an image's decode in the background, after the operator
+    // list resolves: here, while the next page's text is being read.
+    const document = fakeDocument([
+      {
+        getTextContent: async () => textOf("First page"),
+        async getOperatorList() {
+          setTimeout(() => {
+            try { overLimit(); } catch { /* PDF.js skips the image */ }
+          }, 0);
+          return operatorList;
+        },
+      },
+      {
+        async getTextContent() {
+          await new Promise(resolve => setTimeout(resolve, 20));
+          return textOf("Second page");
+        },
+      },
+    ]);
+    const result = await read(document);
+    expect(result.page_read_error).toBeNull();
+    expect(result.output_text).toContain("First page");
+    expect(result.output_text).toContain("Second page");
+  });
+});
+
 describe("get_pdf_info metadata decoding (observe_document, in process)", () => {
   let directory;
   let compressed;
@@ -240,16 +313,17 @@ describe("get_pdf_info metadata decoding (observe_document, in process)", () => 
 });
 
 /** One page drawing a gray image of the given pixel size, Flate-encoded. */
-async function documentWithImage(width, height, { caption = true } = {}) {
+async function documentWithImage(width, height, { caption = true, colorSpace = "DeviceGray" } = {}) {
   const doc = await PDFDocument.create();
   const page = doc.addPage([612, 792]);
-  const data = await deflatedFill(width * height, 0xcc);
+  const components = colorSpace === "DeviceRGB" ? 3 : 1;
+  const data = await deflatedFill(width * height * components, 0xcc);
   const image = doc.context.register(doc.context.stream(data, {
     Type: "XObject",
     Subtype: "Image",
     Width: width,
     Height: height,
-    ColorSpace: "DeviceGray",
+    ColorSpace: colorSpace,
     BitsPerComponent: 8,
     Filter: "FlateDecode",
   }));
@@ -361,6 +435,63 @@ describe("images over the image limit (stdio)", () => {
     expect(result.structuredContent.error.code).toBe("PDF_RESOURCE_LIMIT_EXCEEDED");
     expect(result.content[0].text).toMatch(/decodes to more than PDF Tools processes \(128 MiB per stream/);
   }, 120_000);
+
+  // read_pdf_content used to catch the page's failure, record it as an ordinary
+  // page read error and answer "No text was found", followed by a blank page
+  // image: the one reply a page that was never read must not give.
+  it("refuses read_pdf_content past the decode limit instead of reporting no text", async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([612, 792]);
+    page.node.set(PDFName.of("Contents"), doc.context.register(
+      doc.context.stream(await deflatedFill(MAX_DECODED_STREAM_BYTES + MIB, 0x20), { Filter: "FlateDecode" }),
+    ));
+    const file = path.join(directory, "large-content-read.pdf");
+    await fs.writeFile(file, await doc.save());
+    const result = await client.callTool({ name: "read_pdf_content", arguments: { pdf_path: file } });
+    expect(result.isError).toBe(true);
+    expect(result.structuredContent.error.code).toBe("PDF_RESOURCE_LIMIT_EXCEEDED");
+    expect(result.content[0].text).toMatch(/decodes to more than PDF Tools processes \(128 MiB per stream/);
+    expect(result.content[0].text).not.toMatch(/No text was found/);
+    expect(result.content.some(item => item.type === "image")).toBe(false);
+  }, 120_000);
+
+  it("refuses read_pdf_content when a later page reaches the decode limit", async () => {
+    const doc = await PDFDocument.create();
+    doc.addPage([612, 792]).drawText("First page text", { x: 50, y: 700, size: 12 });
+    const second = doc.addPage([612, 792]);
+    second.node.set(PDFName.of("Contents"), doc.context.register(
+      doc.context.stream(await deflatedFill(MAX_DECODED_STREAM_BYTES + MIB, 0x20), { Filter: "FlateDecode" }),
+    ));
+    const file = path.join(directory, "large-content-second-page.pdf");
+    await fs.writeFile(file, await doc.save());
+    const result = await client.callTool({ name: "read_pdf_content", arguments: { pdf_path: file } });
+    expect(result.isError).toBe(true);
+    expect(result.structuredContent.error.code).toBe("PDF_RESOURCE_LIMIT_EXCEEDED");
+    // Within its limits the same document reads normally.
+    const firstOnly = await client.callTool({ name: "read_pdf_content", arguments: { pdf_path: file, max_pages: 1 } });
+    expect(firstOnly.isError).toBeFalsy();
+    expect(firstOnly.content[0].text).toMatch(/First page text/);
+  }, 120_000);
+
+  // The text-visibility measurement decodes images, and an RGB image can be
+  // under the pixel limit yet over the per-stream limit (50 MP x 3 bytes =
+  // 150 MB). PDF.js skips that image, finishing the decode in the background
+  // after the operator list resolves, so the limit is reached while the next
+  // page's text is being read. It belongs to the measurement and must not fail
+  // a document whose text was all read.
+  it("reads every page when an image reaches the stream limit only in the visibility measurement", async () => {
+    const doc = await PDFDocument.load(await documentWithImage(8000, 6250, { colorSpace: "DeviceRGB" }));
+    for (const label of ["Second", "Third", "Fourth"]) {
+      doc.addPage([612, 792]).drawText(`${label} page text`, { x: 50, y: 700, size: 12 });
+    }
+    const file = path.join(directory, "text-over-large-rgb-image.pdf");
+    await fs.writeFile(file, await doc.save());
+    const result = await client.callTool({ name: "read_pdf_content", arguments: { pdf_path: file } });
+    expect(result.isError, JSON.stringify(result.content?.[0])).toBeFalsy();
+    for (const text of ["Poster caption", "Second page text", "Third page text", "Fourth page text"]) {
+      expect(result.content[0].text).toContain(text);
+    }
+  }, 180_000);
 
   it("marks a visual comparison partial when an image was not drawn", async () => {
     const copy = path.join(directory, "poster-copy.pdf");

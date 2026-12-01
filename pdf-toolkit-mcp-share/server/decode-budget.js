@@ -48,6 +48,7 @@ export function withCallBudget(fn, { maxImagePixels = MAX_IMAGE_PIXELS } = {}) {
   return storage.run({
     usedBytes: 0,
     exceeded: false,
+    limitHits: 0,
     imagesSkipped: 0,
     maxImagePixels: Math.min(maxImagePixels, MAX_IMAGE_PIXELS),
   }, fn);
@@ -56,6 +57,14 @@ export function withCallBudget(fn, { maxImagePixels = MAX_IMAGE_PIXELS } = {}) {
 /** Whether any decode in this call reached a limit, even if pdf-lib swallowed the error. */
 export function decodeLimitReached() {
   return storage.getStore()?.exceeded ?? false;
+}
+
+/**
+ * How many times a decode in this call reached a limit. Compare two readings
+ * to tell whether one step of a call did, when an earlier step already had.
+ */
+export function decodeLimitHits() {
+  return storage.getStore()?.limitHits ?? 0;
 }
 
 /**
@@ -75,8 +84,10 @@ export function guardDecodeGrowth(size, current) {
   if (size <= current) return;
   const state = storage.getStore();
   if (size > MAX_DECODED_STREAM_BYTES || (state && state.usedBytes + (size - current) > MAX_DECODED_CALL_BYTES)) {
-    if (state) state.exceeded = true;
-    else unscopedLimitHits += 1;
+    if (state) {
+      state.exceeded = true;
+      state.limitHits += 1;
+    } else unscopedLimitHits += 1;
     throw new DecodeBudgetExceeded();
   }
   if (state) state.usedBytes += size - current;
