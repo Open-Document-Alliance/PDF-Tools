@@ -261,6 +261,24 @@ function isPathInsideDirectory(candidatePath, directoryPath) {
   return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
 }
 
+const ALLOWED_DIRECTORY_LAYER_NAMES = {
+  argument: "the --allowed-directories argument",
+  environment: "the ALLOWED_DIRECTORIES environment variable",
+  config_file: "the plugin settings file",
+  home_config_file: "the settings file in your home folder",
+};
+
+// Every configured folder was refused because one of them contains this
+// server's own settings file. Say that, name the file and the layer that set
+// the folders, and say how to fix it, instead of claiming nothing was set.
+function selfGrantingRefusalMessage({ configPath, layer, directories }) {
+  const where = ALLOWED_DIRECTORY_LAYER_NAMES[layer] ?? "this server's configuration";
+  return "Every allowed folder was refused, so this server refused the request. "
+    + `The folders set by ${where} (${directories.join(", ")}) include this server's own `
+    + `settings file at ${configPath}, and allowing them would let this server change its own `
+    + "access. Allow narrower folders that do not contain that file, then restart this server.";
+}
+
 function assertPathAllowed(resolvedPath) {
   const canonicalPath = canonicalizePathForPolicy(resolvedPath);
   const isAllowed = ALLOWED_DIRECTORIES.some((directory) =>
@@ -275,7 +293,9 @@ function assertPathAllowed(resolvedPath) {
     // have. Otherwise the message reports the configured set and the attempted
     // path, because a user who cannot see what was allowed cannot fix it.
     const error = new Error(
-      ALLOWED_DIRECTORIES.length === 0
+      ALLOWED_DIRECTORY_REFUSAL
+        ? selfGrantingRefusalMessage(ALLOWED_DIRECTORY_REFUSAL)
+        : ALLOWED_DIRECTORIES.length === 0
         ? "No allowed directories are configured, so this server refused the request. "
           + `List the folders you want reachable in ${HOME_CONFIG_PATH}, under `
           + "\"allowedDirectories\", then restart this server. "
@@ -1744,6 +1764,9 @@ function grantsAccessToOwnConfig(directories, configPath) {
 // Which precedence layer actually supplied the active set. Reported by
 // get_allowed_directories so an operator can tell where to change it.
 let ALLOWED_DIRECTORY_SOURCE = "none";
+// Set only when a configured set was refused because it reaches this server's
+// own settings file: { configPath, layer, directories }.
+let ALLOWED_DIRECTORY_REFUSAL = null;
 const PLUGIN_DATA_CONFIG_PATH = pluginDataConfigPath();
 const PLUGIN_WORKSPACE_PATH = pluginWorkspacePath();
 const HOME_CONFIG_PATH = homeConfigPath();
@@ -1811,6 +1834,15 @@ function buildAllowedDirectories() {
       `[pdf-tools] The allowed directories reach ${boundaryConfigPath}, which would let this `
       + "server rewrite its own boundary. No directories are allowed until that entry is removed.",
     );
+    // Keep what was refused and why, so a refused request can say so. Without
+    // this the caller is told nothing was configured, which is false and hides
+    // the one change that fixes it.
+    ALLOWED_DIRECTORY_REFUSAL = {
+      configPath: boundaryConfigPath,
+      layer: ALLOWED_DIRECTORY_SOURCE,
+      directories: resolved.map(directory => directory.display),
+    };
+    ALLOWED_DIRECTORY_CONFIG_PATH = boundaryConfigPath;
     ALLOWED_DIRECTORY_SOURCE = "refused_self_granting";
     return [];
   }
@@ -7682,7 +7714,9 @@ async function handleToolCall(request) {
         // when nothing is configured — which is exactly when it is most needed.
         const directories = ALLOWED_DIRECTORIES.map(directory => directory.display);
         const configured = directories.length > 0;
-        const summary = configured
+        const summary = ALLOWED_DIRECTORY_REFUSAL
+          ? selfGrantingRefusalMessage(ALLOWED_DIRECTORY_REFUSAL)
+          : configured
           ? `Allowed folders (${ALLOWED_DIRECTORY_SOURCE.replace(/_/g, " ")}):\n${directories.join("\n")}`
             + (ALLOWED_DIRECTORY_SOURCE === "plugin_workspace"
               ? "\nYour host may copy files you select into this private workspace. To grant PDF Tools direct access to other folders, edit the config file and restart."

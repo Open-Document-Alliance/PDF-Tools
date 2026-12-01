@@ -269,6 +269,48 @@ describe("well-known home allowed-directories configuration", () => {
     expect(observed.boundary.structuredContent.source).toBe("refused_self_granting");
     expect(observed.boundary.structuredContent.directories).toEqual([]);
     expect(observed.boundary.structuredContent.config_path).toBe(homeConfigPath(home));
+    // The refusal names its cause and the file, not "nothing is configured".
+    const message = textFromToolResult(observed.listing);
+    expect(message).not.toContain("No allowed directories are configured");
+    expect(message).toContain("Every allowed folder was refused");
+    expect(message).toContain(`own settings file at ${homeConfigPath(home)}`);
+    expect(message).toContain("the settings file in your home folder");
+    expect(textFromToolResult(observed.boundary)).toContain(`own settings file at ${homeConfigPath(home)}`);
+  }, 30_000);
+
+  // A plugin host (the Claude plugin, the Agent plugin) sets PLUGIN_DATA inside
+  // the user's home folder. A user who then allows their whole home folder
+  // reaches the plugin's own settings file, so every folder is refused. The
+  // refusal must say why and where, because "nothing is configured" is false
+  // and gives the user no way to fix it.
+  it("explains a plugin install that allows the whole home folder", async () => {
+    const home = path.join(tempDirectory, "plugin-home-self-grant");
+    const pluginData = path.join(home, ".claude", "plugins", "data", "pdf-tools");
+    const documents = path.join(home, "Documents");
+    await fs.mkdir(pluginData, { recursive: true });
+    await fs.mkdir(documents, { recursive: true });
+    await fs.copyFile(EXAMPLE_PDF, path.join(documents, "kept-hidden.pdf"));
+    const pluginConfig = path.join(pluginData, "config.json");
+
+    const observed = await withServer({
+      name: "plugin-home-self-grant",
+      env: { HOME: home, PLUGIN_DATA: pluginData, ALLOWED_DIRECTORIES: "~" },
+    }, async client => ({
+      listing: await client.callTool({ name: "list_pdfs", arguments: { directory: documents } }),
+      boundary: await client.callTool({ name: "get_allowed_directories", arguments: {} }),
+    }));
+
+    expect(structuredErrorCode(observed.listing)).toBe("path_policy_denied");
+    const message = textFromToolResult(observed.listing);
+    expect(message).not.toContain("kept-hidden.pdf");
+    expect(message).not.toContain("No allowed directories are configured");
+    expect(message).toContain("Every allowed folder was refused");
+    expect(message).toContain(`own settings file at ${pluginConfig}`);
+    expect(message).toContain("the ALLOWED_DIRECTORIES environment variable");
+    expect(message).toContain(home);
+    expect(observed.boundary.structuredContent.source).toBe("refused_self_granting");
+    expect(observed.boundary.structuredContent.directories).toEqual([]);
+    expect(observed.boundary.structuredContent.config_path).toBe(pluginConfig);
   }, 30_000);
 
   it("expands ${HOME} and rejects unresolved placeholders like the existing layers", async () => {
