@@ -8565,6 +8565,15 @@ async function signerDisplayName(signatureName) {
   }
 }
 
+async function fileIdentity(canonicalPath) {
+  const bytes = await fs.readFile(canonicalPath);
+  return { canonical_path: canonicalPath, size_bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") };
+}
+
+function sameIdentity(left, right) {
+  return left.canonical_path === right.canonical_path && left.size_bytes === right.size_bytes && left.sha256 === right.sha256;
+}
+
 function formatPoints(value) {
   return Number.isFinite(value) ? `${Math.round(value * 10) / 10}` : "?";
 }
@@ -8590,17 +8599,30 @@ async function confirmBeforeCall(name, args, session) {
       return { args }; // The tool reports the argument error itself.
     }
     const signer = await signerDisplayName(normalized.signature_name);
-    if (signer === null) return { args };
+    if (signer === null) return { args }; // The tool reports the missing signature itself.
+    let documentPath;
+    try { documentPath = await fs.realpath(resolvePath(normalized.pdf_path)); } catch { return { args }; }
     const what = normalized.signing_mode === "initials" ? "initials" : "signature";
     const answer = await session.ask("confirm_signature", {
-      message: `Apply the ${what} of ${signer} to ${path.basename(normalized.pdf_path)}, page ${normalized.page}, `
+      message: `Apply the ${what} of ${signer} to ${documentPath}, page ${normalized.page}, `
         + `with its top-left corner ${formatPoints(normalized.x)} pt from the left and ${formatPoints(normalized.y)} pt from the top `
         + `(${formatPoints(normalized.width)} by ${formatPoints(normalized.height)} pt)? `
-        + `The signed copy is saved as ${path.basename(normalized.output_path)}.`,
+        + `The signed copy is saved as ${resolvePath(normalized.output_path)}.`,
       requestedSchema: CONFIRM_SCHEMA(`Yes, apply this ${what}`),
+      bind: async () => ({ document: await fileIdentity(documentPath) }),
     });
     if (answer.action === "unsupported") return { args };
-    if (answer.action === "accept" && answer.content?.confirm === true) return { args };
+    if (answer.action === "accept" && answer.content?.confirm === true) {
+      // The yes covers the document the person was shown, not whatever is at
+      // that path by the time the tool runs.
+      const now = await fileIdentity(documentPath).catch(() => null);
+      if (answer.bound?.document && now && sameIdentity(answer.bound.document, now)) return { args };
+      return {
+        result: elicitationErrorResult(name,
+          `No ${what} was applied: ${path.basename(documentPath)} changed after the person confirmed, so the confirmation no longer applies. Nothing was written.`,
+          "SIGNATURE_NOT_CONFIRMED"),
+      };
+    }
     return {
       result: elicitationErrorResult(name,
         `No ${what} was applied: the person did not confirm it (${answer.action === "accept" ? "not confirmed" : answer.action}). Nothing was written.`,
@@ -8614,13 +8636,18 @@ async function confirmBeforeCall(name, args, session) {
     if (typeof args.pdf_path !== "string" || typeof args.output_path !== "string") return { args };
     const listed = locations.slice(0, 10).map(location => {
       const label = typeof location?.label === "string" && location.label ? `"${location.label}" ` : "";
-      return `${label}on page ${location?.page} at ${formatPoints(location?.x)}, ${formatPoints(location?.y)} pt from the top-left (${formatPoints(location?.width)} by ${formatPoints(location?.height)} pt)`;
+      const type = typeof location?.field_type === "string" ? `${location.field_type.replace(/_/g, " ")} ` : "";
+      return `${type}${label}on page ${location?.page} at ${formatPoints(location?.x)}, ${formatPoints(location?.y)} pt from the top-left (${formatPoints(location?.width)} by ${formatPoints(location?.height)} pt)`;
     });
     const more = locations.length > 10 ? `, and ${locations.length - 10} more` : "";
+    let shownInput;
+    let shownOutput;
+    try { shownInput = resolvePath(args.pdf_path); shownOutput = resolvePath(args.output_path); } catch { return { args }; }
     const answer = await session.ask("confirm_signing_packet", {
-      message: `Prepare ${path.basename(args.pdf_path)} for signing as ${path.basename(args.output_path)}: `
+      message: `Prepare ${shownInput} for signing, saved as ${shownOutput}: `
         + `fill ${fieldCount} field${fieldCount === 1 ? "" : "s"} and add ${locations.length} sign-here box${locations.length === 1 ? "" : "es"}`
-        + `${listed.length ? `: ${listed.join("; ")}${more}` : ""}. No signature is applied.`,
+        + `${listed.length ? `: ${listed.join("; ")}${more}` : ""}. No signature is applied.`
+        + `${args.allow_resign === true ? " Existing signatures in the document will no longer verify." : ""}`,
       requestedSchema: CONFIRM_SCHEMA("Yes, prepare this signing packet"),
     });
     if (answer.action !== "unsupported" && !(answer.action === "accept" && answer.content?.confirm === true)) {
@@ -8640,7 +8667,9 @@ async function confirmBeforeCall(name, args, session) {
       target = resolvePath(args.output_path);
       if (!(await fs.lstat(target)).isFile()) return { args };
       canonical = await fs.realpath(target);
-      const inputs = [args.pdf_path, ...(Array.isArray(args.pdf_paths) ? args.pdf_paths : [])].filter(value => typeof value === "string");
+      const inputs = [args.pdf_path, args.input_path,
+        ...(Array.isArray(args.pdf_paths) ? args.pdf_paths : []),
+        ...(Array.isArray(args.input_paths) ? args.input_paths : [])].filter(value => typeof value === "string");
       for (const input of inputs) {
         if (await fs.realpath(resolvePath(input)).catch(() => null) === canonical) return { args };
       }
@@ -8663,13 +8692,7 @@ async function confirmBeforeCall(name, args, session) {
         },
         required: ["choice"],
       },
-      bind: async () => {
-        const bytes = await fs.readFile(canonical);
-        return {
-          identity: { canonical_path: canonical, size_bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") },
-          alternative: await findUniquePath(target),
-        };
-      },
+      bind: async () => ({ identity: await fileIdentity(canonical), alternative: await findUniquePath(target) }),
     });
     if (answer.action === "unsupported") return { args };
     if (answer.action === "accept" && answer.content?.choice === "replace" && answer.bound?.identity) {

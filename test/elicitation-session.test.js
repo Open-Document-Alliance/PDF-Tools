@@ -67,6 +67,15 @@ describe("modern-era session", () => {
     expect(await retry.ask("confirm", QUESTION)).toEqual({ action: "accept", content: { confirm: true }, bound: { file: "abc" } });
     // A response for a question that was never asked is ignored.
     expect(retry.answered("other")).toBeUndefined();
+    // The same state cannot carry its answer twice.
+    const replay = createElicitationSession({
+      ctx: modernCtx({ elicitation: { form: {} } }, {
+        requestState: signal.result.requestState,
+        inputResponses: { confirm: { action: "accept", content: { confirm: true } } },
+      }),
+      toolName: "t", args, codec,
+    });
+    await expect(replay.ask("confirm", QUESTION)).rejects.toBeInstanceOf(InputRequiredSignal);
   });
 
   it("ignores answers that arrive without valid state", async () => {
@@ -97,7 +106,16 @@ describe("legacy-era session", () => {
     expect(await session.ask("confirm", QUESTION)).toEqual({ action: "cancel" });
   });
 
-  it("leaves the question unasked when the client refuses the request itself", async () => {
+  it("treats any failure after sending as cancel: a client error or an answer that does not fit", async () => {
+    for (const failure of [new Error("User rejected"), new Error("Elicitation response content does not match requested schema")]) {
+      const session = createElicitationSession({
+        ...legacy(async () => { throw failure; }), toolName: "t", args: {}, codec: createElicitationStateCodec(),
+      });
+      expect(await session.ask("confirm", QUESTION)).toEqual({ action: "cancel" });
+    }
+  });
+
+  it("leaves the question unasked only when the SDK refuses to send it", async () => {
     const session = createElicitationSession({
       ...legacy(async () => { throw new Error("Client does not support form elicitation."); }),
       toolName: "t", args: {}, codec: createElicitationStateCodec(),

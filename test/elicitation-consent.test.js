@@ -194,6 +194,14 @@ describe("replacing an existing output (form mode)", () => {
     expect(fresh.result.isError).not.toBe(true);
     const inPlace = await callModernTool(server, { name: "fill_pdf", args: fillArgs("form.pdf"), capabilities: BOTH, answer: ask });
     expect(inPlace.rounds).toHaveLength(1);
+    const form = path.join(stateRoot, "form.pdf");
+    for (const [name, args] of [
+      ["rotate_pdf_pages", { input_path: form, output_path: form, pages: [1], degrees: 90 }],
+      ["merge_pdfs", { input_paths: [form, form], output_path: form }],
+    ]) {
+      const call = await callModernTool(server, { name, args, capabilities: BOTH, answer: ask });
+      expect(call.rounds, name).toHaveLength(1);
+    }
   });
 });
 
@@ -251,6 +259,45 @@ describe("signature consent (form mode)", () => {
     });
   }
 
+  it("refuses to sign when the document changed after the person confirmed", async () => {
+    await start();
+    await discover(BOTH);
+    await createSignature(BOTH);
+    const asked = [];
+    const { result } = await callModernTool(server, {
+      name: "apply_signature", args: signArgs(), capabilities: BOTH,
+      answer: async (_key, request) => {
+        asked.push(request.params.message);
+        await fs.appendFile(path.join(stateRoot, "form.pdf"), "\n% swapped meanwhile\n");
+        return { action: "accept", content: { confirm: true } };
+      },
+    });
+    expect(asked[0]).toContain(path.join(stateRoot, "form.pdf"));
+    expect(result.structuredContent.error.code).toBe("SIGNATURE_NOT_CONFIRMED");
+    expect(resultText(result)).toContain("changed after the person confirmed");
+    expect(await exists(path.join(stateRoot, "signed.pdf"))).toBe(false);
+  });
+
+  it("does not repeat a signature when a client resends the finished round", async () => {
+    await start();
+    await discover(BOTH);
+    await createSignature(BOTH);
+    const args = signArgs();
+    const first = await callModernTool(server, {
+      name: "apply_signature", args, capabilities: BOTH, answer: () => ({ action: "accept", content: { confirm: true } }),
+    });
+    expect(first.result.isError).not.toBe(true);
+    await fs.rm(path.join(stateRoot, "signed.pdf"));
+    const asked = server.inbound.filter(message => message.result?.resultType === "input_required").at(-1);
+    const resent = await server.request("tools/call", {
+      name: "apply_signature", arguments: args, _meta: modernMeta(BOTH),
+      inputResponses: { confirm_signature: { action: "accept", content: { confirm: true } } },
+      requestState: asked.result.requestState,
+    });
+    expect(resent.result.resultType).toBe("input_required");
+    expect(await exists(path.join(stateRoot, "signed.pdf"))).toBe(false);
+  });
+
   it("still requires the intent record: a confirmation never replaces it", async () => {
     await start();
     await discover(BOTH);
@@ -296,6 +343,25 @@ describe("signature consent (form mode)", () => {
     });
     expect(accepted.result.isError).not.toBe(true);
     expect(await exists(args.output_path)).toBe(true);
+  });
+
+  it("signs nothing on a 2025-era connection when the client errors or answers outside the form", async () => {
+    await start();
+    const replies = [
+      { error: { code: -32000, message: "User rejected" } },
+      { result: { action: "accept", content: {} } },
+      { result: { action: "accept", content: { confirm: "no" } } },
+      { error: { code: -32601, message: "Method not found" } },
+    ];
+    let index = 0;
+    server.setServerRequestHandler(() => replies[index]);
+    await legacyInitialize(server, FORM_ONLY);
+    await server.request("tools/call", { name: "create_signature", arguments: { name: "Test Signer", display_name: "Test Signer" } });
+    for (; index < replies.length; index += 1) {
+      const signed = await server.request("tools/call", { name: "apply_signature", arguments: signArgs() });
+      expect(signed.result.structuredContent?.error?.code, JSON.stringify(replies[index])).toBe("SIGNATURE_NOT_CONFIRMED");
+      expect(await exists(path.join(stateRoot, "signed.pdf"))).toBe(false);
+    }
   });
 
   it("asks over a 2025-era connection too, and a form-only client gets no URL question", async () => {

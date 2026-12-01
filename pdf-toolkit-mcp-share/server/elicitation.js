@@ -76,7 +76,18 @@ export function describeClientCapabilities(support) {
 
 export function createElicitationStateCodec({ secret = randomBytes(32), now = Date.now } = {}) {
   const sign = body => createHmac("sha256", secret).update(body).digest("base64url");
+  const spent = new Map();
   return {
+    // A state carries answers once: a client that resends a finished round
+    // is asked again rather than repeating the action.
+    consume(token) {
+      const time = now();
+      for (const [key, expires] of spent) if (expires <= time) spent.delete(key);
+      if (spent.has(token)) return false;
+      if (spent.size >= 4096) spent.delete(spent.keys().next().value);
+      spent.set(token, time + ELICITATION_STATE_TTL_MS + 60_000);
+      return true;
+    },
     mint(payload) {
       const body = Buffer.from(JSON.stringify({ v: STATE_VERSION, iat: now(), ...payload })).toString("base64url");
       return `${body}.${sign(body)}`;
@@ -121,6 +132,7 @@ export function createElicitationSession({ ctx, server, toolName, args, codec, s
     let raw;
     try { raw = ctx.mcpReq.requestState?.(); } catch { raw = undefined; }
     state = raw === undefined ? undefined : codec.verify(raw, { callDigest });
+    if (state && !codec.consume(raw)) state = undefined;
     if (state) {
       for (const [key, answer] of Object.entries(state.answers ?? {})) answers.set(key, answer);
       // Only the question this state says was asked may be answered now.
@@ -160,11 +172,11 @@ export function createElicitationSession({ ctx, server, toolName, args, codec, s
         reply = elicitAnswer(await ctx.mcpReq.elicitInput(params, { timeout: question.timeoutMs ?? LEGACY_ELICITATION_TIMEOUT_MS }));
         if (mode === "url" && reply?.action === "accept") question.onUrlAccepted?.(params.elicitationId);
       } catch (error) {
-        // A timeout is the person not answering: that is a "no". Any other
-        // failure (for example a client that declared a mode it then refuses)
-        // leaves the question unasked, and the caller keeps today's behaviour.
-        const timedOut = error?.code === -32001 || /timed? ?out/i.test(String(error?.message ?? ""));
-        if (!timedOut) return { action: "unsupported" };
+        // Only the SDK's own refusal to send (the client never declared this
+        // mode) leaves the question unasked. Once the question may have reached
+        // the client, every failure is a "no": a timeout, a client error, or an
+        // answer that does not fit the form.
+        if (/^Client does not support/.test(String(error?.message ?? ""))) return { action: "unsupported" };
         reply = undefined;
       }
       const answer = { ...(reply ?? { action: "cancel" }), ...(bound !== undefined ? { bound } : {}) };
