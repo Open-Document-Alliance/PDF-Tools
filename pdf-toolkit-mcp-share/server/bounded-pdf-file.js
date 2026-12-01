@@ -118,6 +118,40 @@ function assertSameFileIdentity(left, right, canonicalPath) {
   });
 }
 
+/**
+ * A cloud-synced folder (iCloud Drive's Desktop and Documents, OneDrive Files
+ * On-Demand) can leave a file as a placeholder whose bytes are not on disk: it
+ * has a size but no allocated blocks. The first read downloads it, and the
+ * download rewrites the file's metadata. The first time a newly uploaded file
+ * comes back, iCloud also moves its modification and birth times by a few
+ * nanoseconds, because it keeps them at a lower precision; the retry above,
+ * which tolerates only a moved change time, cannot absorb that. So a
+ * placeholder is downloaded by reading one byte before any identity fact is
+ * taken, and the read then binds the downloaded file. Measured 2026-12-01 on
+ * macOS with iCloud Drive and `brctl evict`: same inode and size, blocks 0 to
+ * 248, mtime and birthtime moved on the first round trip, only ctime after.
+ * Node exposes no st_flags, so the dataless flag itself cannot be read; size
+ * with no blocks is the shape it leaves. A sparse or compressed file with that
+ * shape costs one extra one-byte read and nothing else.
+ */
+function isCloudPlaceholder(stats) {
+  return typeof stats.blocks === "bigint" && stats.blocks === 0n && stats.size > 0n;
+}
+
+async function downloadCloudPlaceholder(fileSystem, constants, canonicalPath) {
+  let handle = null;
+  try {
+    handle = await fileSystem.open(canonicalPath, readOnlyNoFollowFlags(constants));
+    await handle.read(Buffer.alloc(1), 0, 1, 0);
+  } catch {
+    // The bounded read that follows reports any real failure.
+  } finally {
+    try {
+      await handle?.close();
+    } catch {}
+  }
+}
+
 /** On a retry, refuse anything but the file the first attempt was reading. */
 function assertRetryReadsSameFile(retryOf, canonicalPath, stats) {
   if (retryOf && (canonicalPath !== retryOf.canonicalPath || stats.ino !== retryOf.inode)) {
@@ -659,9 +693,21 @@ async function consumeBoundedPdfFileSafely(
 
   const canonicalPath = await fileSystem.realpath(resolvedPath);
   assertPathAllowed(canonicalPath);
-  const pathBefore = await raceAware(() => fileSystem.lstat(canonicalPath, { bigint: true }));
+  let pathBefore = await raceAware(() => fileSystem.lstat(canonicalPath, { bigint: true }));
   if (!pathBefore.isFile()) throw new Error("PDF path must identify a regular file.");
   assertRetryReadsSameFile(retryOf, canonicalPath, pathBefore);
+  if (isCloudPlaceholder(pathBefore)) {
+    // Refuse an oversized file before downloading it, as it would be refused
+    // before reading it.
+    boundedFileSize(pathBefore, maxBytes, createSizeLimitError);
+    await downloadCloudPlaceholder(fileSystem, constants, canonicalPath);
+    const downloaded = await raceAware(() => fileSystem.lstat(canonicalPath, { bigint: true }));
+    // The download keeps the file; anything else at the path is a change.
+    if (!downloaded.isFile() || downloaded.dev !== pathBefore.dev || downloaded.ino !== pathBefore.ino) {
+      throw pdfChangedError();
+    }
+    pathBefore = downloaded;
+  }
 
   const handle = await raceAware(() => fileSystem.open(canonicalPath, readOnlyNoFollowFlags(constants)));
   try {
