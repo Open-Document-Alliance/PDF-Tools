@@ -8607,7 +8607,8 @@ async function confirmBeforeCall(name, args, session) {
       message: `Apply the ${what} of ${signer} to ${documentPath}, page ${normalized.page}, `
         + `with its top-left corner ${formatPoints(normalized.x)} pt from the left and ${formatPoints(normalized.y)} pt from the top `
         + `(${formatPoints(normalized.width)} by ${formatPoints(normalized.height)} pt)? `
-        + `The signed copy is saved as ${resolvePath(normalized.output_path)}.`,
+        + `The signed copy is saved as ${resolvePath(normalized.output_path)}.`
+        + `${args.allow_resign === true ? " Existing signatures in the document will no longer verify." : ""}`,
       requestedSchema: CONFIRM_SCHEMA(`Yes, apply this ${what}`),
       bind: async () => ({ document: await fileIdentity(documentPath) }),
     });
