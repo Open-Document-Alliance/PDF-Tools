@@ -61,10 +61,13 @@ export function withCallBudget(fn, { maxImagePixels = MAX_IMAGE_PIXELS } = {}) {
  * A second budget for one call, for a side task the call repeats (once per
  * page, say) whose limits must not be counted as the call's own: run(fn) runs
  * fn in it, and every run shares it, so the side task is bounded per call like
- * the call itself. Work fn starts that finishes later, as PDF.js's background
- * image decodes do, is charged to it too.
+ * the call itself (the call can then decode up to twice the per-call limit in
+ * all). Work fn starts that finishes later, as PDF.js's background image
+ * decodes do, is charged to it too. It keeps the calling budget's image limit.
  */
-export function separateCallBudget({ maxImagePixels = MAX_IMAGE_PIXELS } = {}) {
+export function separateCallBudget({
+  maxImagePixels = storage.getStore()?.maxImagePixels ?? MAX_IMAGE_PIXELS,
+} = {}) {
   const budget = freshBudget(maxImagePixels);
   return { run: fn => storage.run(budget, fn) };
 }
