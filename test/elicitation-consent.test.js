@@ -392,6 +392,52 @@ describe("signature consent (form mode)", () => {
   });
 });
 
+describe("unattended clients (declare elicitation, cancel everything)", () => {
+  it("signs, prepares and replaces nothing, and each refusal names the operator's fix", async () => {
+    await start();
+    await discover(BOTH);
+    const cancelAll = () => ({ action: "cancel" });
+    const { result: created } = await callModernTool(server, {
+      name: "create_signature", args: { name: "Test Signer", display_name: "Test Signer" }, capabilities: BOTH, answer: cancelAll,
+    });
+    expect(created.isError).not.toBe(true);
+    const { target, before } = await seedExistingOutput();
+    const form = path.join(stateRoot, "form.pdf");
+    const formBefore = await fileSha(form);
+    const cases = [
+      ["apply_signature", {
+        pdf_path: form, output_path: path.join(stateRoot, "signed.pdf"), signature_name: "Test Signer",
+        page: 1, x: 100, y: 600, width: 150, height: 36,
+        user_intent_statement: "I, Test Signer, intend to sign this synthetic test form.",
+        user_confirmed_at: new Date().toISOString(),
+      }, "SIGNATURE_NOT_CONFIRMED"],
+      ["prepare_signing_packet", {
+        pdf_path: form, output_path: path.join(stateRoot, "packet.pdf"),
+        signature_locations: [{ page: 1, x: 100, y: 600, width: 150, height: 36 }],
+      }, "SIGNING_PACKET_NOT_CONFIRMED"],
+      ["fill_pdf", fillArgs("out.pdf"), "OUTPUT_REPLACEMENT_NOT_CONFIRMED"],
+    ];
+    for (const [name, args, code] of cases) {
+      const { result } = await callModernTool(server, { name, args, capabilities: BOTH, answer: cancelAll });
+      expect(result.structuredContent.error.code, name).toBe(code);
+      expect(resultText(result), name).toContain("answer the question with an Elicitation hook (see Automation in the PDF Tools README)");
+    }
+    expect(await exists(path.join(stateRoot, "signed.pdf"))).toBe(false);
+    expect(await exists(path.join(stateRoot, "packet.pdf"))).toBe(false);
+    expect(await exists(path.join(stateRoot, "out (2).pdf"))).toBe(false);
+    expect(await fileSha(target)).toBe(before);
+    expect(await fileSha(form)).toBe(formBefore);
+  });
+
+  it("does not add the operator hint to a person's explicit decline", async () => {
+    await start();
+    await discover(BOTH);
+    await seedExistingOutput();
+    const { result } = await callModernTool(server, { name: "fill_pdf", args: fillArgs("out.pdf"), capabilities: BOTH, answer: () => ({ action: "decline" }) });
+    expect(resultText(result)).not.toContain("Elicitation hook");
+  });
+});
+
 describe("password entry (URL mode)", () => {
   it("unlock_pdf hands the client a one-time link and returns the unlocked status", async () => {
     await start();

@@ -8517,6 +8517,17 @@ async function outputReplacementTools() {
   return replaceableOutputToolNames;
 }
 
+// A cancel can come from a person dismissing the dialog, or from a client
+// that cannot ask anyone (headless `claude -p`, an Agent SDK run without a
+// handler). Either way the answer is no; the second case needs an operator.
+const UNATTENDED_HINT = " If this run is unattended (claude -p or the Agent SDK), the client cancels every question by itself."
+  + " An operator who wants such a run to do this must answer the question with an Elicitation hook"
+  + " (see Automation in the PDF Tools README).";
+
+function unattendedHint(action) {
+  return action === "cancel" ? UNATTENDED_HINT : "";
+}
+
 function elicitationErrorResult(toolName, message, code) {
   return validateStructuredToolResult(toolName, createTypedToolError({ message, code }));
 }
@@ -8642,7 +8653,7 @@ async function confirmBeforeCall(name, args, session) {
     }
     return {
       result: elicitationErrorResult(name,
-        `No ${what} was applied: the person did not confirm it (${answer.action === "accept" ? "not confirmed" : answer.action}). Nothing was written.`,
+        `No ${what} was applied: the person did not confirm it (${answer.action === "accept" ? "not confirmed" : answer.action}). Nothing was written.${unattendedHint(answer.action)}`,
         "SIGNATURE_NOT_CONFIRMED"),
     };
   }
@@ -8670,7 +8681,7 @@ async function confirmBeforeCall(name, args, session) {
     if (answer.action !== "unsupported" && !(answer.action === "accept" && answer.content?.confirm === true)) {
       return {
         result: elicitationErrorResult(name,
-          `The signing packet was not prepared: the person did not confirm it (${answer.action === "accept" ? "not confirmed" : answer.action}). Nothing was written.`,
+          `The signing packet was not prepared: the person did not confirm it (${answer.action === "accept" ? "not confirmed" : answer.action}). Nothing was written.${unattendedHint(answer.action)}`,
           "SIGNING_PACKET_NOT_CONFIRMED"),
       };
     }
@@ -8726,7 +8737,7 @@ async function confirmBeforeCall(name, args, session) {
     }
     return {
       result: elicitationErrorResult(name,
-        `Nothing was written: ${path.basename(target)} already exists and the person did not choose to replace it or save under a new name (${answer.action}).`,
+        `Nothing was written: ${path.basename(target)} already exists and the person did not choose to replace it or save under a new name (${answer.action}).${unattendedHint(answer.action)}`,
         "OUTPUT_REPLACEMENT_NOT_CONFIRMED"),
     };
   }
