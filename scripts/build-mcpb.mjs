@@ -121,6 +121,7 @@ export const SERVER_FILES = [
   "skills.js",
   "stderr-suppression.js",
   "table-proposal-verification.js",
+  "tasks.js",
   "type3-cm-pk-reference.js",
   "type3-cm-reference.js",
   "verified-extraction-tools.js",

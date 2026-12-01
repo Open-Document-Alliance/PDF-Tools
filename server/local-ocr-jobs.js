@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import { parseStrictJson } from "../scripts/eval-strict-json.mjs";
 import { LOCAL_OCR_HELPER_SHA256 } from "./local-ocr-tools.js";
 import { validateStructuredToolResult } from "./output-schemas.js";
+import { reportTaskStatus, taskCancelRequested } from "./tasks.js";
 
 const execFileAsync = promisify(execFile);
 const MAX_PAGES = 20;
@@ -473,7 +474,11 @@ export function createLocalOcrJobHandlers({ configuration, stateRoot, proposalSt
         const pending = job.manifest.pages.filter(page => !completed.some(item => item.page_number === page))
           .slice(0, args.max_pages ?? 1);
         let failedPage = null;
-        for (const page of pending) {
+        for (const [index, page] of pending.entries()) {
+          // Checkpointed pages are kept by design, so a cancelled task stops
+          // between pages and the job stays resumable from the next one.
+          if (taskCancelRequested()) break;
+          reportTaskStatus(`Running local OCR on page ${page} (${index + 1} of ${pending.length} in this call).`);
           await assertBindings(job.manifest);
           try {
             const result = await runPage({ pdf_path: job.manifest.source.canonical_path, page,
