@@ -240,7 +240,7 @@ describe("get_pdf_info metadata decoding (observe_document, in process)", () => 
 });
 
 /** One page drawing a gray image of the given pixel size, Flate-encoded. */
-async function documentWithImage(width, height) {
+async function documentWithImage(width, height, { caption = true } = {}) {
   const doc = await PDFDocument.create();
   const page = doc.addPage([612, 792]);
   const data = await deflatedFill(width * height, 0xcc);
@@ -260,7 +260,7 @@ async function documentWithImage(width, height) {
     drawObject("Im1"),
     popGraphicsState(),
   );
-  page.drawText("Poster caption", { x: 50, y: 760, size: 12 });
+  if (caption) page.drawText("Poster caption", { x: 50, y: 760, size: 12 });
   return Buffer.from(await doc.save());
 }
 
@@ -312,6 +312,27 @@ describe("images over the image limit (stdio)", () => {
     expect(result.isError, JSON.stringify(result.content?.[0])).toBeFalsy();
     expect(result.structuredContent.images_skipped_at_limit).toBe(1);
     expect(result.content[0].text).toMatch(/at most 16 megapixels/);
+  }, 120_000);
+
+  it("says so when read_pdf_content's page image of a textless scan leaves the scan out", async () => {
+    // A textless page falls back to a page-1 image. A scan over the canvas
+    // limit is not drawn, so that image is blank, and the reply must say why.
+    const scan = path.join(directory, "textless-scan.pdf");
+    await fs.writeFile(scan, await documentWithImage(4097, 4097, { caption: false }));
+    const result = await client.callTool({ name: "read_pdf_content", arguments: { pdf_path: scan } });
+    expect(result.isError, JSON.stringify(result.content?.[0])).toBeFalsy();
+    expect(result.structuredContent.extraction_mode).toBe("image-fallback");
+    expect(result.content[1].type).toBe("image");
+    expect(result.content[0].text).toMatch(/Incomplete render: 1 image\(s\) on this page exceed the image size limit/);
+  }, 120_000);
+
+  it("adds no notice to read_pdf_content's page image when everything was drawn", async () => {
+    const small = path.join(directory, "textless-small.pdf");
+    await fs.writeFile(small, await documentWithImage(400, 400, { caption: false }));
+    const result = await client.callTool({ name: "read_pdf_content", arguments: { pdf_path: small } });
+    expect(result.isError).toBeFalsy();
+    expect(result.structuredContent.extraction_mode).toBe("image-fallback");
+    expect(result.content[0].text).not.toMatch(/Incomplete render/);
   }, 120_000);
 
   it("leaves an ordinary render's result without the field", async () => {
