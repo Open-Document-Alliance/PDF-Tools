@@ -206,6 +206,28 @@ describe("read_pdf_content pages that reach the decode limit", () => {
     expect(result.page_read_error).toEqual({ page: 1, code: "PDFJS_PAGE_READ_FAILED" });
   });
 
+  it("bounds the visibility measurement's decoding per call, not per page", async () => {
+    // Each page's measurement decodes a 100 MiB image. Shared across the call,
+    // the budget admits three; a fresh budget per page would admit all five
+    // (and PDF.js's overlapping background decodes would hold them at once).
+    let decoded = 0;
+    const page = number => ({
+      getTextContent: async () => textOf(`Page ${number}`),
+      async getOperatorList() {
+        try {
+          guardDecodeGrowth(100 * MIB, 0);
+          decoded += 1;
+        } catch { /* PDF.js skips the image */ }
+        return operatorList;
+      },
+    });
+    const result = await read(fakeDocument([1, 2, 3, 4, 5].map(page)));
+    expect(decoded).toBe(Math.floor(MAX_DECODED_CALL_BYTES / (100 * MIB)));
+    expect(result.page_read_error).toBeNull();
+    expect(result.pages_read).toBe(5);
+    expect(result.output_text).toContain("Page 5");
+  });
+
   it("does not charge a later page for a limit the visibility measurement reaches", async () => {
     // PDF.js finishes an image's decode in the background, after the operator
     // list resolves: here, while the next page's text is being read.

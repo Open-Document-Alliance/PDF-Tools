@@ -35,23 +35,38 @@ export class DecodeBudgetExceeded extends Error {
 
 const storage = new AsyncLocalStorage();
 
-/** Run fn with a fresh per-call budget. */
+function freshBudget(maxImagePixels) {
+  if (typeof maxImagePixels !== "number" || !Number.isFinite(maxImagePixels) || maxImagePixels <= 0) {
+    throw new TypeError("maxImagePixels must be a positive finite number.");
+  }
+  return {
+    usedBytes: 0,
+    exceeded: false,
+    limitHits: 0,
+    imagesSkipped: 0,
+    maxImagePixels: Math.min(maxImagePixels, MAX_IMAGE_PIXELS),
+  };
+}
+
 /**
  * Run fn with a fresh per-call budget. maxImagePixels lowers the image limit
  * for this call only, for work that must also draw each image (a renderer's
  * canvas limit); it never raises the limit.
  */
 export function withCallBudget(fn, { maxImagePixels = MAX_IMAGE_PIXELS } = {}) {
-  if (typeof maxImagePixels !== "number" || !Number.isFinite(maxImagePixels) || maxImagePixels <= 0) {
-    throw new TypeError("maxImagePixels must be a positive finite number.");
-  }
-  return storage.run({
-    usedBytes: 0,
-    exceeded: false,
-    limitHits: 0,
-    imagesSkipped: 0,
-    maxImagePixels: Math.min(maxImagePixels, MAX_IMAGE_PIXELS),
-  }, fn);
+  return storage.run(freshBudget(maxImagePixels), fn);
+}
+
+/**
+ * A second budget for one call, for a side task the call repeats (once per
+ * page, say) whose limits must not be counted as the call's own: run(fn) runs
+ * fn in it, and every run shares it, so the side task is bounded per call like
+ * the call itself. Work fn starts that finishes later, as PDF.js's background
+ * image decodes do, is charged to it too.
+ */
+export function separateCallBudget({ maxImagePixels = MAX_IMAGE_PIXELS } = {}) {
+  const budget = freshBudget(maxImagePixels);
+  return { run: fn => storage.run(budget, fn) };
 }
 
 /** Whether any decode in this call reached a limit, even if pdf-lib swallowed the error. */

@@ -18,6 +18,7 @@ import {
   MAX_DECODED_STREAM_BYTES,
   decodeLimitHits,
   decodeLimitReached,
+  separateCallBudget,
   imagesSkippedAtLimit,
   withCallBudget,
 } from "./decode-budget.js";
@@ -746,6 +747,12 @@ export async function readContentFromDocument(document, options, pdfjs = null) {
   const pagesWithUnavailableTextVisibility = [];
   let pagesReadSuccessfully = 0;
   let pageReadError = null;
+  // The text-visibility measurement decodes images, and PDF.js finishes those
+  // in the background after the operator list resolves, so a limit it reaches
+  // can land while a later page's text is read. It gets a budget of its own,
+  // one for the whole call and shared by every page, so its limits are never
+  // charged to a page's text and its decoding stays bounded per call.
+  const visibilityBudget = separateCallBudget();
   for (let pageNumber = 1; pageNumber <= pagesRead; pageNumber += 1) {
     let page = null;
     // A page that stopped at the decode limit was not read. PDF.js skips a
@@ -753,10 +760,8 @@ export async function readContentFromDocument(document, options, pdfjs = null) {
     // back looking empty, or fails with the limit re-wrapped by PDF.js. Either
     // way fail the call with the typed limit, as read_pdf_pages does, rather
     // than report the page as having no text. The call's budget counts every
-    // limit reached by the work it started; the text-visibility measurement
-    // below runs in a budget of its own, so the images it decodes (PDF.js
-    // finishes those in the background, after the operator list resolves)
-    // are never counted against a page's text.
+    // limit reached by the work it started; the visibility measurement's own
+    // are counted in visibilityBudget.
     const limitHitsAtPageStart = decodeLimitHits();
     const pageReachedLimit = () => decodeLimitHits() > limitHitsAtPageStart;
     try {
@@ -781,9 +786,7 @@ export async function readContentFromDocument(document, options, pdfjs = null) {
       if (hasText) {
         let visibility = measureTextVisibility(null, null);
         try {
-          // Images are bounded per image, so a budget of its own loosens no
-          // image limit; it keeps the measurement's limits out of the page's.
-          visibility = measureTextVisibility(pdfjs, await withCallBudget(() => page.getOperatorList()));
+          visibility = measureTextVisibility(pdfjs, await visibilityBudget.run(() => page.getOperatorList()));
         } catch { /* Preserve extracted text; unavailable is not a clean bill of health. */ }
         if (visibility.status === "unavailable") pagesWithUnavailableTextVisibility.push(pageNumber);
         else if (visibility.invisible_text_show_count > 0) {
