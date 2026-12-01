@@ -697,6 +697,9 @@ async function consumeBoundedPdfFileSafely(
   if (!pathBefore.isFile()) throw new Error("PDF path must identify a regular file.");
   assertRetryReadsSameFile(retryOf, canonicalPath, pathBefore);
   if (isCloudPlaceholder(pathBefore)) {
+    // Refuse an oversized file before downloading it, as it would be refused
+    // before reading it.
+    boundedFileSize(pathBefore, maxBytes, createSizeLimitError);
     await downloadCloudPlaceholder(fileSystem, constants, canonicalPath);
     const downloaded = await raceAware(() => fileSystem.lstat(canonicalPath, { bigint: true }));
     // The download keeps the file; anything else at the path is a change.

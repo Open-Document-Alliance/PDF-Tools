@@ -978,6 +978,16 @@ describe("bounded reads of a file a cloud provider downloads mid-read", () => {
     expect(state).toMatchObject({ downloads: 1, openCount: 1, closeCount: 1 });
   });
 
+  it("refuses an oversized placeholder without downloading it", async () => {
+    const { fileSystem, state } = createMaterializingFileSystem({ placeholder: true });
+    await expect(readBoundedPdfFileSafely(pdfPath, 3, {
+      fileSystem,
+      constants: fsConstants,
+      assertPathAllowed: pathPolicy,
+    })).rejects.toThrow("read_pdf_layout accepts source PDFs up to 250 MiB.");
+    expect(state).toMatchObject({ downloads: 0, openCount: 0 });
+  });
+
   it("reads an ordinary file without a download step", async () => {
     const { fileSystem, state } = createMaterializingFileSystem();
     await readBoundedPdfFileSafely(pdfPath, 1024, {
