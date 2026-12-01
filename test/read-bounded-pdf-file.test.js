@@ -727,19 +727,38 @@ function createMaterializingFileSystem({
   materializeOnOpens = [],
   materializeAfter = "read",
   beforeRealpath = null,
+  // Start as a placeholder: a size but no blocks, downloaded by its first
+  // read. The first download of a newly uploaded file also moves its
+  // modification and birth times by a few nanoseconds, as iCloud did.
+  placeholder = false,
+  afterDownload = null,
 } = {}) {
-  const state = { openCount: 0, closeCount: 0, realpathCount: 0, materializations: 0 };
+  const state = { openCount: 0, closeCount: 0, realpathCount: 0, materializations: 0, downloads: 0 };
   let ctimeOffsetNs = 0n;
+  let mtimeOffsetNs = 0n;
+  let birthtimeOffsetNs = 0n;
+  let isPlaceholder = placeholder;
   const withOffset = stats => {
-    if (ctimeOffsetNs === 0n) return stats;
+    if (ctimeOffsetNs === 0n && mtimeOffsetNs === 0n && birthtimeOffsetNs === 0n && !isPlaceholder) return stats;
     const shifted = Object.create(stats);
     shifted.ctimeNs = stats.ctimeNs + ctimeOffsetNs;
     shifted.ctimeMs = stats.ctimeMs + ctimeOffsetNs / 1_000_000n;
+    shifted.mtimeNs = stats.mtimeNs + mtimeOffsetNs;
+    shifted.birthtimeNs = stats.birthtimeNs + birthtimeOffsetNs;
+    if (isPlaceholder) shifted.blocks = 0n;
     return shifted;
   };
   const materialize = () => {
     state.materializations += 1;
     ctimeOffsetNs += 1_000_000n;
+  };
+  const download = async () => {
+    isPlaceholder = false;
+    state.downloads += 1;
+    ctimeOffsetNs += 1_000_000n;
+    mtimeOffsetNs -= 33n;
+    birthtimeOffsetNs -= 56n;
+    if (afterDownload) await afterDownload();
   };
   const fileSystem = {
     async realpath(filePath) {
@@ -765,6 +784,7 @@ function createMaterializingFileSystem({
           return stats;
         },
         async read(...args) {
+          if (isPlaceholder) await download();
           const result = await handle.read(...args);
           if (pending && materializeAfter === "read") {
             pending = false;
@@ -902,6 +922,70 @@ describe("bounded reads of a file a cloud provider downloads mid-read", () => {
       assertPathAllowed: pathPolicy,
     })).rejects.toMatchObject({ code: "PDF_CHANGED_DURING_READ" });
     expect(state).toMatchObject({ materializations: 1, openCount: 1, closeCount: 1 });
+  });
+
+  it("downloads a placeholder before binding its identity", async () => {
+    // Without the download first, the read would see the modification time
+    // move mid-read, which no retry may absorb.
+    const { fileSystem, state } = createMaterializingFileSystem({ placeholder: true });
+    const result = await readBoundedPdfFileSafely(pdfPath, 1024, {
+      fileSystem,
+      constants: fsConstants,
+      assertPathAllowed: pathPolicy,
+    });
+    expect(result.bytes.equals(expected)).toBe(true);
+    expect(state).toMatchObject({ downloads: 1, openCount: 2, closeCount: 2 });
+  });
+
+  it("downloads a placeholder before hashing it or running a consumer", async () => {
+    const hashing = createMaterializingFileSystem({ placeholder: true });
+    const hashed = await hashBoundedPdfFileSafely(pdfPath, 1024, {
+      fileSystem: hashing.fileSystem,
+      constants: fsConstants,
+      assertPathAllowed: pathPolicy,
+    });
+    expect(hashed.sha256).toBe(createHash("sha256").update(expected).digest("hex"));
+    expect(hashing.state).toMatchObject({ downloads: 1, openCount: 2 });
+
+    const consuming = createMaterializingFileSystem({ placeholder: true });
+    let calls = 0;
+    await withBoundedPdfFileSafely(pdfPath, 1024, {
+      fileSystem: consuming.fileSystem,
+      constants: fsConstants,
+      assertPathAllowed: pathPolicy,
+    }, async source => {
+      calls += 1;
+      expect(source.bytes.equals(expected)).toBe(true);
+    });
+    expect(calls).toBe(1);
+    expect(consuming.state).toMatchObject({ downloads: 1, openCount: 2 });
+  });
+
+  it("refuses a placeholder that a different file replaces as it downloads", async () => {
+    const { fileSystem, state } = createMaterializingFileSystem({
+      placeholder: true,
+      afterDownload: async () => {
+        const replacement = path.join(temporaryRoot, "replacement.pdf");
+        await fs.writeFile(replacement, expected);
+        await fs.rename(replacement, pdfPath);
+      },
+    });
+    await expect(readBoundedPdfFileSafely(pdfPath, 1024, {
+      fileSystem,
+      constants: fsConstants,
+      assertPathAllowed: pathPolicy,
+    })).rejects.toMatchObject({ code: "PDF_CHANGED_DURING_READ" });
+    expect(state).toMatchObject({ downloads: 1, openCount: 1, closeCount: 1 });
+  });
+
+  it("reads an ordinary file without a download step", async () => {
+    const { fileSystem, state } = createMaterializingFileSystem();
+    await readBoundedPdfFileSafely(pdfPath, 1024, {
+      fileSystem,
+      constants: fsConstants,
+      assertPathAllowed: pathPolicy,
+    });
+    expect(state).toMatchObject({ downloads: 0, openCount: 1 });
   });
 
   it("does not retry a change to anything but the change time", async () => {
