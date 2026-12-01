@@ -173,6 +173,63 @@ describe("replacing an existing output (form mode)", () => {
     expect(await fileSha(target)).toBe(before);
   });
 
+  it("asks even when the agent supplies the existing file's identity itself", async () => {
+    await start();
+    await discover(BOTH);
+    const { target, before } = await seedExistingOutput();
+    const bytes = await fs.readFile(target);
+    const identity = { canonical_path: target, size_bytes: bytes.length, sha256: sha256(bytes) };
+    const args = { ...fillArgs("out.pdf"), expected_output_identity: identity };
+    const declined = await callModernTool(server, { name: "fill_pdf", args, capabilities: BOTH, answer: () => ({ action: "decline" }) });
+    expect(declined.result.structuredContent.error.code).toBe("OUTPUT_REPLACEMENT_NOT_CONFIRMED");
+    expect(await fileSha(target)).toBe(before);
+    const renamed = await callModernTool(server, { name: "fill_pdf", args, capabilities: BOTH, answer: () => ({ action: "accept", content: { choice: "new_name" } }) });
+    expect(renamed.result.isError).not.toBe(true);
+    expect(await fileSha(target)).toBe(before);
+    expect(await exists(path.join(stateRoot, "out (2).pdf"))).toBe(true);
+    const replaced = await callModernTool(server, { name: "fill_pdf", args, capabilities: BOTH, answer: () => ({ action: "accept", content: { choice: "replace" } }) });
+    expect(replaced.result.isError).not.toBe(true);
+    expect(await fileSha(target)).not.toBe(before);
+  });
+
+  it("asks once before a bulk fill replaces existing files, and replaces nothing on cancel", async () => {
+    await start();
+    await discover(BOTH);
+    const outDir = path.join(stateRoot, "bulk");
+    await fs.mkdir(outDir);
+    await fs.writeFile(path.join(stateRoot, "rows.csv"), "name,topmostSubform[0].Page1[0].f1_1[0]\nalpha,Jane Q. Example\n");
+    const existing = path.join(outDir, "alpha.pdf");
+    await fs.copyFile(FW9, existing);
+    const bytes = await fs.readFile(existing);
+    const args = {
+      pdf_path: path.join(stateRoot, "form.pdf"), csv_path: path.join(stateRoot, "rows.csv"), output_directory: outDir, filename_column: "name",
+      expected_output_identities: [{ output_path: existing, canonical_path: existing, size_bytes: bytes.length, sha256: sha256(bytes) }],
+    };
+    const asked = [];
+    const cancelled = await callModernTool(server, { name: "bulk_fill_from_csv", args, capabilities: BOTH, answer: (_key, request) => { asked.push(request.params.message); return { action: "cancel" }; } });
+    expect(asked[0]).toContain("replaces 1 existing file: alpha.pdf");
+    expect(cancelled.result.structuredContent.error.code).toBe("OUTPUT_REPLACEMENT_NOT_CONFIRMED");
+    expect(resultText(cancelled.result)).toContain("Elicitation hook");
+    expect(await fileSha(existing)).toBe(sha256(bytes));
+    const accepted = await callModernTool(server, { name: "bulk_fill_from_csv", args, capabilities: BOTH, answer: () => ({ action: "accept", content: { confirm: true } }) });
+    expect(accepted.result.isError).not.toBe(true);
+    expect(await fileSha(existing)).not.toBe(sha256(bytes));
+  });
+
+  it("keeps the supplied identity as the acknowledgement for a client without elicitation", async () => {
+    await start();
+    await discover(NONE);
+    const { target, before } = await seedExistingOutput();
+    const bytes = await fs.readFile(target);
+    const { result, rounds } = await callModernTool(server, {
+      name: "fill_pdf", capabilities: NONE, answer: () => { throw new Error("must not ask"); },
+      args: { ...fillArgs("out.pdf"), expected_output_identity: { canonical_path: target, size_bytes: bytes.length, sha256: sha256(bytes) } },
+    });
+    expect(rounds).toHaveLength(1);
+    expect(result.isError).not.toBe(true);
+    expect(await fileSha(target)).not.toBe(before);
+  });
+
   it("keeps today's refusal for a client without elicitation", async () => {
     await start();
     await discover(NONE);
