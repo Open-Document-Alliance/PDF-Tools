@@ -40,18 +40,24 @@ export function taskCancelRequested() {
   return taskContext.getStore()?.signal.aborted === true;
 }
 
+// The current task's abort signal, or null outside a task.
+export function currentTaskSignal() {
+  return taskContext.getStore()?.signal ?? null;
+}
+
 // Lets a long-running tool say what it is doing. Outside a task it does nothing.
 export function reportTaskStatus(message) {
   taskContext.getStore()?.setStatus(message);
 }
 
-export function taskParams(kind) {
+export function taskParams() {
   return { "~standard": {
     version: 1, vendor: "pdf-tools",
     validate(value) {
       const valid = value && typeof value === "object" && !Array.isArray(value)
-        && typeof value.taskId === "string" && value.taskId.length > 0 && value.taskId.length <= 128
-        && (kind !== "update" || (value.inputResponses && typeof value.inputResponses === "object"));
+        && typeof value.taskId === "string" && value.taskId.length > 0 && value.taskId.length <= 128;
+      // tasks/update's inputResponses are lifted out of params by the SDK, and
+      // no PDF Tools task asks for input, so only the id is checked here.
       return valid ? { value } : { issues: [{ message: "taskId must be a string" }] };
     },
   } };
@@ -66,7 +72,8 @@ export function createTaskStore({
   retentionMs = TASK_RETENTION_MS,
   promoteAfterMs = 1500,
   pollIntervalMs = 1000,
-  maxTasks = 64,
+  maxWorking = 1,
+  maxStored = 256,
 } = {}) {
   const tasks = new Map();
 
@@ -77,6 +84,18 @@ export function createTaskStore({
     for (const [id, task] of tasks) {
       if (TERMINAL.has(task.status) && time - task.finishedAt > retentionMs) tasks.delete(id);
     }
+    // Bound memory: past maxStored, the oldest finished results go first.
+    // A task still running is never evicted.
+    if (tasks.size > maxStored) {
+      const finished = [...tasks.values()].filter(task => TERMINAL.has(task.status)).sort((a, b) => a.finishedAt - b.finishedAt);
+      for (const task of finished.slice(0, tasks.size - maxStored)) tasks.delete(task.id);
+    }
+  }
+
+  function workingCount() {
+    let count = 0;
+    for (const task of tasks.values()) if (!TERMINAL.has(task.status)) count += 1;
+    return count;
   }
 
   function view(task) {
@@ -99,12 +118,15 @@ export function createTaskStore({
 
   return {
     size() { prune(); return tasks.size; },
+    workingCount() { return workingCount(); },
 
     // Runs `work()` and returns { result } when it finishes within the grace
     // period (or when no task slot is free), otherwise { task } for the client.
+    // Only maxWorking tasks run in the background at once; another long call
+    // meanwhile runs synchronously, as it did before tasks existed.
     async run(label, work) {
       prune();
-      if (tasks.size >= maxTasks) return { result: await work() };
+      if (workingCount() >= maxWorking) return { result: await work() };
       const controller = new AbortController();
       const task = {
         id: `task-${randomBytes(16).toString("hex")}`,

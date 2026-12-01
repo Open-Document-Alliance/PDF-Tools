@@ -85,12 +85,40 @@ describe("task store", () => {
     expect(failed.error.code).toBe(-32603);
   });
 
-  it("runs directly when every task slot is taken", async () => {
-    const store = createTaskStore({ promoteAfterMs: 0, maxTasks: 1 });
+  it("runs one task at a time in the background; finished tasks don't count", async () => {
+    const store = createTaskStore({ promoteAfterMs: 0, maxWorking: 1 });
     const gate = deferred();
-    await store.run("tool", async () => gate.promise);
+    const first = await store.run("tool", async () => gate.promise);
+    expect(first.task.status).toBe("working");
+    expect(store.workingCount()).toBe(1);
     expect(await store.run("tool", async () => ({ content: [] }))).toEqual({ result: { content: [] } });
     gate.resolve({ content: [] });
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(store.workingCount()).toBe(0);
+    const again = deferred();
+    expect((await store.run("tool", async () => again.promise)).task.status).toBe("working");
+    again.resolve({ content: [] });
+  });
+
+  it("evicts the oldest finished results past the storage bound, never a running task", async () => {
+    let clock = 0;
+    const store = createTaskStore({ promoteAfterMs: 0, maxWorking: 10, maxStored: 2, now: () => clock });
+    const ids = [];
+    for (let index = 0; index < 3; index += 1) {
+      clock += 1;
+      const gate = deferred();
+      const { task } = await store.run("tool", async () => gate.promise);
+      ids.push(task.taskId);
+      gate.resolve({ content: [] });
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    const running = deferred();
+    const live = await store.run("tool", async () => running.promise);
+    expect(() => store.get(ids[0])).toThrow(/Task not found/);
+    expect(() => store.get(ids[1])).toThrow(/Task not found/);
+    expect(store.get(ids[2]).status).toBe("completed");
+    expect(store.get(live.task.taskId).status).toBe("working");
+    running.resolve({ content: [] });
   });
 
   it("answers unknown ids with -32602 and treats checkpoints as no-ops outside a task", () => {
@@ -162,8 +190,8 @@ describe("tasks over stdio", { timeout: 120_000 }, () => {
     expect(ack.error).toBeUndefined();
     const done = await poll(created.result.taskId);
     expect(done.result.status).toBe("cancelled");
-    const written = await fs.readdir(path.join(stateRoot, "cancelled")).catch(() => []);
-    expect(written.filter(name => name.endsWith(".pdf"))).toEqual([]);
+    // Nothing at all is left behind, not even the output folder it created.
+    await expect(fs.access(path.join(stateRoot, "cancelled"))).rejects.toThrow();
   });
 
   it("returns a quick call directly, and never a task to a client without the extension or on the 2025 revision", async () => {
@@ -186,6 +214,49 @@ describe("tasks over stdio", { timeout: 120_000 }, () => {
     const legacy = await server.request("tools/call", { name: "bulk_fill_from_csv", arguments: bulkArgs("legacy") });
     expect(legacy.result).not.toHaveProperty("taskId");
     expect(resultText(legacy.result)).toContain("Bulk fill complete!");
+  });
+
+  it("never hands a task to a 2025 session or to the old tasks capability, and the task methods need the extension", async () => {
+    server = startPdfToolsServer({ root: ROOT, stateRoot, env: { PDF_TOOLS_TASK_PROMOTE_AFTER_MS: "0" } });
+    await legacyInitialize(server, {});
+    // A 2025 session that sends the 2026 envelope anyway still gets a plain result.
+    const pinned = await server.request("tools/call", { name: "bulk_fill_from_csv", arguments: bulkArgs("pinned"), _meta: modernMeta(TASKS) });
+    expect(pinned.result).not.toHaveProperty("taskId");
+    await server.close();
+
+    server = startPdfToolsServer({ root: ROOT, stateRoot, env: { PDF_TOOLS_TASK_PROMOTE_AFTER_MS: "0" } });
+    await server.request("server/discover", { _meta: modernMeta(TASKS) });
+    const old = await server.request("tools/call", { name: "bulk_fill_from_csv", arguments: bulkArgs("old"), _meta: modernMeta({ tasks: {} }) });
+    expect(old.result.resultType).toBe("complete");
+    const created = await server.request("tools/call", { name: "bulk_fill_from_csv", arguments: bulkArgs("declared"), _meta: modernMeta(TASKS) });
+    expect(created.result.resultType).toBe("task");
+    for (const method of ["tasks/get", "tasks/cancel"]) {
+      const refused = await server.request(method, { taskId: created.result.taskId, _meta: modernMeta({}) });
+      expect(refused.error?.code, method).toBe(-32021);
+    }
+    const update = await server.request("tasks/update", { taskId: created.result.taskId, inputResponses: {}, _meta: modernMeta({}) });
+    expect(update.error?.code).toBe(-32021);
+    expect((await poll(created.result.taskId)).result.status).toBe("completed");
+  });
+
+  it("keeps the person's replace-or-rename choice in a result that arrives through tasks/get", async () => {
+    server = startPdfToolsServer({ root: ROOT, stateRoot, env: { PDF_TOOLS_TASK_PROMOTE_AFTER_MS: "0" } });
+    const caps = { ...TASKS, elicitation: { form: {} } };
+    await server.request("server/discover", { _meta: modernMeta(caps) });
+    const target = path.join(stateRoot, "form.md");
+    await fs.writeFile(target, "# existing\n");
+    const args = { pdf_path: path.join(stateRoot, "form.pdf"), output_path: target, start_page: 1, end_page: 1 };
+    const asked = await server.request("tools/call", { name: "convert_pdf_to_markdown", arguments: args, _meta: modernMeta(caps) });
+    expect(asked.result.resultType).toBe("input_required");
+    const created = await server.request("tools/call", {
+      name: "convert_pdf_to_markdown", arguments: args, _meta: modernMeta(caps),
+      inputResponses: { replace_output: { action: "accept", content: { choice: "new_name" } } },
+      requestState: asked.result.requestState,
+    });
+    expect(created.result.resultType).toBe("task");
+    const done = await poll(created.result.taskId);
+    expect(resultText(done.result.result)).toContain("the person chose a new name: the result was saved as form (2).md and form.md was left unchanged.");
+    expect(await fs.readFile(target, "utf8")).toBe("# existing\n");
   });
 
   it("keeps tools outside the long-running set synchronous", async () => {
