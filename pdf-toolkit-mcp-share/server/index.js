@@ -5921,6 +5921,9 @@ async function handleToolCall(request) {
               const imageSizeKB = (imageBuffer.length / 1024).toFixed(2);
               
               response += `\nPage 1 extracted as image (${imageSizeKB} KB, scale: ${scaleFactor.toFixed(2)})\n`;
+              // An image over the limits is not drawn, so the picture can look blank
+              // where the page is not. Say so, as render_pdf_page does.
+              response += skippedImagesNotice(renderedImage.images_skipped_at_limit);
               
               // Return as image content
               return {
