@@ -1,17 +1,23 @@
 // The plan a person approved (server/write-plan.js) is enforced where PDF
 // Tools writes. That only holds if those writers are the only way to change a
 // file. This test catches direct fs calls: in every module the server can load
-// (each .js in server/ and every local module they import, here and in the
-// share mirror), it finds each fs call that can write, rename, copy, remove,
-// truncate, link or change permissions, and open() with anything but a read
-// flag, and requires each one to be listed below with the reason it is
-// allowed. A new site fails until it is listed; a listed site that no longer
-// exists fails too, so the list stays exact. Ways of reaching fs the scanner
-// cannot classify (fs[name], .call/.apply/.bind, getBuiltinModule, a
-// createRequire require of fs, other fs libraries) fail outright. It matches
-// syntax: child processes running shell commands are out of its reach.
+// (each .js in server/ and every local module they import or start, here and
+// in the share mirror), it finds each fs call that can write, rename, copy,
+// remove, truncate, link or change permissions, ownership or times, and open()
+// with anything but a read flag, and requires each one to be listed below with
+// the reason it is allowed. A new site fails until it is listed; a listed site
+// that no longer exists fails too, so the list stays exact.
 //
-// Every site falls in one of two kinds:
+// The scanner follows fs as a value (test/helpers/fs-write-sites.mjs). Any use
+// of fs it cannot classify (passed on, stored, spread, reached by a computed
+// name, .call/.apply/.bind, a dynamic import or require of a module named at
+// run time, process.binding, getBuiltinModule, another fs library) is an
+// escape, and fails unless ESCAPES lists it with a reason. fs handed to an
+// imported function counts only when that function takes it as fsOps or
+// fileSystem, names the scanner tracks. It reads syntax: child processes,
+// native addons and third-party packages in node_modules are outside it.
+//
+// Every site falls in one of four kinds:
 // - PLAN WRITER: the atomic output transaction in helpers.js, which every
 //   user-visible PDF, download, CSV and Markdown output passes through, and
 //   which checks assertApprovedOutputs before it changes anything; and the
@@ -23,17 +29,21 @@
 // - OWN EMPTY FOLDER: rmdir of an empty folder the same call created, when a
 //   cancel stops it before anything was written. rmdir cannot remove a file
 //   or a folder that holds one.
+// - IN-MEMORY FS: the vendored qpdf runtime's Emscripten filesystem, which
+//   lives in the worker's memory. The runtime uses Node's fs only to read its
+//   .wasm file, which the scanner confirms (it finds no Node fs write there).
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { fsEscapes, fsWriteSites, serverModuleGraph } from "./helpers/fs-write-sites.mjs";
+import { analyzeFsUse, fsEscapes, fsWriteSites, serverModuleGraph, takesFsParameter } from "./helpers/fs-write-sites.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const PLAN_WRITER = "PLAN WRITER";
 const PRIVATE_STATE = "PRIVATE STATE";
 const OWN_EMPTY_FOLDER = "OWN EMPTY FOLDER";
+const IN_MEMORY_FS = "IN-MEMORY FS";
 
 // [file, function[case], call, count, kind, why]
 const ALLOWED = [
@@ -50,7 +60,7 @@ const ALLOWED = [
   ["server/helpers.js", "removeOutputLockDirectory", "rmdir", 1, PLAN_WRITER, "Removes the transaction's own empty lock directory."],
 
   // index.js
-  ["server/index.js", "handleToolCall[create_signature]", "writeFile", 1, PLAN_WRITER, "Writes the saved-signature record in the private signatures folder; replacing an existing one is checked against the approved plan first."],
+  ["server/index.js", "handleToolCall[create_signature]", "writeFile", 1, PLAN_WRITER, "Writes the saved-signature record in the private signatures folder: a new one is created exclusively (wx), and replacing an existing one is checked against the approved plan first."],
   ["server/index.js", "handleToolCall[save_profile]", "writeFile", 1, PRIVATE_STATE, "Writes a form profile in the private profiles folder (documented: replaces a profile of the same name without asking)."],
   ["server/helpers.js", "removeCreated", "rmdir", 1, OWN_EMPTY_FOLDER, "A cancelled bulk fill removes an output folder it created, only while it and every folder up to the existing one it was created in still show the device, inode and birth time recorded at creation, its real path is the one recorded then and inside the allowed folders, and it is empty"],
   ["server/index.js", "main", "chmod", 1, PRIVATE_STATE, "Restricts the private profiles, signatures and backups folders to the owner."],
@@ -140,6 +150,23 @@ const ALLOWED = [
   ["server/pdfjs-worker.js", "withPrivateSystemRenderWorkspace", "rm", 1, PRIVATE_STATE, "Removes that one-render temporary workspace."],
   ["server/pdfjs-worker.js", "writeSinglePagePdf", "writeFile", 1, PRIVATE_STATE, "Writes a one-page PDF into the render's temporary workspace for the system renderer."],
   ["server/pdfjs-worker.js", "writeBinary", "writeSync", 1, PRIVATE_STATE, "Writes result bytes to descriptor 3, the parent's result pipe."],
+
+  // The vendored qpdf runtime (loaded by qpdf-decrypt-worker.js). Its names
+  // are the minified ones of the pinned build in vendor/qpdf-wasm.
+  ...[
+    ["fb", "handle.chmod", 2, "Sets a mode on a file in its in-memory filesystem while writing it there."],
+    ["lchmod", "handle.chmod", 1, "Its in-memory filesystem's lchmod."],
+    ["lchown", "handle.chown", 1, "Its in-memory filesystem's lchown."],
+    ["open", "handle.chmod", 1, "Sets the mode of a file its in-memory filesystem creates."],
+  ].map(([scope, call, count, why]) => ["vendor/qpdf-wasm/runtime/qpdf.mjs", scope, call, count, IN_MEMORY_FS,
+    `${why} Emscripten's FS object, in the worker's memory, not Node's fs.`]),
+];
+
+// Uses of fs the scanner cannot follow, each with the reason it is safe.
+// [file, function, what, count, why]
+const ESCAPES = [
+  ["server/pdfjs-bounded.js", "importPatchedWorker", "import() of a module named at run time", 2,
+    "Evaluates PDF.js's own worker (node_modules/pdfjs-dist) after patching it in memory to bound it, first as a data: URL and else from the private temporary file listed above. The code is the third-party PDF.js worker, outside this guard."],
 ];
 
 const keyOf = ({ file, scope, call }) => `${file} ${scope} ${call}`;
@@ -150,19 +177,34 @@ const graphOptions = {
 };
 
 // Sites in every module the server can load from `tree` (the repository, or
-// the share mirror), keyed by path relative to that tree.
+// the share mirror), keyed by path relative to that tree. Escapes are counted
+// the same way; fs handed to an imported function that does not take it as a
+// tracked parameter is one too.
 async function sitesIn(tree) {
   const root = path.join(ROOT, tree);
   const counts = new Map();
-  const escapes = [];
+  const escapes = new Map();
+  const count = (map, key) => map.set(key, (map.get(key) ?? 0) + 1);
   const modules = await serverModuleGraph(root, graphOptions);
   for (const module of modules) {
     const source = await fs.readFile(path.join(root, module), "utf8");
-    for (const site of fsWriteSites(source, module)) counts.set(keyOf(site), (counts.get(keyOf(site)) ?? 0) + 1);
-    escapes.push(...fsEscapes(source, module));
+    const result = analyzeFsUse(source, module);
+    for (const site of result.sites) count(counts, keyOf(site));
+    for (const entry of result.escapes) count(escapes, escapeKeyOf(entry));
+    for (const handoff of result.handoffs) {
+      const target = path.join(root, path.dirname(module), handoff.from);
+      const takes = await fs.readFile(target, "utf8").then(text => takesFsParameter(text, handoff.name, handoff.index), () => false);
+      if (!takes) count(escapes, escapeKeyOf({ ...handoff, what: `fs passed to ${handoff.name}() argument ${handoff.index}, which does not take it as fsOps or fileSystem` }));
+    }
   }
   return { counts, escapes, modules };
 }
+
+const escapeKeyOf = ({ file, scope, what }) => `${file} ${scope}: ${what}`;
+const allowedEscapes = new Map(ESCAPES.map(([file, scope, what, count]) => [escapeKeyOf({ file, scope, what }), count]));
+const unlistedEscapes = (found, { exact }) => [...found]
+  .filter(([key, count]) => (exact ? allowedEscapes.get(key) !== count : (allowedEscapes.get(key) ?? 0) < count))
+  .map(([key, count]) => `${key} x${count}`);
 
 const allowed = new Map(ALLOWED.map(([file, scope, call, count]) => [keyOf({ file, scope, call }), count]));
 
@@ -170,7 +212,7 @@ describe("no direct fs write outside the plan writers and private state", () => 
   it("lists every allowed site once, with its kind and reason", () => {
     expect(allowed.size).toBe(ALLOWED.length);
     for (const [file, scope, call, count, kind, why] of ALLOWED) {
-      expect([PLAN_WRITER, PRIVATE_STATE, OWN_EMPTY_FOLDER], `${file} ${scope} ${call}`).toContain(kind);
+      expect([PLAN_WRITER, PRIVATE_STATE, OWN_EMPTY_FOLDER, IN_MEMORY_FS], `${file} ${scope} ${call}`).toContain(kind);
       expect(Number.isInteger(count) && count > 0, `${file} ${scope} ${call}`).toBe(true);
       expect(typeof why === "string" && why.length > 20, `${file} ${scope} ${call}`).toBe(true);
     }
@@ -179,7 +221,9 @@ describe("no direct fs write outside the plan writers and private state", () => 
   it("finds no write in any module the server loads that is not listed, and no listed site that is gone", async () => {
     const { counts: found, escapes, modules } = await sitesIn(".");
     expect(modules).toContain("scripts/verified-extraction-workspace.mjs");
-    expect(escapes, "ways of reaching fs the scanner cannot classify").toEqual([]);
+    expect(modules).toContain("vendor/qpdf-wasm/runtime/qpdf.mjs");
+    expect(unlistedEscapes(escapes, { exact: true }), "uses of fs the scanner cannot follow: remove them, or list them in ESCAPES with a reason").toEqual([]);
+    expect([...allowedEscapes.keys()].filter(key => !escapes.has(key)), "ESCAPES entries that no longer match").toEqual([]);
     const unlisted = [...found].filter(([key, count]) => allowed.get(key) !== count).map(([key, count]) => `${key} x${count} (allowed x${allowed.get(key) ?? 0})`);
     expect(unlisted, "fs writes outside the allowlist: route them through the plan writer, or list them with a reason").toEqual([]);
     const stale = [...allowed.keys()].filter(key => !found.has(key));
@@ -188,7 +232,7 @@ describe("no direct fs write outside the plan writers and private state", () => 
 
   it("finds no write in the share mirror that is not listed", async () => {
     const { counts: found, escapes } = await sitesIn("pdf-toolkit-mcp-share");
-    expect(escapes).toEqual([]);
+    expect(unlistedEscapes(escapes, { exact: false })).toEqual([]);
     const unlisted = [...found].filter(([key, count]) => (allowed.get(key) ?? 0) < count).map(([key, count]) => `${key} x${count}`);
     expect(unlisted).toEqual([]);
   });
@@ -210,12 +254,11 @@ describe("no direct fs write outside the plan writers and private state", () => 
       import fs from "node:fs";
       import { createRequire } from "node:module";
       const require = createRequire(import.meta.url);
-      require("pdfjs-dist"); require("node:fs"); require(name);
+      require("pdfjs-dist"); require(name);
       fs[method]("x"); fs.writeFile.call(null, "y"); process.getBuiltinModule("fs");
-    `, "escape.js");
+    `, "escape.js").map(entry => entry.what);
     expect(escapes).toEqual([
-      'escape.js: require("node:fs")', "escape.js: require() of a module named at run time",
-      "escape.js: computed member on fs", "escape.js: writeFile.call", "escape.js: getBuiltinModule",
+      "getBuiltinModule", "require() of a module named at run time", "computed member on fs", "fs.writeFile used as a value",
     ]);
     expect(found).toEqual([
       "sample.js a rename", "sample.js a rm", "sample.js a writeFile", "sample.js a writeFile",
@@ -224,5 +267,59 @@ describe("no direct fs write outside the plan writers and private state", () => 
       "sample.js d unlink",
       "sample.js run[save] appendFile",
     ].sort());
+  });
+
+  // Each way of getting a write past a name-based scan must end as a site or
+  // an escape: never as nothing.
+  it.each([
+    ["method alias", `import fs from "node:fs/promises"; const w = fs.writeFile; export async function f(){ await w("x","y"); }`],
+    ["assigned alias", `import fs from "node:fs/promises"; let w; w = fs.unlink; export async function f(){ await w("x"); }`],
+    ["Reflect.apply", `import fs from "node:fs/promises"; export async function f(){ await Reflect.apply(fs.rm, fs, ["x"]); }`],
+    ["promisify", `import fs from "node:fs"; import { promisify } from "node:util"; const r = promisify(fs.rename); export async function f(){ await r("a","b"); }`],
+    ["member of an awaited import", `export async function f(){ await (await import("node:fs/promises")).writeFile("x","y"); }`],
+    ["import .then", `export function f(){ return import("node:fs/promises").then(m => m.writeFile("x","y")); }`],
+    ["template import", "export async function f(){ const m = await import(`node:${'fs'}/promises`); await m.writeFile('x','y'); }"],
+    ["import of a const", `const n = "node:fs"; export async function f(){ const m = await import(n); m.writeFileSync("x","y"); }`],
+    ["WriteStream constructor", `import fs from "node:fs"; export function f(){ new fs.WriteStream("x").end("y"); }`],
+    ["chmod on a read-only handle", `import fs from "node:fs/promises"; export async function f(){ const h = await fs.open("x","r"); await h.chmod(0o777); }`],
+    ["inline createRequire", `import { createRequire } from "node:module"; export function f(){ createRequire(import.meta.url)("node:fs").writeFileSync("x","y"); }`],
+    ["reassigned require", `import { createRequire } from "node:module"; const req = createRequire(import.meta.url); const r2 = req; export function f(){ r2("fs").unlinkSync("x"); }`],
+    ["createRequire from a dynamic import", `var {createRequire:aa}=await import("node:module"),ba=aa(import.meta.url); ba("node:fs").rmSync("x");`],
+    ["module.Module", `import mod from "node:module"; mod.Module._load("fs").rmSync("x");`],
+    ["process.binding", `export function f(){ process.binding("fs"); }`],
+    ["getBuiltinModule destructured", `const { getBuiltinModule } = process; getBuiltinModule("fs").rmSync("x");`],
+    ["parameter destructuring", `import fs from "node:fs/promises"; async function g({ writeFile }){ await writeFile("x","y"); } export const f = () => g(fs);`],
+    ["imported helper", `import fs from "node:fs/promises"; import { helper } from "./helper.js"; export const f = () => helper(fs);`],
+    ["globalThis", `import * as fs from "node:fs"; globalThis.F = fs; export function f(){ globalThis.F.writeFileSync("x","y"); }`],
+    ["options.fsOps", `export function f(options){ options.fsOps.unlink("x"); }`],
+    ["lchown, futimes, lutimes", `import fs from "node:fs"; export function f(){ fs.lchownSync("x",0,0); fs.futimesSync(3,0,0); fs.lutimesSync("x",0,0); }`],
+    ["object spread", `import fs from "node:fs/promises"; const o = { ...fs }; export async function f(){ await o.writeFile("x","y"); }`],
+    ["array holder", `import fs from "node:fs/promises"; const ops = [fs.writeFile]; export async function f(){ await ops[0]("x","y"); }`],
+    ["export", `import fs from "node:fs"; export { fs };`],
+  ])("%s ends as a site or an escape", (_label, source) => {
+    const { sites, escapes, handoffs } = analyzeFsUse(source, "case.js");
+    expect(sites.length + escapes.length + handoffs.length).toBeGreaterThan(0);
+  });
+
+  it("follows fs into a function it is handed to, and requires an imported one to take it as fsOps", () => {
+    const local = analyzeFsUse(`import fs from "node:fs/promises"; async function g(x){ await x.rm("y"); } export const f = () => g(fs);`, "local.js");
+    expect(local.sites.map(site => `${site.scope} ${site.call}`)).toEqual(["g rm"]);
+    const imported = analyzeFsUse(`import fs from "node:fs/promises"; import { helper } from "./helper.js"; export const f = () => helper(1, fs);`, "imported.js");
+    expect(imported.handoffs).toEqual([{ file: "imported.js", scope: "f", from: "./helper.js", name: "helper", index: 1 }]);
+    expect(takesFsParameter("export async function helper(path, fsOps = fs) {}", "helper", 1)).toBe(true);
+    expect(takesFsParameter("export async function helper(path, ops) { await ops.rm(path); }", "helper", 1)).toBe(false);
+  });
+
+  it("follows import(new URL(spec, import.meta.url).href) into the module graph", async () => {
+    const files = {
+      "server/a.js": `const SPEC = "../vendor/b.mjs"; export async function load(){ const url = new URL(SPEC, import.meta.url).href; return import(url); }`,
+      "vendor/b.mjs": "export default 1;",
+    };
+    const modules = await serverModuleGraph("/virtual", {
+      readFile: file => files[path.relative("/virtual", file)],
+      exists: file => path.relative("/virtual", file) in files,
+      readdir: async () => ["a.js"],
+    });
+    expect(modules).toEqual(["server/a.js", "vendor/b.mjs"]);
   });
 });

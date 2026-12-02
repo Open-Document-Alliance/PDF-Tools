@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   callModernTool,
@@ -596,6 +596,29 @@ describe("signature consent fails closed when the client can ask", () => {
       expect(result.isError, JSON.stringify(overwrite)).toBe(true);
       expect(resultText(result), JSON.stringify(overwrite)).toContain("'overwrite' must be a boolean.");
       expect(await fileSha(SIGNATURE_FILE()), JSON.stringify(overwrite)).toBe(before);
+    }
+  });
+
+  it("never replaces a saved signature that appears after it checked for one", async () => {
+    const concurrent = JSON.stringify({ name: "Test Signer", style: "typed", display_name: "Someone Else" });
+    const preload = path.join(ROOT, "test", "helpers", "signature-race-preload.mjs");
+    for (const overwrite of [undefined, true]) {
+      await server?.close?.();
+      await fs.rm(SIGNATURE_FILE(), { force: true });
+      await start({
+        NODE_OPTIONS: `--import=${pathToFileURL(preload).href}`,
+        PDF_TOOLS_TEST_RACE_FILE: SIGNATURE_FILE(),
+        PDF_TOOLS_TEST_RACE_CONTENT: concurrent,
+      });
+      await discover(BOTH);
+      const { result } = await callModernTool(server, {
+        name: "create_signature", capabilities: BOTH,
+        args: { name: "Test Signer", display_name: "Mallory Other", ...(overwrite === undefined ? {} : { overwrite }) },
+        answer: () => { throw new Error("nothing existed to ask about"); },
+      });
+      expect(result.isError, String(overwrite)).toBe(true);
+      expect(resultText(result), String(overwrite)).toContain("was saved by something else while this call ran");
+      expect(await fs.readFile(SIGNATURE_FILE(), "utf8"), String(overwrite)).toBe(concurrent);
     }
   });
 

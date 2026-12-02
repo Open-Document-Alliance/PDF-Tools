@@ -3823,43 +3823,55 @@ export async function writePdfOutputsAtomic(entries, {
  * still that same directory (not a symlink or a replacement), still empty, and
  * accepted by isAllowed(realPath). It stops at the first folder it leaves in
  * place, since that keeps its parents from being empty, and returns the
- * created folders it left.
+ * created folders it left. The existing folder they were created in may be
+ * reached through a symlink (macOS /tmp, a symlinked allowed folder): it is
+ * identified through the link, and its real path must stay the same. If the
+ * folders cannot be identified, none is removed and all are returned as left.
  */
 export async function createTrackedOutputDirectory(outputDirectory, { isAllowed, fsOps = fs } = {}) {
   if (typeof isAllowed !== "function") throw new TypeError("createTrackedOutputDirectory requires isAllowed.");
   const firstCreated = await fsOps.mkdir(outputDirectory, { recursive: true });
-  const identityOf = async dir => {
-    const stat = await fsOps.lstat(dir, { bigint: true }).catch(() => null);
-    return stat?.isDirectory() === true ? { dir, dev: stat.dev, ino: stat.ino, birth: stat.birthtimeNs } : null;
+  // A created folder is identified without following a link (it must still be
+  // a real folder); the existing anchor folder is identified through one.
+  const identityOf = async (dir, follow = false) => {
+    const stat = await (follow ? fsOps.stat(dir, { bigint: true }) : fsOps.lstat(dir, { bigint: true })).catch(() => null);
+    if (stat?.isDirectory() !== true) return null;
+    const real = await fsOps.realpath(dir).catch(() => null);
+    return real === null ? null : { dir, follow, real, dev: stat.dev, ino: stat.ino, birth: stat.birthtimeNs };
   };
   // Birth time is compared where the platform reports one (non-zero).
   const unchanged = async entry => {
-    const now = await identityOf(entry.dir);
-    return now !== null && now.dev === entry.dev && now.ino === entry.ino && (entry.birth === 0n || now.birth === entry.birth);
+    const now = await identityOf(entry.dir, entry.follow);
+    return now !== null && now.real === entry.real && now.dev === entry.dev && now.ino === entry.ino
+      && (entry.birth === 0n || now.birth === entry.birth);
   };
   const created = []; // deepest first
   let anchor = null; // the existing folder the created ones hang from
+  let untracked = []; // created folders it could not identify, deepest first
   if (firstCreated) {
     const within = dir => dir === firstCreated || dir.startsWith(`${firstCreated}${path.sep}`);
     for (let dir = outputDirectory; ; dir = path.dirname(dir)) {
       // Never record a folder above the first one mkdir created, even if the
       // two spellings disagree; then nothing is recorded at all.
       const entry = within(dir) ? await identityOf(dir) : null;
-      if (entry === null) { created.length = 0; break; } // already changed: remove nothing
-      entry.real = await fsOps.realpath(dir).catch(() => null);
-      if (entry.real === null) { created.length = 0; break; }
+      if (entry === null) break;
       created.push(entry);
       if (dir === firstCreated) {
-        anchor = await identityOf(path.dirname(dir));
-        if (anchor === null) created.length = 0;
+        anchor = await identityOf(path.dirname(dir), true);
         break;
       }
-      if (path.dirname(dir) === dir) { created.length = 0; break; }
+      if (path.dirname(dir) === dir) break;
+    }
+    if (anchor === null) {
+      // Remove nothing, and name what was created as left in place.
+      untracked = created.length > 0 && created.at(-1).dir === firstCreated ? created.map(entry => entry.dir) : [firstCreated];
+      created.length = 0;
     }
   }
   return {
     created: created.map(entry => entry.dir),
     async removeCreated() {
+      if (untracked.length > 0) return [...untracked];
       for (const [index, entry] of created.entries()) {
         // Re-check the whole chain from this folder up to the existing folder
         // it was created in, and require its real path to be the one recorded

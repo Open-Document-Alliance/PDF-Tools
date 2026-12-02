@@ -58,14 +58,38 @@ describe("createTrackedOutputDirectory", () => {
     expect(await state(path.join(allowed, "b", "someone.txt"))).toBe("dir");
   });
 
-  it("records nothing above the first folder mkdir reports, even when the spellings disagree", async () => {
+  it("records nothing above the first folder mkdir reports, even when the spellings disagree, and names it as left", async () => {
     const { allowed, isAllowed } = await setup();
     const target = path.join(allowed, "new", "sub");
     const fsOps = { ...fs, mkdir: async (dir, options) => { await fs.mkdir(dir, options); return path.join(allowed, "elsewhere-spelling", "new"); } };
     const tracked = await createTrackedOutputDirectory(target, { isAllowed, fsOps });
     expect(tracked.created).toEqual([]);
-    expect(await tracked.removeCreated()).toEqual([]);
+    expect(await tracked.removeCreated()).toEqual([path.join(allowed, "elsewhere-spelling", "new")]);
     expect(await state(target)).toBe("dir");
+  });
+
+  it("removes what it created under a folder reached through a symlink (macOS /tmp, a symlinked allowed folder)", async () => {
+    const { allowed, isAllowed } = await setup();
+    const alias = path.join(path.dirname(allowed), "alias");
+    await fs.symlink(allowed, alias);
+    const tracked = await createTrackedOutputDirectory(path.join(alias, "new", "sub"), { isAllowed });
+    expect(tracked.created).toEqual([path.join(alias, "new", "sub"), path.join(alias, "new")]);
+    expect(await tracked.removeCreated()).toEqual([]);
+    expect(await state(path.join(allowed, "new"))).toBe("gone");
+  });
+
+  it("removes nothing when that symlink is pointed elsewhere after creation, and names what it left", async () => {
+    const { allowed, isAllowed } = await setup();
+    const other = path.join(allowed, "other");
+    await fs.mkdir(path.join(other, "new", "sub"), { recursive: true });
+    const alias = path.join(path.dirname(allowed), "alias");
+    await fs.symlink(allowed, alias);
+    const tracked = await createTrackedOutputDirectory(path.join(alias, "new", "sub"), { isAllowed });
+    await fs.unlink(alias);
+    await fs.symlink(other, alias);
+    expect(await tracked.removeCreated()).toEqual([path.join(alias, "new", "sub"), path.join(alias, "new")]);
+    expect(await state(path.join(allowed, "new", "sub"))).toBe("dir");
+    expect(await state(path.join(other, "new", "sub"))).toBe("dir");
   });
 
   it("re-checks the parent chain before each rmdir: a parent swapped mid-check stops it", async () => {

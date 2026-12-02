@@ -7774,11 +7774,18 @@ async function handleToolCall(request) {
         signatureRecord = await normalizeStoredSignatureRecord(signatureRecord);
         const existingRecord = await fs.readFile(sigPath).catch(error => (error?.code === "ENOENT" ? null : Promise.reject(error)));
         if (existingRecord !== null) {
+          if (!overwrite) throw new Error(`Signature "${cleanName}" already exists. Use overwrite=true to replace it.`);
           assertApprovedOutputs([{ targetPath: sigPath, overwrite: true, expectedExistingIdentity: {
             canonical_path: await fs.realpath(sigPath), size_bytes: existingRecord.length, sha256: sha256Bytes(existingRecord),
           } }]);
         }
-        await fs.writeFile(sigPath, JSON.stringify(signatureRecord, null, 2));
+        // A new record is created exclusively, so one saved by something else
+        // after the read above is never replaced unchecked.
+        const writeOptions = existingRecord === null ? { flag: "wx" } : {};
+        await fs.writeFile(sigPath, JSON.stringify(signatureRecord, null, 2), writeOptions).catch(error => {
+          if (error?.code !== "EEXIST") throw error;
+          throw new Error(`Signature "${cleanName}" was saved by something else while this call ran. Nothing was replaced; call create_signature again to replace it.`);
+        });
         const bytesOnDisk = (await fs.stat(sigPath)).size;
         return {
           content: [{
