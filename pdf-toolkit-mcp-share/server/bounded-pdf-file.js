@@ -36,9 +36,13 @@ function pdfInvalidHeaderError() {
   return error;
 }
 
-function pdfChangedError(cause) {
+function pdfChangedError(cause, { retryBinding = null } = {}) {
   const error = new Error(PDF_CHANGED_MESSAGE, cause ? { cause } : undefined);
   error.code = "PDF_CHANGED_DURING_READ";
+  // Internal: set only when nothing but the file's change time moved, naming
+  // the one file a retry may read (see retryMetadataOnlyChangeOnce). Not part
+  // of any tool result.
+  Object.defineProperty(error, "retryBinding", { value: retryBinding });
   return error;
 }
 
@@ -86,6 +90,100 @@ export function sameBoundedPdfFileIdentityForPlatform(left, right, platform = pr
 
 function sameFileIdentity(left, right) {
   return sameBoundedPdfFileIdentityForPlatform(left, right);
+}
+
+/**
+ * Whether two observations of one file differ only in its change time (and
+ * birth time): same device, inode, size, mode, link count and modification
+ * time. That is what a cloud provider's download of an evicted file looks like.
+ * A rename, an unlink, a chmod or a write each move one of the other facts.
+ */
+export function onlyBoundedPdfFileChangeTimeMovedForPlatform(left, right, platform = process.platform) {
+  const leftMtime = comparableTime(left, "mtimeNs", "mtimeMs");
+  return sameDeviceIdentity(left, right, platform)
+    && left.ino === right.ino
+    && left.size === right.size
+    && left.mode === right.mode
+    && left.nlink === right.nlink
+    && leftMtime !== null
+    && leftMtime === comparableTime(right, "mtimeNs", "mtimeMs");
+}
+
+function assertSameFileIdentity(left, right, canonicalPath) {
+  if (sameFileIdentity(left, right)) return;
+  throw pdfChangedError(undefined, {
+    retryBinding: onlyBoundedPdfFileChangeTimeMovedForPlatform(left, right)
+      ? { canonicalPath, inode: right.ino }
+      : null,
+  });
+}
+
+/**
+ * A cloud-synced folder (iCloud Drive's Desktop and Documents, OneDrive Files
+ * On-Demand) can leave a file as a placeholder whose bytes are not on disk: it
+ * has a size but no allocated blocks. The first read downloads it, and the
+ * download rewrites the file's metadata. The first time a newly uploaded file
+ * comes back, iCloud also moves its modification and birth times by a few
+ * nanoseconds, because it keeps them at a lower precision; the retry above,
+ * which tolerates only a moved change time, cannot absorb that. So a
+ * placeholder is downloaded by reading one byte before any identity fact is
+ * taken, and the read then binds the downloaded file. Measured 2026-12-01 on
+ * macOS with iCloud Drive and `brctl evict`: same inode and size, blocks 0 to
+ * 248, mtime and birthtime moved on the first round trip, only ctime after.
+ * Node exposes no st_flags, so the dataless flag itself cannot be read; size
+ * with no blocks is the shape it leaves. A sparse or compressed file with that
+ * shape costs one extra one-byte read and nothing else.
+ */
+function isCloudPlaceholder(stats) {
+  return typeof stats.blocks === "bigint" && stats.blocks === 0n && stats.size > 0n;
+}
+
+async function downloadCloudPlaceholder(fileSystem, constants, canonicalPath) {
+  let handle = null;
+  try {
+    handle = await fileSystem.open(canonicalPath, readOnlyNoFollowFlags(constants));
+    await handle.read(Buffer.alloc(1), 0, 1, 0);
+  } catch {
+    // The bounded read that follows reports any real failure.
+  } finally {
+    try {
+      await handle?.close();
+    } catch {}
+  }
+}
+
+/** On a retry, refuse anything but the file the first attempt was reading. */
+function assertRetryReadsSameFile(retryOf, canonicalPath, stats) {
+  if (retryOf && (canonicalPath !== retryOf.canonicalPath || stats.ino !== retryOf.inode)) {
+    throw pdfChangedError();
+  }
+}
+
+/**
+ * Run one bounded read, and run it once more if it failed only because the
+ * file's metadata moved while it was read. A cloud-synced folder (iCloud
+ * Drive's Desktop and Documents, OneDrive Files On-Demand) downloads an
+ * evicted file the first time it is read and updates the file's metadata as it
+ * does: the bytes, size and modification time stay the same, but the change
+ * time moves mid-read. Measured 2026-12-01 in Claude Desktop on macOS: the
+ * first get_pdf_info on an evicted file failed this way and an immediate retry
+ * succeeded. The second attempt rebinds every identity fact and the digest
+ * from scratch, so it guarantees what the first would have, and it must reach
+ * the same canonical path and inode before it reads a byte. Any other change,
+ * a different file on the retry, or a second change of any kind, still fails
+ * closed.
+ * `mayRetry` lets a caller refuse the retry once work it must not repeat has
+ * started.
+ */
+async function retryMetadataOnlyChangeOnce(attempt, mayRetry = () => true) {
+  try {
+    return await attempt(null);
+  } catch (error) {
+    if (error?.code !== "PDF_CHANGED_DURING_READ" || !error.retryBinding || !mayRetry()) {
+      throw error;
+    }
+    return await attempt(error.retryBinding);
+  }
 }
 
 function stableFileIdentity(stats) {
@@ -446,12 +544,18 @@ export async function assertDanglingPdfInputAlias(binding, {
  * oversized request must fail without publishing, rolling back, or deleting
  * any output-transaction artifact in the containing directory.
  */
-export async function preflightBoundedPdfFileSafely(resolvedPath, maxBytes, {
+export async function preflightBoundedPdfFileSafely(resolvedPath, maxBytes, options = {}) {
+  return await retryMetadataOnlyChangeOnce(
+    retryOf => preflightBoundedPdfFileOnce(resolvedPath, maxBytes, options, retryOf),
+  );
+}
+
+async function preflightBoundedPdfFileOnce(resolvedPath, maxBytes, {
   fileSystem = defaultFileSystem,
   constants = defaultFsConstants,
   assertPathAllowed,
   createSizeLimitError = () => new Error(PDF_TOO_LARGE_MESSAGE),
-} = {}) {
+} = {}, retryOf = null) {
   validateBoundedReadArguments(maxBytes, assertPathAllowed, createSizeLimitError);
 
   const canonicalPath = await fileSystem.realpath(resolvedPath);
@@ -462,18 +566,20 @@ export async function preflightBoundedPdfFileSafely(resolvedPath, maxBytes, {
   );
   const pathBefore = await raceAware(() => fileSystem.lstat(canonicalPath, { bigint: true }));
   if (!pathBefore.isFile()) throw new Error("PDF path must identify a regular file.");
+  assertRetryReadsSameFile(retryOf, canonicalPath, pathBefore);
 
   const handle = await raceAware(() => fileSystem.open(canonicalPath, readOnlyNoFollowFlags(constants)));
   try {
     const before = await raceAware(() => handle.stat({ bigint: true }));
     if (!before.isFile()) throw new Error("PDF path must identify a regular file.");
-    if (!sameFileIdentity(pathBefore, before)) throw pdfChangedError();
+    assertSameFileIdentity(pathBefore, before, canonicalPath);
     const sizeBytes = boundedFileSize(before, maxBytes, createSizeLimitError);
     const after = await raceAware(() => handle.stat({ bigint: true }));
-    if (!sameFileIdentity(before, after)) throw pdfChangedError();
+    assertSameFileIdentity(before, after, canonicalPath);
 
     const pathAfter = await raceAware(() => fileSystem.lstat(canonicalPath, { bigint: true }));
-    if (!pathAfter.isFile() || !sameFileIdentity(after, pathAfter)) throw pdfChangedError();
+    if (!pathAfter.isFile()) throw pdfChangedError();
+    assertSameFileIdentity(after, pathAfter, canonicalPath);
     const canonicalAfter = await raceAware(() => fileSystem.realpath(canonicalPath));
     if (canonicalAfter !== canonicalPath) throw pdfChangedError();
     assertPathAllowed(canonicalAfter);
@@ -503,7 +609,7 @@ export async function readBoundedPdfFileSafely(resolvedPath, maxBytes, {
   assertPathAllowed,
   createSizeLimitError = () => new Error(PDF_TOO_LARGE_MESSAGE),
 } = {}) {
-  return await consumeBoundedPdfFileSafely(resolvedPath, maxBytes, {
+  return await retryMetadataOnlyChangeOnce(retryOf => consumeBoundedPdfFileSafely(resolvedPath, maxBytes, {
     fileSystem,
     constants,
     assertPathAllowed,
@@ -517,7 +623,7 @@ export async function readBoundedPdfFileSafely(resolvedPath, maxBytes, {
       offset += bytesRead;
     }
     return { bytes };
-  });
+  }, retryOf));
 }
 
 /**
@@ -536,12 +642,15 @@ export async function withBoundedPdfFileSafely(resolvedPath, maxBytes, {
   if (typeof consume !== "function") {
     throw new TypeError("consume must be a function.");
   }
-  return await consumeBoundedPdfFileSafely(resolvedPath, maxBytes, {
+  // The callback runs at most once: a change seen after it started fails closed
+  // as before, because a callback is not assumed to be safe to repeat.
+  let consumeStarted = false;
+  return await retryMetadataOnlyChangeOnce(retryOf => consumeBoundedPdfFileSafely(resolvedPath, maxBytes, {
     fileSystem,
     constants,
     assertPathAllowed,
     createSizeLimitError,
-  }, async (handle, sizeBytes, sourceIdentity) => {
+  }, async (handle, sizeBytes, sourceIdentity, assertUnchanged) => {
     const bytes = Buffer.allocUnsafe(sizeBytes);
     const hash = createHash("sha256");
     let offset = 0;
@@ -553,6 +662,10 @@ export async function withBoundedPdfFileSafely(resolvedPath, maxBytes, {
       hash.update(bytes.subarray(offset, offset + bytesRead));
       offset += bytesRead;
     }
+    // A file that changed while it was read is caught here, before the
+    // callback, where reading it again is still safe.
+    await assertUnchanged();
+    consumeStarted = true;
     return {
       value: await consume({
         ...sourceIdentity,
@@ -561,7 +674,7 @@ export async function withBoundedPdfFileSafely(resolvedPath, maxBytes, {
         sizeBytes,
       }),
     };
-  }).then(({ value }) => value);
+  }, retryOf), () => !consumeStarted).then(({ value }) => value);
 }
 
 async function consumeBoundedPdfFileSafely(
@@ -574,31 +687,48 @@ async function consumeBoundedPdfFileSafely(
     createSizeLimitError,
   },
   consume,
+  retryOf = null,
 ) {
   validateBoundedReadArguments(maxBytes, assertPathAllowed, createSizeLimitError);
 
   const canonicalPath = await fileSystem.realpath(resolvedPath);
   assertPathAllowed(canonicalPath);
-  const pathBefore = await raceAware(() => fileSystem.lstat(canonicalPath, { bigint: true }));
+  let pathBefore = await raceAware(() => fileSystem.lstat(canonicalPath, { bigint: true }));
   if (!pathBefore.isFile()) throw new Error("PDF path must identify a regular file.");
+  assertRetryReadsSameFile(retryOf, canonicalPath, pathBefore);
+  if (isCloudPlaceholder(pathBefore)) {
+    // Refuse an oversized file before downloading it, as it would be refused
+    // before reading it.
+    boundedFileSize(pathBefore, maxBytes, createSizeLimitError);
+    await downloadCloudPlaceholder(fileSystem, constants, canonicalPath);
+    const downloaded = await raceAware(() => fileSystem.lstat(canonicalPath, { bigint: true }));
+    // The download keeps the file; anything else at the path is a change.
+    if (!downloaded.isFile() || downloaded.dev !== pathBefore.dev || downloaded.ino !== pathBefore.ino) {
+      throw pdfChangedError();
+    }
+    pathBefore = downloaded;
+  }
 
   const handle = await raceAware(() => fileSystem.open(canonicalPath, readOnlyNoFollowFlags(constants)));
   try {
     const before = await raceAware(() => handle.stat({ bigint: true }));
     if (!before.isFile()) throw new Error("PDF path must identify a regular file.");
-    if (!sameFileIdentity(pathBefore, before)) throw pdfChangedError();
+    assertSameFileIdentity(pathBefore, before, canonicalPath);
 
     const sizeBytes = boundedFileSize(before, maxBytes, createSizeLimitError);
     const consumed = await consume(handle, sizeBytes, {
       canonicalPath,
       fileIdentity: stableFileIdentity(before),
+    }, async () => {
+      assertSameFileIdentity(before, await raceAware(() => handle.stat({ bigint: true })), canonicalPath);
     });
 
     const after = await raceAware(() => handle.stat({ bigint: true }));
-    if (!sameFileIdentity(before, after)) throw pdfChangedError();
+    assertSameFileIdentity(before, after, canonicalPath);
 
     const pathAfter = await raceAware(() => fileSystem.lstat(canonicalPath, { bigint: true }));
-    if (!pathAfter.isFile() || !sameFileIdentity(after, pathAfter)) throw pdfChangedError();
+    if (!pathAfter.isFile()) throw pdfChangedError();
+    assertSameFileIdentity(after, pathAfter, canonicalPath);
 
     const canonicalFromRequestedPath = await raceAware(() => fileSystem.realpath(resolvedPath));
     if (canonicalFromRequestedPath !== canonicalPath) throw pdfChangedError();
@@ -641,7 +771,7 @@ export async function hashBoundedPdfFileSafely(resolvedPath, maxBytes, {
   if (typeof requirePdfHeader !== "boolean") {
     throw new TypeError("requirePdfHeader must be a boolean.");
   }
-  const { headerValid, ...identity } = await consumeBoundedPdfFileSafely(resolvedPath, maxBytes, {
+  const { headerValid, ...identity } = await retryMetadataOnlyChangeOnce(retryOf => consumeBoundedPdfFileSafely(resolvedPath, maxBytes, {
     fileSystem,
     constants,
     assertPathAllowed,
@@ -683,7 +813,7 @@ export async function hashBoundedPdfFileSafely(resolvedPath, maxBytes, {
       sha256: hash.digest("hex"),
       headerValid: headerWindow.indexOf(PDF_HEADER_MAGIC) >= 0,
     };
-  });
+  }, retryOf));
   if (requirePdfHeader && !headerValid) throw pdfInvalidHeaderError();
   return identity;
 }
