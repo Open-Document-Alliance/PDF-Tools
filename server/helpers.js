@@ -3815,6 +3815,51 @@ export async function writePdfOutputsAtomic(entries, {
 }
 
 // Find an unused filesystem path by appending " (2)", " (3)", etc.
+/**
+ * Creates outputDirectory (and any missing parents) and remembers exactly the
+ * folders this call created, by device, inode and birth time (a folder deleted
+ * and recreated can reuse the inode), as soon as they exist.
+ * removeCreated() removes those folders, deepest first, only while each is
+ * still that same directory (not a symlink or a replacement), still empty, and
+ * accepted by isAllowed(realPath). It stops at the first folder it leaves in
+ * place, since that keeps its parents from being empty, and returns the
+ * created folders it left.
+ */
+export async function createTrackedOutputDirectory(outputDirectory, { isAllowed, fsOps = fs } = {}) {
+  if (typeof isAllowed !== "function") throw new TypeError("createTrackedOutputDirectory requires isAllowed.");
+  const firstCreated = await fsOps.mkdir(outputDirectory, { recursive: true });
+  const created = []; // deepest first
+  if (firstCreated) {
+    for (let dir = outputDirectory; ; dir = path.dirname(dir)) {
+      const stat = await fsOps.lstat(dir, { bigint: true }).catch(() => null);
+      if (!stat?.isDirectory()) { created.length = 0; break; } // already changed: remove nothing
+      created.push({ dir, dev: stat.dev, ino: stat.ino, birth: stat.birthtimeNs });
+      if (dir === firstCreated || path.dirname(dir) === dir) break;
+    }
+  }
+  return {
+    created: created.map(entry => entry.dir),
+    async removeCreated() {
+      for (const [index, entry] of created.entries()) {
+        const stat = await fsOps.lstat(entry.dir, { bigint: true }).catch(() => null);
+        // Birth time is compared where the platform reports one (non-zero).
+        const same = stat?.isDirectory() === true && stat.dev === entry.dev && stat.ino === entry.ino
+          && (entry.birth === 0n || stat.birthtimeNs === entry.birth);
+        let allowed = false;
+        if (same) {
+          try { allowed = isAllowed(await fsOps.realpath(entry.dir)) === true; } catch { allowed = false; }
+        }
+        let removed = false;
+        if (same && allowed) {
+          try { await fsOps.rmdir(entry.dir); removed = true; } catch { /* not empty, or gone */ }
+        }
+        if (!removed) return created.slice(index).map(left => left.dir);
+      }
+      return [];
+    },
+  };
+}
+
 export async function findUniquePath(target) {
   try {
     await fs.access(target);

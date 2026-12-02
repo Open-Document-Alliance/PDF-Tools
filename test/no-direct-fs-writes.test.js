@@ -47,7 +47,7 @@ const ALLOWED = [
   // index.js
   ["index.js", "handleToolCall[create_signature]", "writeFile", 1, PLAN_WRITER, "Writes the saved-signature record in the private signatures folder; replacing an existing one is checked against the approved plan first."],
   ["index.js", "handleToolCall[save_profile]", "writeFile", 1, PRIVATE_STATE, "Writes a form profile in the private profiles folder (documented: replaces a profile of the same name without asking)."],
-  ["index.js", "removeCreatedDirs", "rmdir", 1, OWN_EMPTY_FOLDER, "A cancelled background bulk fill removes the empty output folders it created itself, newest first, stopping at the first that is not empty."],
+  ["helpers.js", "removeCreated", "rmdir", 1, OWN_EMPTY_FOLDER, "A cancelled bulk fill removes an output folder it created, only while lstat shows the same device, inode and birth time recorded at creation (not a symlink or a replacement), its real path is inside the allowed folders, and it is empty."],
   ["index.js", "main", "chmod", 1, PRIVATE_STATE, "Restricts the private profiles, signatures and backups folders to the owner."],
   ["index.js", "main", "copyFile", 1, PRIVATE_STATE, "Migrates profiles from the old private profiles folder to the current one, only where none exists yet."],
   ["index.js", "ensurePluginWorkspace", "chmodSync", 1, PRIVATE_STATE, "Restricts the plugin's private workspace folder to the owner."],

@@ -113,6 +113,26 @@ describe("task store", () => {
     noteSlotRefusal("worker_queue_limit"); // outside a trace: no effect, no error
   });
 
+  it("says a finished call ended with an error, and lets a cancel report what it left", async () => {
+    const store = createTaskStore({ promoteAfterMs: 0 });
+    const errored = deferred();
+    const { task: failing } = await store.run("bulk_fill_from_csv", async () => { await errored.promise; return { isError: true, content: [{ type: "text", text: "refused" }] }; });
+    errored.resolve();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(store.get(failing.taskId)).toMatchObject({ status: "completed", statusMessage: "Finished with an error; the result says what happened." });
+
+    const step = deferred();
+    const { task: cancelled } = await store.run("bulk_fill_from_csv", async () => {
+      await step.promise;
+      throw new TaskCancelledError("Cancelled before any PDF was written. A folder it created could not be removed and was left in place: \"/x\".");
+    });
+    store.cancel(cancelled.taskId);
+    step.resolve();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(store.get(cancelled.taskId)).toMatchObject({ status: "cancelled",
+      statusMessage: "Cancelled before any PDF was written. A folder it created could not be removed and was left in place: \"/x\"." });
+  });
+
   it("lets resumable work see the cancel between steps", async () => {
     const store = createTaskStore({ promoteAfterMs: 0 });
     const step = deferred();

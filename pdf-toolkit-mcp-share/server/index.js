@@ -654,6 +654,7 @@ import {
   applyMergeDescriptiveMetadataConsensus,
   recoverPdfOutputTransactions,
   writePdfOutputAtomic,
+  createTrackedOutputDirectory,
   writePdfOutputsAtomic,
   MIN_TEXT_CHARS_WITH_IMAGES,
   openVerifiedRegularFile,
@@ -5497,16 +5498,13 @@ async function handleToolCall(request) {
         reportTaskStatus(`Filling ${records.length} row${records.length === 1 ? "" : "s"} from the CSV in one isolated pass.`);
         
         // Ensure output directory exists. A cancelled task removes the folders
-        // it created, so a cancel leaves nothing behind.
-        const firstCreatedDir = await fs.mkdir(resolvedOutputDir, { recursive: true });
-        const removeCreatedDirs = async () => {
-          if (!firstCreatedDir) return;
-          for (let dir = resolvedOutputDir; ; dir = path.dirname(dir)) {
-            try { await fs.rmdir(dir); } catch { return; }
-            if (dir === firstCreatedDir || path.dirname(dir) === dir) return;
-          }
-        };
-        
+        // it created (server/helpers.js createTrackedOutputDirectory), so a
+        // cancel leaves nothing behind, and never removes anything else.
+        const outputFolders = await createTrackedOutputDirectory(resolvedOutputDir, {
+          isAllowed: realPath => { assertPathAllowed(realPath); return true; },
+        });
+        const removeCreatedDirs = () => outputFolders.removeCreated();
+
         const pendingOutputs = [];
         const outputPaths = new Set();
         for (let i = 0; i < records.length; i++) {
@@ -5583,8 +5581,9 @@ async function handleToolCall(request) {
           }, { signal: workerAbort.signal });
         } catch (error) {
           if (!commitStarted && taskCancelRequested()) {
-            await removeCreatedDirs();
-            throw error instanceof TaskCancelledError ? error : new TaskCancelledError();
+            const left = await removeCreatedDirs();
+            throw new TaskCancelledError(left.length === 0 ? undefined
+              : `Cancelled before any PDF was written. ${left.length === 1 ? "A folder" : `${left.length} folders`} it created could not be removed and ${left.length === 1 ? "was" : "were"} left in place: ${left.map(dir => JSON.stringify(dir)).join(", ")}.`);
           }
           throw error;
         } finally {

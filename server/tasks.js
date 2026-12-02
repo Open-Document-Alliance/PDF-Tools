@@ -20,10 +20,13 @@ const TERMINAL = new Set(["completed", "failed", "cancelled"]);
 const taskContext = new AsyncLocalStorage();
 
 export class TaskCancelledError extends Error {
-  constructor() {
+  // statusMessage: what the cancelled task's status says, when there is more
+  // to report than "nothing was written" (folders it could not remove).
+  constructor(statusMessage = undefined) {
     super("The task was cancelled before anything was written.");
     this.name = "TaskCancelledError";
     this.code = "TASK_CANCELLED";
+    if (typeof statusMessage === "string") this.statusMessage = statusMessage.slice(0, 500);
   }
 }
 
@@ -177,13 +180,16 @@ export function createTaskStore({
       const settled = taskContext.run(context, async () => work()).then(
         result => {
           touch(task, { status: "completed", result, finishedAt: now(),
-            statusMessage: !task.cancelRequested ? "Done."
+            // A tool error is still the tool's answer, kept in the result; the
+            // status says so for a client that reads only the status.
+            statusMessage: result?.isError === true ? "Finished with an error; the result says what happened."
+              : !task.cancelRequested ? "Done."
               : task.cancelOutcome ?? "The cancel arrived too late to stop this call, which finished; its result says what it did." });
         },
         error => {
           task.thrown = error;
           if (error instanceof TaskCancelledError || (task.cancelRequested && controller.signal.aborted && error?.name === "AbortError")) {
-            touch(task, { status: "cancelled", finishedAt: now(), statusMessage: "Cancelled before anything was written." });
+            touch(task, { status: "cancelled", finishedAt: now(), statusMessage: error.statusMessage ?? "Cancelled before anything was written." });
           } else {
             touch(task, {
               status: "failed",
