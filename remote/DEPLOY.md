@@ -49,7 +49,7 @@ allocation, documentation that matches, and a reproducible deploy.
    bytes, source/coverage checks and content-free refusals. Prefer synthetic
    forms and page operations without performing a signature. The historical
    `remote/smoke.mjs` stamp flow is not authority to create signing intent.
-7. Before promoting, check the Preview's Node major and isolation mode. Its runtime log line `pdf-tools: tool isolation <mode> on node <version>` must show the same Node major as the `hosted-runtime` job in `.github/workflows/pull-request-gate.yml` (26 today), and the mode must be `process`: every `/mcp` tool response carries `x-pdf-tools-isolation: process`. A mismatch stops the promotion. The root `engines` range is open-ended, so Vercel builds on the newest Node major it offers, and the child-process memory limit is calibrated per major. When Vercel moves to a new major, update and pass that CI job first, then deploy.
+7. Before promoting, check the Preview's Node major and isolation mode. Its runtime log line `pdf-tools: tool isolation <mode> on node <version>` must show the same Node major as the `hosted-runtime` job in `.github/workflows/pull-request-gate.yml` (26 today), and the mode must be `process`: every `/mcp` tool response carries `x-pdf-tools-isolation: process`. A mismatch stops the promotion. The root `engines` range is open-ended, so Vercel builds on the newest Node major it offers. The child's fixed `ulimit -d` data limit was measured on Node 26: V8 reserves about 0.5 GiB of it at startup on that major, and the reservation can differ on another (`remote/process-isolation.mjs`). When Vercel moves to a new major, update and pass that CI job first, then deploy.
 
 ## After deploying, before submitting
 
