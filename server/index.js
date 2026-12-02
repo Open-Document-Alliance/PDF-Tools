@@ -261,6 +261,24 @@ function isPathInsideDirectory(candidatePath, directoryPath) {
   return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
 }
 
+const ALLOWED_DIRECTORY_LAYER_NAMES = {
+  argument: "the --allowed-directories argument",
+  environment: "the ALLOWED_DIRECTORIES environment variable",
+  config_file: "the plugin settings file",
+  home_config_file: "the settings file in your home folder",
+};
+
+// Every configured folder was refused because one of them contains this
+// server's own settings file. Say that, name the file and the layer that set
+// the folders, and say how to fix it, instead of claiming nothing was set.
+function selfGrantingRefusalMessage({ configPath, layer, directories }) {
+  const where = ALLOWED_DIRECTORY_LAYER_NAMES[layer] ?? "this server's configuration";
+  return "Every allowed folder was refused, so this server refused the request. "
+    + `The folders set by ${where} (${directories.join(", ")}) include this server's own `
+    + `settings file at ${configPath}, and allowing them would let this server change its own `
+    + "access. Allow narrower folders that do not contain that file, then restart this server.";
+}
+
 function assertPathAllowed(resolvedPath) {
   const canonicalPath = canonicalizePathForPolicy(resolvedPath);
   const isAllowed = ALLOWED_DIRECTORIES.some((directory) =>
@@ -275,7 +293,9 @@ function assertPathAllowed(resolvedPath) {
     // have. Otherwise the message reports the configured set and the attempted
     // path, because a user who cannot see what was allowed cannot fix it.
     const error = new Error(
-      ALLOWED_DIRECTORIES.length === 0
+      ALLOWED_DIRECTORY_REFUSAL
+        ? selfGrantingRefusalMessage(ALLOWED_DIRECTORY_REFUSAL)
+        : ALLOWED_DIRECTORIES.length === 0
         ? "No allowed directories are configured, so this server refused the request. "
           + `List the folders you want reachable in ${HOME_CONFIG_PATH}, under `
           + "\"allowedDirectories\", then restart this server. "
@@ -606,13 +626,30 @@ import {
 } from "./helpers.js";
 import { describeOutlineReport } from "./outline-carry.js";
 
-// How a fill was saved, when it matters: a signed form is filled by appending.
+// How a fill was saved. A signed form, and a fresh fill of an unsigned one,
+// is appended; a fill that replaces values, or of an encrypted file, is
+// rewritten, and the reply says why.
+const FILL_REWRITE_REASONS = {
+  replaces_existing_values: "The fill replaced or cleared existing field values, so the file was rewritten as a "
+    + "single revision: the earlier revision is not kept.",
+  encrypted: "The PDF is encrypted, so the file was rewritten with its protection restored rather than appended to.",
+  append_refused: "The fill could not be appended to this PDF's existing structure, so the file was rewritten.",
+};
+
 function fillSaveNotice(result) {
-  if (result.save_mode !== "incremental") return "";
-  return `\nThe form was signed, so the fill was appended as an incremental update: the ${result.signatures_kept} `
-    + "existing signature(s) still cover their original, unchanged bytes. A validator will report that the "
-    + "document was changed after signing (a form fill, which the signature permits)."
-    + historyKeptNotice(result.history_kept_fields);
+  if (result.save_mode === "incremental" && result.signatures_kept > 0) {
+    return `\nThe form was signed, so the fill was appended as an incremental update: the ${result.signatures_kept} `
+      + "existing signature(s) still cover their original, unchanged bytes. A validator will report that the "
+      + "document was changed after signing (a form fill, which the signature permits)."
+      + historyKeptNotice(result.history_kept_fields);
+  }
+  if (result.save_mode === "incremental") {
+    return "\nThe fill was appended as an incremental update: the original file's bytes are unchanged at the start "
+      + "of the output."
+      + (result.prior_revisions_kept ? " Earlier revisions already in the file are kept." : "");
+  }
+  const reason = FILL_REWRITE_REASONS[result.save_reason];
+  return reason ? `\n${reason}` : "";
 }
 
 // An appended update keeps the earlier revision, so a replaced value is still in the file.
@@ -620,6 +657,15 @@ function historyKeptNotice(fields) {
   if (!Array.isArray(fields) || fields.length === 0) return "";
   return ` The earlier value of ${fields.map(name => `'${name}'`).join(", ")} remains in the file's earlier `
     + "revision, because a signed form can only be changed by appending.";
+}
+
+// A rendered page can be incomplete: an image over the decode limits is not
+// drawn (server/decode-budget.js). Say so, so the picture is not taken
+// for the whole page.
+function skippedImagesNotice(count) {
+  if (!count) return "";
+  return `\nIncomplete render: ${count} image(s) on this page exceed the image size limit and were not drawn `
+    + "(images_skipped_at_limit; a rendered image can be at most 16 megapixels). The rest of the page is shown.";
 }
 
 // One reply line about bookmarks, so a rebuilt output never loses one silently.
@@ -1718,6 +1764,9 @@ function grantsAccessToOwnConfig(directories, configPath) {
 // Which precedence layer actually supplied the active set. Reported by
 // get_allowed_directories so an operator can tell where to change it.
 let ALLOWED_DIRECTORY_SOURCE = "none";
+// Set only when a configured set was refused because it reaches this server's
+// own settings file: { configPath, layer, directories }.
+let ALLOWED_DIRECTORY_REFUSAL = null;
 const PLUGIN_DATA_CONFIG_PATH = pluginDataConfigPath();
 const PLUGIN_WORKSPACE_PATH = pluginWorkspacePath();
 const HOME_CONFIG_PATH = homeConfigPath();
@@ -1785,6 +1834,15 @@ function buildAllowedDirectories() {
       `[pdf-tools] The allowed directories reach ${boundaryConfigPath}, which would let this `
       + "server rewrite its own boundary. No directories are allowed until that entry is removed.",
     );
+    // Keep what was refused and why, so a refused request can say so. Without
+    // this the caller is told nothing was configured, which is false and hides
+    // the one change that fixes it.
+    ALLOWED_DIRECTORY_REFUSAL = {
+      configPath: boundaryConfigPath,
+      layer: ALLOWED_DIRECTORY_SOURCE,
+      directories: resolved.map(directory => directory.display),
+    };
+    ALLOWED_DIRECTORY_CONFIG_PATH = boundaryConfigPath;
     ALLOWED_DIRECTORY_SOURCE = "refused_self_granting";
     return [];
   }
@@ -3572,7 +3630,7 @@ async function listTools(request) {
       },
       {
         name: "fill_pdf",
-        description: "Fill a PDF form with provided data and save it. output_path may be the same as pdf_path for in-place editing; the original is backed up on the first same-path mutation. If the PDF is already signed, the fill is appended as an incremental update so the bytes existing signatures cover are not changed, and a value it replaces stays in the file's earlier revision; a field a signature locks, a signature field itself, and a certified PDF that permits no changes are refused. All paths must be absolute paths on the user's local machine, NOT Claude container paths (/mnt/...).",
+        description: "Fill a PDF form with provided data and save it. output_path may be the same as pdf_path for in-place editing; the original is backed up on the first same-path mutation. The fill is appended as an incremental update, leaving the original bytes unchanged, unless it replaces or clears an existing value, the PDF is encrypted, or its structure cannot take an appended update; then the file is rewritten as a single revision, without the earlier revision. If the PDF is already signed, the fill is always appended so the bytes existing signatures cover are not changed, and a value it replaces stays in the file's earlier revision; a field a signature locks, a signature field itself, and a certified PDF that permits no changes are refused. All paths must be absolute paths on the user's local machine, NOT Claude container paths (/mnt/...).",
         inputSchema: {
           type: "object",
           properties: {
@@ -3764,7 +3822,7 @@ async function listTools(request) {
       },
       {
         name: "fill_with_profile",
-        description: "Fill a PDF using a saved profile. A signed PDF is filled by appending an incremental update, so the bytes its signatures cover are not changed and a value it replaces stays in the earlier revision.",
+        description: "Fill a PDF using a saved profile. The fill is appended as an incremental update, leaving the original bytes unchanged, unless it replaces or clears an existing value, the PDF is encrypted, or its structure cannot take an appended update; then the file is rewritten as a single revision. A signed PDF is always filled by appending, so the bytes its signatures cover are not changed and a value it replaces stays in the earlier revision.",
         inputSchema: {
           type: "object",
           properties: {
@@ -5262,6 +5320,7 @@ async function handleToolCall(request) {
               filled_fields: filledFields,
               fill_errors: errors,
               save_mode: result.save_mode,
+              save_reason: result.save_reason ?? null,
               signatures_kept: result.signatures_kept,
             },
           });
@@ -5572,6 +5631,7 @@ async function handleToolCall(request) {
               filled_fields: result.filledFields,
               fill_errors: result.errors,
               save_mode: result.save_mode,
+              save_reason: result.save_reason ?? null,
               signatures_kept: result.signatures_kept,
             },
           });
@@ -5861,6 +5921,9 @@ async function handleToolCall(request) {
               const imageSizeKB = (imageBuffer.length / 1024).toFixed(2);
               
               response += `\nPage 1 extracted as image (${imageSizeKB} KB, scale: ${scaleFactor.toFixed(2)})\n`;
+              // An image over the limits is not drawn, so the picture can look blank
+              // where the page is not. Say so, as render_pdf_page does.
+              response += skippedImagesNotice(renderedImage.images_skipped_at_limit);
               
               // Return as image content
               return {
@@ -6493,6 +6556,7 @@ async function handleToolCall(request) {
             pngSha256: createHash("sha256").update(imageBuffer).digest("hex"),
             rawPixelSha256: renderedImage.raw_pixel_sha256,
             rawPixelStatus: renderedImage.raw_pixel_status,
+            imagesSkippedAtLimit: renderedImage.images_skipped_at_limit ?? 0,
           });
 
           return {
@@ -6503,7 +6567,8 @@ async function handleToolCall(request) {
                 `Document pages: ${totalPages}\n` +
                 `Rendered size: ${renderedWidth} x ${renderedHeight} px\n` +
                 `Renderer: ${renderedImage.renderer}\n` +
-                `Scale: ${scale.toFixed(2)}x`
+                `Scale: ${scale.toFixed(2)}x` +
+                skippedImagesNotice(renderedImage.images_skipped_at_limit)
             }, {
               type: "image",
               data: imageBuffer.toString("base64"),
@@ -6582,6 +6647,7 @@ async function handleToolCall(request) {
             pngSha256: createHash("sha256").update(imageBuffer).digest("hex"),
             rawPixelSha256: renderedImage.raw_pixel_sha256,
             rawPixelStatus: renderedImage.raw_pixel_status,
+            imagesSkippedAtLimit: renderedImage.images_skipped_at_limit ?? 0,
           });
 
           return {
@@ -6592,7 +6658,8 @@ async function handleToolCall(request) {
                 `Region (pt): (${region.x}, ${region.y}, ${region.width} x ${region.height})\n` +
                 `Rendered crop: ${crop.width} x ${crop.height} px\n` +
                 `Renderer: ${renderedImage.renderer}\n` +
-                `Scale: ${scale.toFixed(2)}x`
+                `Scale: ${scale.toFixed(2)}x` +
+                skippedImagesNotice(renderedImage.images_skipped_at_limit)
             }, {
               type: "image",
               data: imageBuffer.toString("base64"),
@@ -7650,7 +7717,9 @@ async function handleToolCall(request) {
         // when nothing is configured — which is exactly when it is most needed.
         const directories = ALLOWED_DIRECTORIES.map(directory => directory.display);
         const configured = directories.length > 0;
-        const summary = configured
+        const summary = ALLOWED_DIRECTORY_REFUSAL
+          ? selfGrantingRefusalMessage(ALLOWED_DIRECTORY_REFUSAL)
+          : configured
           ? `Allowed folders (${ALLOWED_DIRECTORY_SOURCE.replace(/_/g, " ")}):\n${directories.join("\n")}`
             + (ALLOWED_DIRECTORY_SOURCE === "plugin_workspace"
               ? "\nYour host may copy files you select into this private workspace. To grant PDF Tools direct access to other folders, edit the config file and restart."
@@ -8508,7 +8577,7 @@ function buildPdfToolsServer({ era }) {
   const server = new Server(
     {
       name: "pdf-tools",
-      version: "0.16.0",
+      version: "0.16.1",
     },
     {
       capabilities: {

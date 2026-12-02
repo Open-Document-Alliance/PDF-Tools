@@ -273,7 +273,19 @@ const EXAMPLE_PDF = path.join(REPO_ROOT, "example-fw9.pdf");
 // 2026-11-28: the three fill descriptions say a value a signed fill replaces
 // stays in the earlier revision. Inputs, outputs and annotations unchanged.
 // Replaces ecdc9b1be2eee776e2aaf40f8802674f1721593d5f3eae393abaf1218845c06a.
-const TOOL_CONTRACT_SHA256 = "23ac27e1521bbe22bf536e0c8c4b93003c7dd448b9c37cbe19959176e93065ee";
+// 2026-11-28: fill_pdf and fill_with_profile say a fresh fill is appended and
+// a fill that replaces or clears a value, or of an encrypted PDF, is
+// rewritten as a single revision. Inputs, outputs and annotations unchanged.
+// Replaces 23ac27e1521bbe22bf536e0c8c4b93003c7dd448b9c37cbe19959176e93065ee.
+// 2026-11-28: fill_pdf and fill_with_profile outputs carry save_reason (null,
+// or why the fill was rewritten), and their descriptions name the
+// damaged-structure fallback. Inputs and annotations unchanged.
+// Replaces b656ffdcbb0cb7a14581edf94ce0e9d64182126e4aebd74af50fc259213184d6.
+// 2026-11-30: render_pdf_page and render_pdf_region may report
+// images_skipped_at_limit (present only when an image exceeded the decode
+// limits and was not drawn). Inputs and annotations unchanged.
+// Replaces 713174e9b3ae9d4ec5b0ec270a5afdcb92aa47e924358fcb74e5eee8e7cef8ae.
+const TOOL_CONTRACT_SHA256 = "877ce36eafeb0c8560fe69e10d024c28c518f5e98d64732c92d84e99f28ff899";
 
 const CLOSED_READ = Object.freeze({
   readOnlyHint: true,
@@ -555,6 +567,9 @@ describe("MCPB static declarations", () => {
       "incremental-update.js",
       "signature-state.js",
       "xmp-metadata.js",
+      "decode-budget.js",
+      "decode-memory-guard.js",
+      "pdfjs-bounded.js",
       "layout-extraction.js",
       "type3-cm-reference.js",
       "type3-cm-pk-reference.js",
@@ -590,7 +605,7 @@ describe("MCPB static declarations", () => {
     }
     // A new server file must be added to the list above, not silently shipped
     // in the mirror unchecked. Two already had been.
-    expect(mirrored).toHaveLength(44);
+    expect(mirrored).toHaveLength(47);
     for (const relativePath of [
       "plugins/pdf-tools-workflow/skills/pdf-tools-workflow/SKILL.md",
       "plugins/pdf-tools-workflow/skills/pdf-tools-workflow/agents/openai.yaml",

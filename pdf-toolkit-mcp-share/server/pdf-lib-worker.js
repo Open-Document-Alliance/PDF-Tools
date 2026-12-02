@@ -9,7 +9,7 @@ import {
   parentPort as threadParentPort,
   workerData as threadWorkerData,
 } from "node:worker_threads";
-import { createInflate } from "node:zlib";
+import { createInflate, inflateSync } from "node:zlib";
 import {
   PDFArray,
   PDFDict,
@@ -2438,8 +2438,18 @@ function assertMayResave(document, allowResign, noun = "modify") {
 }
 
 /**
- * Fill a form and save it. A document without a signature is rewritten as
- * before. A signed document is filled by appending an incremental update, so
+ * Fill a form and save it. With appendUnsigned (fill_pdf, fill_with_profile),
+ * a document without a signature is filled by appending an incremental
+ * update when it is not encrypted and the fill sets only fields that are
+ * empty or already hold the requested value; the original bytes stay a
+ * prefix of the output. A fill that replaces or clears an existing value is
+ * rewritten instead, because an appended update would keep the replaced value
+ * in the file's earlier revision; the rewrite writes only the live document,
+ * so no earlier revision survives. saveReason says why a fill was rewritten.
+ * Without appendUnsigned (bulk fills), an unsigned document is rewritten as
+ * before.
+ *
+ * A signed document is filled by appending an incremental update, so
  * every byte a signature covers stays where it was and the signature keeps
  * verifying; ISO 32000 lets an approval signature, and a certification at
  * DocMDP level 2 or 3, survive a form fill made that way. What it cannot
@@ -2447,15 +2457,35 @@ function assertMayResave(document, allowResign, noun = "modify") {
  * signature's /Lock covers, writing a signature field itself, and an
  * encrypted signed document (an update would need the document's own keys).
  */
-async function fillAndSave(protection, sourceBytes, fieldData) {
-  let document = await loadMutationSource(protection, sourceBytes);
+async function fillAndSave(protection, sourceBytes, fieldData, { appendUnsigned = false } = {}) {
+  const document = await loadMutationSource(protection, sourceBytes);
   const state = inspectSignatureState(document);
   if (state.signed.length === 0) {
+    let saveReason = null;
+    if (appendUnsigned) {
+      if ((protection.sources.get(sourceBytes) ?? null) !== null) {
+        saveReason = "encrypted";
+      } else if (fieldsWithReplacedValues(document, fieldData).length > 0) {
+        saveReason = "replaces_existing_values";
+      } else {
+        try {
+          return await appendFill(protection, sourceBytes, fieldData, state);
+        } catch {
+          // Nothing depends on an unsigned source's bytes staying put, so a
+          // fill that cannot be appended faithfully (a damaged cross-reference,
+          // an object pdf-lib touched outside the requested fields) is
+          // rewritten, as fills always were; saveReason says so.
+          saveReason = "append_refused";
+        }
+      }
+    }
     const expectedPageCount = document.getPageCount();
     const expectedPageRotations = normalizedPageRotations(document);
     const fill = fillFields(document, fieldData);
+    // A fill that set nothing was not refused an append; there was nothing to append.
+    if (fill.filledFields.length === 0) saveReason = null;
     const bytes = await savePdfDocumentSafely(document, { expectedPageCount, expectedPageRotations });
-    return { bytes, fill, saveMode: "rewrite", signaturesKept: 0, historyKeptFields: [], formInfo: formInfo(document) };
+    return { bytes, fill, saveMode: "rewrite", saveReason, signaturesKept: 0, historyKeptFields: [], formInfo: formInfo(document) };
   }
   const names = state.signed.map(entry => entry.name).join(", ");
   if ((protection.sources.get(sourceBytes) ?? null) !== null) {
@@ -2490,9 +2520,19 @@ async function fillAndSave(protection, sourceBytes, fieldData) {
       );
     }
   }
+  return await appendFill(protection, sourceBytes, fieldData, state);
+}
+
+/**
+ * Fill by appending an incremental update. The update may change only the
+ * requested fields' objects, plus the document's modification dates; any
+ * other change throws and nothing is written.
+ */
+async function appendFill(protection, sourceBytes, fieldData, state) {
+  const names = state.signed.map(entry => entry.name).join(", ");
   // Start again from the bytes on disk: the first load rewrote Producer and
   // ModDate, and an update must not carry changes nobody asked for.
-  document = await loadMutationSource(protection, sourceBytes, { updateMetadata: false });
+  const document = await loadMutationSource(protection, sourceBytes, { updateMetadata: false });
   const snapshot = snapshotIndirectObjects(document, sourceBytes);
   const expectedPageCount = document.getPageCount();
   const expectedPageRotations = normalizedPageRotations(document);
@@ -2538,6 +2578,9 @@ async function fillAndSave(protection, sourceBytes, fieldData) {
     bytes: saved.bytes,
     fill,
     saveMode: "incremental",
+    saveReason: null,
+    // The appended update keeps whatever revisions the source already had.
+    priorRevisionsKept: hasEarlierRevision(sourceBytes),
     signaturesKept: state.signed.length,
     historyKeptFields: historyKeptFields.filter(name => fill.filledFields.includes(name)),
     formInfo: formInfo(saved.verified),
@@ -2547,7 +2590,12 @@ async function fillAndSave(protection, sourceBytes, fieldData) {
 /**
  * The requested fields whose current value the fill would replace or clear.
  * A field that is empty, or already holds the requested value, is not one.
- * A field whose value cannot be read counts as replaced.
+ * A field counts as holding a value when its /V (inherited or its own) is set,
+ * when any widget's appearance state is not Off, or, for a text field or a
+ * combo box, when a widget's normal appearance draws text: a value a reader
+ * can see is a value, whatever /V says. A field whose state cannot be read
+ * counts as replaced, so the fill is rewritten rather than risk keeping an
+ * earlier value in the file.
  */
 function fieldsWithReplacedValues(document, data) {
   const form = document.getForm();
@@ -2560,30 +2608,170 @@ function fieldsWithReplacedValues(document, data) {
       continue;
     }
     try {
-      const name = field.constructor.name;
-      let current;
-      let next;
-      if (name.includes("TextField")) {
-        current = field.getText() ?? "";
-        next = String(value ?? "");
-      } else if (name.includes("CheckBox")) {
-        current = field.isChecked() ? "on" : "";
-        next = isCheckedValue(value) ? "on" : "";
-      } else if (name.includes("RadioGroup")) {
-        current = field.getSelected() ?? "";
-        next = String(value);
-      } else if (name.includes("Dropdown") || name.includes("OptionList")) {
-        current = field.getSelected().join("\n");
-        next = String(value);
-      } else {
-        continue;
-      }
-      if (current !== "" && current !== next) replaced.push(fieldName);
+      if (fillReplacesValue(field, value)) replaced.push(fieldName);
     } catch {
       replaced.push(fieldName);
     }
   }
   return replaced;
+}
+
+/** Whether the file already ends more than one revision (two %%EOF markers). */
+function hasEarlierRevision(bytes) {
+  const marker = Buffer.from("%%EOF", "latin1");
+  const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const first = buffer.indexOf(marker);
+  return first >= 0 && buffer.indexOf(marker, first + marker.length) >= 0;
+}
+
+const OFF_STATE = PDFName.of("Off");
+
+function fillReplacesValue(field, value) {
+  const name = field.constructor.name;
+  const widgets = field.acroField.getWidgets();
+  if (name.includes("CheckBox") || name.includes("RadioGroup")) {
+    const raw = field.acroField.V();
+    const rawOn = raw instanceof PDFName && raw !== OFF_STATE;
+    const states = widgets.map(widget => widget.getAppearanceState());
+    const anyOn = states.some(state => state instanceof PDFName && state !== OFF_STATE);
+    // A widget whose normal appearance is one stream, not a set of states,
+    // always draws it, so it shows whatever that stream shows.
+    const singleAppearance = widgets.some(widget => (
+      widget.dict.context.lookup(widget.getNormalAppearance()) instanceof PDFStream
+    ));
+    if (singleAppearance) return true;
+    if (!rawOn && !anyOn) return false;
+    // Something is on. Only a request for exactly that state, with every
+    // widget showing either Off or the field's own value, changes nothing.
+    const consistent = rawOn && states.every(state => !(state instanceof PDFName) || state === OFF_STATE || state === raw);
+    if (!consistent) return true;
+    if (name.includes("CheckBox")) return !(isCheckedValue(value) && field.isChecked());
+    return field.getSelected() !== String(value);
+  }
+  let current;
+  if (name.includes("TextField")) current = field.getText() ?? "";
+  else if (name.includes("Dropdown") || name.includes("OptionList")) current = field.getSelected().join("\n");
+  else return false;
+  const next = name.includes("TextField") ? String(value ?? "") : String(value);
+  if (current !== "") return current !== next;
+  if (name.includes("OptionList")) {
+    // A list box can be selected through /I alone, with no /V.
+    const indices = field.acroField.dict.lookup(PDFName.of("I"));
+    return indices instanceof PDFArray && indices.size() > 0;
+  }
+  // No value in /V. A text field or combo box whose appearance still draws
+  // something shows a value that a fill would replace.
+  return widgets.some(widgetDrawsText);
+}
+
+const TEXT_SHOWING_OPERATORS = new Set(["Tj", "TJ", "'", "\""]);
+
+/**
+ * Whether a content stream draws anything that could show a value: a text
+ * operator after a non-empty string operand, a form XObject or image (Do), or
+ * an inline image (BI). A small lexer, so that balanced parentheses and
+ * escapes inside a literal string cannot hide a string from the scan.
+ */
+function contentShowsSomething(text) {
+  let sawString = false;
+  let index = 0;
+  const length = text.length;
+  const isWhite = code => code === 0 || code === 9 || code === 10 || code === 12 || code === 13 || code === 32;
+  const isDelimiter = char => "()<>[]{}/%".includes(char);
+  while (index < length) {
+    const char = text[index];
+    const code = text.charCodeAt(index);
+    if (isWhite(code)) { index += 1; continue; }
+    if (char === "%") {
+      while (index < length && text[index] !== "\n" && text[index] !== "\r") index += 1;
+      continue;
+    }
+    if (char === "(") {
+      let depth = 1;
+      let content = 0;
+      index += 1;
+      while (index < length && depth > 0) {
+        const inner = text[index];
+        if (inner === "\\") { index += 2; content += 1; continue; }
+        if (inner === "(") depth += 1;
+        else if (inner === ")") { depth -= 1; if (depth === 0) { index += 1; break; } }
+        content += 1;
+        index += 1;
+      }
+      // An unterminated string hides the rest of the stream: fail safe.
+      if (depth > 0) return true;
+      if (content > 0) sawString = true;
+      continue;
+    }
+    // A stray close paren means the strings are not what they seem: fail safe.
+    if (char === ")") return true;
+    if (char === "<" && text[index + 1] === "<") { index += 2; continue; }
+    if (char === ">" && text[index + 1] === ">") { index += 2; continue; }
+    if (char === "<") {
+      const end = text.indexOf(">", index + 1);
+      if (end < 0) return true;
+      if (/[0-9A-Fa-f]/.test(text.slice(index + 1, end))) sawString = true;
+      index = end + 1;
+      continue;
+    }
+    if (char === "[" || char === "]" || char === "{" || char === "}") { index += 1; continue; }
+    if (char === "/") {
+      index += 1;
+      while (index < length && !isWhite(text.charCodeAt(index)) && !isDelimiter(text[index])) index += 1;
+      continue;
+    }
+    // A number or an operator: read the token.
+    let end = index;
+    while (end < length && !isWhite(text.charCodeAt(end)) && !isDelimiter(text[end])) end += 1;
+    if (end === index) end += 1;
+    const token = text.slice(index, end);
+    index = end;
+    if (/^[+\-.\d]/.test(token)) continue;
+    if (token === "Do" || token === "BI") return true;
+    if (TEXT_SHOWING_OPERATORS.has(token) && sawString) return true;
+    sawString = false;
+  }
+  return false;
+}
+
+function widgetDrawsText(widget) {
+  const context = widget.dict.context;
+  const normal = context.lookup(widget.getNormalAppearance());
+  const streams = normal instanceof PDFStream
+    ? [normal]
+    : normal instanceof PDFDict
+      ? normal.values().map(entry => context.lookup(entry)).filter(entry => entry instanceof PDFStream)
+      : [];
+  return streams.some(stream => {
+    const bytes = boundedAppearanceBytes(stream);
+    // An appearance that cannot be read cheaply counts as showing a value, so
+    // the fill is rewritten rather than appended over it.
+    return bytes === null || contentShowsSomething(Buffer.from(bytes).toString("latin1"));
+  });
+}
+
+const MAX_APPEARANCE_BYTES = 4 * 1024 * 1024;
+
+/**
+ * An appearance stream's content, decoded to at most MAX_APPEARANCE_BYTES:
+ * unfiltered, or Flate with no parameters. Anything else, or anything larger,
+ * returns null.
+ */
+function boundedAppearanceBytes(stream) {
+  if (!(stream instanceof PDFRawStream)) {
+    const contents = stream.getContents();
+    return contents.length <= MAX_APPEARANCE_BYTES ? contents : null;
+  }
+  const filter = stream.dict.lookup(PDFName.of("Filter"));
+  const filters = filter === undefined ? [] : filter instanceof PDFArray ? filter.asArray() : [filter];
+  if (stream.dict.has(PDFName.of("DecodeParms"))) return null;
+  if (filters.length === 0) return stream.contents.length <= MAX_APPEARANCE_BYTES ? stream.contents : null;
+  if (filters.length !== 1 || filters[0] !== PDFName.of("FlateDecode")) return null;
+  try {
+    return inflateSync(stream.contents, { maxOutputLength: MAX_APPEARANCE_BYTES });
+  } catch {
+    return null;
+  }
 }
 
 function isCheckedValue(value) {
@@ -2825,11 +3013,13 @@ async function execute(request, protection) {
   } else if (["inspect_pdf_form", "inspect_import_pdf", "read_pdf_fields", "validate_pdf", "extract_to_csv"].includes(request.operation)) {
     result = await inspectFormSource(sourceBytes[0], request.sources[0], request.operation, request.password);
   } else if (["fill_pdf", "fill_with_profile"].includes(request.operation)) {
-    const filled = await fillAndSave(protection, sourceBytes[0], options.field_data);
+    const filled = await fillAndSave(protection, sourceBytes[0], options.field_data, { appendUnsigned: true });
     outputs = [filled.bytes];
     result = {
       ...filled.fill,
       save_mode: filled.saveMode,
+      save_reason: filled.saveReason,
+      prior_revisions_kept: filled.priorRevisionsKept === true,
       signatures_kept: filled.signaturesKept,
       history_kept_fields: filled.historyKeptFields,
       form_info: filled.formInfo,

@@ -1,6 +1,6 @@
 {
   "name": "pdf-tools",
-  "version": "0.16.0",
+  "version": "0.16.1",
   "description": "PDF Tools MCP server for Cursor and other stdio MCP hosts",
   "type": "module",
   "main": "server/index.js",

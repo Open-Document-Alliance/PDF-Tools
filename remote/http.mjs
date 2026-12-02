@@ -16,6 +16,19 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 import { createRemoteServer } from "./server.mjs";
 import { callToolIsolated, isolationMode } from "./isolated-tool.mjs";
 import { trackRequest } from "./inflight.mjs";
+import { fileStoreFromEnv } from "./file-store.mjs";
+import { createFilesHandler } from "./files.mjs";
+import { issuanceQuotaFromEnv } from "./files-quota.mjs";
+import { withOidcToken } from "./oidc-context.mjs";
+import { parseSealingKeys } from "./sealed.mjs";
+
+/** The Files extension is off unless explicitly enabled with a store, its own sealing keys and an issuance quota. */
+function filesFromEnv(env = process.env) {
+  const store = fileStoreFromEnv(env);
+  const keys = parseSealingKeys(env.PDF_TOOLS_FILES_SEALING_KEYS);
+  const quota = issuanceQuotaFromEnv(env);
+  return store && keys && quota ? createFilesHandler({ store, keys, quota }) : null;
+}
 
 export const MAX_REQUEST_BYTES = 34 * 1024 * 1024; // base64 inflates by about a third
 
@@ -30,13 +43,23 @@ export const MAX_REQUEST_BYTES = 34 * 1024 * 1024; // base64 inflates by about a
 export const MAX_HANDLER_BODY_BYTES = 4.5 * 1024 * 1024;
 
 /** Errors are reported without request content, per property P4 of the profile. */
-const handler = createMcpHandler(({ era }) => createRemoteServer({ dispatchTool: callToolIsolated, era }), {
-  maxRequestBodySize: MAX_HANDLER_BODY_BYTES,
-  onerror: (error) => process.stderr.write(`mcp error: ${error?.name ?? "Error"}\n`),
-});
+function mcpHandler({ files }) {
+  return createMcpHandler(({ era }) => createRemoteServer({ dispatchTool: callToolIsolated, era, files: files ? filesFromEnv() : null }), {
+    maxRequestBodySize: MAX_HANDLER_BODY_BYTES,
+    onerror: (error) => process.stderr.write(`mcp error: ${error?.name ?? "Error"}\n`),
+  });
+}
 
-export async function handleMcpFetch(request) {
-  return trackRequest(async () => withIsolationHeader(await handler.fetch(request)));
+const handlers = { withFiles: mcpHandler({ files: true }), withoutFiles: mcpHandler({ files: false }) };
+
+/**
+ * The Files extension is off unless the route asks for it with `files: true`
+ * and the environment configures it. Only the public /mcp asks (profile
+ * decision 4), so a new caller that forgets the option gets no Files.
+ */
+export async function handleMcpFetch(request, { files = false } = {}) {
+  const handler = files ? handlers.withFiles : handlers.withoutFiles;
+  return withOidcToken(request, () => trackRequest(async () => withIsolationHeader(await handler.fetch(request))));
 }
 
 /**
@@ -102,7 +125,8 @@ if (isEntrypoint) {
         nodeResponse.end('{"error":"not found"}');
         return;
       }
-      const webResponse = await handleMcpFetch(await toWebRequest(nodeRequest));
+      // The local listener stands in for the public /mcp, so it offers Files the same way.
+      const webResponse = await handleMcpFetch(await toWebRequest(nodeRequest), { files: true });
       await writeWebResponse(webResponse, nodeResponse);
     } catch (error) {
       const status = error?.statusCode ?? 500;

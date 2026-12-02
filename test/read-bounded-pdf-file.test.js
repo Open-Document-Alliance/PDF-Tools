@@ -715,6 +715,316 @@ describe("readBoundedPdfFileSafely", () => {
   );
 });
 
+// A cloud-synced folder (iCloud Drive's Desktop and Documents) downloads an
+// evicted file the first time it is read, and the download moves the file's
+// change time and nothing else: same inode, size, mode, link count and
+// modification time. Measured 2026-12-01 in Claude Desktop on macOS, where the
+// first get_pdf_info on such a file failed as "changed while it was being
+// read" and an immediate retry succeeded. The seam fakes that move, because a
+// real one cannot be made deterministic: ext4 stamps change times from a
+// coarse clock, so a chmod right after a write can leave ctime where it was.
+function createMaterializingFileSystem({
+  materializeOnOpens = [],
+  materializeAfter = "read",
+  beforeRealpath = null,
+  // Start as a placeholder: a size but no blocks, downloaded by its first
+  // read. The first download of a newly uploaded file also moves its
+  // modification and birth times by a few nanoseconds, as iCloud did.
+  placeholder = false,
+  afterDownload = null,
+} = {}) {
+  const state = { openCount: 0, closeCount: 0, realpathCount: 0, materializations: 0, downloads: 0 };
+  let ctimeOffsetNs = 0n;
+  let mtimeOffsetNs = 0n;
+  let birthtimeOffsetNs = 0n;
+  let isPlaceholder = placeholder;
+  const withOffset = stats => {
+    if (ctimeOffsetNs === 0n && mtimeOffsetNs === 0n && birthtimeOffsetNs === 0n && !isPlaceholder) return stats;
+    const shifted = Object.create(stats);
+    shifted.ctimeNs = stats.ctimeNs + ctimeOffsetNs;
+    shifted.ctimeMs = stats.ctimeMs + ctimeOffsetNs / 1_000_000n;
+    shifted.mtimeNs = stats.mtimeNs + mtimeOffsetNs;
+    shifted.birthtimeNs = stats.birthtimeNs + birthtimeOffsetNs;
+    if (isPlaceholder) shifted.blocks = 0n;
+    return shifted;
+  };
+  const materialize = () => {
+    state.materializations += 1;
+    ctimeOffsetNs += 1_000_000n;
+  };
+  const download = async () => {
+    isPlaceholder = false;
+    state.downloads += 1;
+    ctimeOffsetNs += 1_000_000n;
+    mtimeOffsetNs -= 33n;
+    birthtimeOffsetNs -= 56n;
+    if (afterDownload) await afterDownload();
+  };
+  const fileSystem = {
+    async realpath(filePath) {
+      state.realpathCount += 1;
+      if (beforeRealpath) await beforeRealpath(state.realpathCount, filePath);
+      return fs.realpath(filePath);
+    },
+    async lstat(filePath, options) {
+      return withOffset(await fs.lstat(filePath, options));
+    },
+    async open(filePath, flags) {
+      state.openCount += 1;
+      const materializes = materializeOnOpens.includes(state.openCount);
+      let pending = materializes;
+      const handle = await fs.open(filePath, flags);
+      return {
+        async stat(options) {
+          const stats = withOffset(await handle.stat(options));
+          if (pending && materializeAfter === "stat") {
+            pending = false;
+            materialize();
+          }
+          return stats;
+        },
+        async read(...args) {
+          if (isPlaceholder) await download();
+          const result = await handle.read(...args);
+          if (pending && materializeAfter === "read") {
+            pending = false;
+            materialize();
+          }
+          return result;
+        },
+        async close() {
+          state.closeCount += 1;
+          return handle.close();
+        },
+      };
+    },
+    materialize,
+  };
+  return { fileSystem, state };
+}
+
+describe("bounded reads of a file a cloud provider downloads mid-read", () => {
+  let temporaryRoot;
+  let pdfPath;
+  const expected = Buffer.from("%PDF-evicted-fixture");
+
+  beforeEach(async () => {
+    temporaryRoot = await fs.realpath(
+      await fs.mkdtemp(path.join(os.tmpdir(), "pdf-tools-materialize-")),
+    );
+    pdfPath = path.join(temporaryRoot, "evicted.pdf");
+    await fs.writeFile(pdfPath, expected);
+  });
+
+  afterEach(async () => {
+    await fs.rm(temporaryRoot, { recursive: true, force: true });
+  });
+
+  const pathPolicy = canonicalPath => {
+    if (canonicalPath !== temporaryRoot && !canonicalPath.startsWith(temporaryRoot + path.sep)) {
+      throw new Error("Path is outside the test root.");
+    }
+  };
+
+  it("reads the file again once when only its change time moved", async () => {
+    const { fileSystem, state } = createMaterializingFileSystem({ materializeOnOpens: [1] });
+    const result = await readBoundedPdfFileSafely(pdfPath, 1024, {
+      fileSystem,
+      constants: fsConstants,
+      assertPathAllowed: pathPolicy,
+    });
+    expect(result.bytes.equals(expected)).toBe(true);
+    expect(result.canonicalPath).toBe(pdfPath);
+    expect(state).toMatchObject({ materializations: 1, openCount: 2, closeCount: 2 });
+  });
+
+  it("hashes the file again once when only its change time moved", async () => {
+    const { fileSystem, state } = createMaterializingFileSystem({ materializeOnOpens: [1] });
+    const result = await hashBoundedPdfFileSafely(pdfPath, 1024, {
+      fileSystem,
+      constants: fsConstants,
+      assertPathAllowed: pathPolicy,
+    });
+    expect(result.sha256).toBe(createHash("sha256").update(expected).digest("hex"));
+    expect(state).toMatchObject({ materializations: 1, openCount: 2, closeCount: 2 });
+  });
+
+  it("preflights the file again once when only its change time moved", async () => {
+    const { fileSystem, state } = createMaterializingFileSystem({
+      materializeOnOpens: [1],
+      materializeAfter: "stat",
+    });
+    const result = await preflightBoundedPdfFileSafely(pdfPath, 1024, {
+      fileSystem,
+      constants: fsConstants,
+      assertPathAllowed: pathPolicy,
+    });
+    expect(result.sizeBytes).toBe(expected.length);
+    expect(state).toMatchObject({ materializations: 1, openCount: 2, closeCount: 2 });
+  });
+
+  it("runs a consumer once, after the retry, when the change came before it", async () => {
+    const { fileSystem, state } = createMaterializingFileSystem({ materializeOnOpens: [1] });
+    const seen = [];
+    const value = await withBoundedPdfFileSafely(pdfPath, 1024, {
+      fileSystem,
+      constants: fsConstants,
+      assertPathAllowed: pathPolicy,
+    }, async source => {
+      seen.push(source.bytes.toString("latin1"));
+      return "accepted";
+    });
+    expect(value).toBe("accepted");
+    expect(seen).toEqual([expected.toString("latin1")]);
+    expect(state).toMatchObject({ materializations: 1, openCount: 2, closeCount: 2 });
+  });
+
+  it("fails closed when the change time moves again on the retry", async () => {
+    const { fileSystem, state } = createMaterializingFileSystem({ materializeOnOpens: [1, 2] });
+    await expect(readBoundedPdfFileSafely(pdfPath, 1024, {
+      fileSystem,
+      constants: fsConstants,
+      assertPathAllowed: pathPolicy,
+    })).rejects.toMatchObject({ code: "PDF_CHANGED_DURING_READ", message: CHANGED_MESSAGE });
+    expect(state).toMatchObject({ materializations: 2, openCount: 2, closeCount: 2 });
+  });
+
+  it("does not repeat a consumer that already started when the change time moves", async () => {
+    const { fileSystem, state } = createMaterializingFileSystem();
+    let calls = 0;
+    await expect(withBoundedPdfFileSafely(pdfPath, 1024, {
+      fileSystem,
+      constants: fsConstants,
+      assertPathAllowed: pathPolicy,
+    }, async () => {
+      calls += 1;
+      fileSystem.materialize();
+      return "must-not-be-accepted";
+    })).rejects.toMatchObject({ code: "PDF_CHANGED_DURING_READ" });
+    expect(calls).toBe(1);
+    expect(state).toMatchObject({ openCount: 1, closeCount: 1 });
+  });
+
+  it("refuses a retry that would reach a different file at the same path", async () => {
+    const { fileSystem, state } = createMaterializingFileSystem({
+      materializeOnOpens: [1],
+      // The retry's first realpath: swap a different file in under the path.
+      beforeRealpath: async count => {
+        if (count !== 2) return;
+        const replacement = path.join(temporaryRoot, "replacement.pdf");
+        await fs.writeFile(replacement, expected);
+        await fs.rename(replacement, pdfPath);
+      },
+    });
+    await expect(readBoundedPdfFileSafely(pdfPath, 1024, {
+      fileSystem,
+      constants: fsConstants,
+      assertPathAllowed: pathPolicy,
+    })).rejects.toMatchObject({ code: "PDF_CHANGED_DURING_READ" });
+    expect(state).toMatchObject({ materializations: 1, openCount: 1, closeCount: 1 });
+  });
+
+  it("downloads a placeholder before binding its identity", async () => {
+    // Without the download first, the read would see the modification time
+    // move mid-read, which no retry may absorb.
+    const { fileSystem, state } = createMaterializingFileSystem({ placeholder: true });
+    const result = await readBoundedPdfFileSafely(pdfPath, 1024, {
+      fileSystem,
+      constants: fsConstants,
+      assertPathAllowed: pathPolicy,
+    });
+    expect(result.bytes.equals(expected)).toBe(true);
+    expect(state).toMatchObject({ downloads: 1, openCount: 2, closeCount: 2 });
+  });
+
+  it("downloads a placeholder before hashing it or running a consumer", async () => {
+    const hashing = createMaterializingFileSystem({ placeholder: true });
+    const hashed = await hashBoundedPdfFileSafely(pdfPath, 1024, {
+      fileSystem: hashing.fileSystem,
+      constants: fsConstants,
+      assertPathAllowed: pathPolicy,
+    });
+    expect(hashed.sha256).toBe(createHash("sha256").update(expected).digest("hex"));
+    expect(hashing.state).toMatchObject({ downloads: 1, openCount: 2 });
+
+    const consuming = createMaterializingFileSystem({ placeholder: true });
+    let calls = 0;
+    await withBoundedPdfFileSafely(pdfPath, 1024, {
+      fileSystem: consuming.fileSystem,
+      constants: fsConstants,
+      assertPathAllowed: pathPolicy,
+    }, async source => {
+      calls += 1;
+      expect(source.bytes.equals(expected)).toBe(true);
+    });
+    expect(calls).toBe(1);
+    expect(consuming.state).toMatchObject({ downloads: 1, openCount: 2 });
+  });
+
+  it("refuses a placeholder that a different file replaces as it downloads", async () => {
+    const { fileSystem, state } = createMaterializingFileSystem({
+      placeholder: true,
+      afterDownload: async () => {
+        const replacement = path.join(temporaryRoot, "replacement.pdf");
+        await fs.writeFile(replacement, expected);
+        await fs.rename(replacement, pdfPath);
+      },
+    });
+    await expect(readBoundedPdfFileSafely(pdfPath, 1024, {
+      fileSystem,
+      constants: fsConstants,
+      assertPathAllowed: pathPolicy,
+    })).rejects.toMatchObject({ code: "PDF_CHANGED_DURING_READ" });
+    expect(state).toMatchObject({ downloads: 1, openCount: 1, closeCount: 1 });
+  });
+
+  it("refuses an oversized placeholder without downloading it", async () => {
+    const { fileSystem, state } = createMaterializingFileSystem({ placeholder: true });
+    await expect(readBoundedPdfFileSafely(pdfPath, 3, {
+      fileSystem,
+      constants: fsConstants,
+      assertPathAllowed: pathPolicy,
+    })).rejects.toThrow("read_pdf_layout accepts source PDFs up to 250 MiB.");
+    expect(state).toMatchObject({ downloads: 0, openCount: 0 });
+  });
+
+  it("reads an ordinary file without a download step", async () => {
+    const { fileSystem, state } = createMaterializingFileSystem();
+    await readBoundedPdfFileSafely(pdfPath, 1024, {
+      fileSystem,
+      constants: fsConstants,
+      assertPathAllowed: pathPolicy,
+    });
+    expect(state).toMatchObject({ downloads: 0, openCount: 1 });
+  });
+
+  it("does not retry a change to anything but the change time", async () => {
+    const { fileSystem } = createMaterializingFileSystem();
+    let opens = 0;
+    const counting = {
+      ...fileSystem,
+      async open(filePath, flags) {
+        opens += 1;
+        const handle = await fileSystem.open(filePath, flags);
+        return {
+          ...handle,
+          async read(...args) {
+            const result = await handle.read(...args);
+            if (opens === 1) await fs.utimes(pdfPath, new Date("2040-01-02T03:04:05Z"), new Date("2040-01-02T03:04:05Z"));
+            return result;
+          },
+        };
+      },
+    };
+    await expect(readBoundedPdfFileSafely(pdfPath, 1024, {
+      fileSystem: counting,
+      constants: fsConstants,
+      assertPathAllowed: pathPolicy,
+    })).rejects.toMatchObject({ code: "PDF_CHANGED_DURING_READ" });
+    expect(opens).toBe(1);
+  });
+});
+
 describe("merge PDF input allocation budget", () => {
   const TEST_MAX_FILE_BYTES = 250;
   const TEST_MAX_TOTAL_BYTES = 500;

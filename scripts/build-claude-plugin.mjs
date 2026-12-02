@@ -56,7 +56,7 @@ export const REMOTE_CONNECTORS = Object.freeze([
 ]);
 
 const DESCRIPTION =
-  "Read, search, convert, fill, merge, split, rotate and compare PDFs. Chat uses the hosted service, which processes each request without storing documents; Claude Code and local Cowork also get the full local server, which keeps files on your machine.";
+  "Read, search, convert, fill, merge, split, rotate and compare PDFs. Chat uses the hosted service, which processes each request without storing documents; Claude Code and local Cowork also get the full local server, which keeps files on your machine unless you confirm a Lumin signing request.";
 
 // Files that are part of the plugin's own surface, not the server payload.
 const PLUGIN_SURFACE = new Set([".claude-plugin", ".mcp.json", "hooks", "skills", "runtime", "README.md", "assets"]);
