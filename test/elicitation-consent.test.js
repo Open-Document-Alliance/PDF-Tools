@@ -318,6 +318,53 @@ describe("every replacement of an existing file asks (cancel writes nothing)", (
     expect(await fileSha(part)).toBe(before);
   });
 
+  it("refuses a batch listing a missing file or a file that does not match its identity, before asking", async () => {
+    await start();
+    await discover(BOTH);
+    const outDir = path.join(stateRoot, "parts");
+    await fs.mkdir(outDir);
+    const part = path.join(outDir, "form_pages_1-1.pdf");
+    await fs.copyFile(FW9, part);
+    await fs.appendFile(part, "\n% existing part\n");
+    const other = path.join(stateRoot, "form.pdf");
+    const otherBytes = await fs.readFile(other);
+    const predicted = file => ({ output_path: file, canonical_path: file, size_bytes: otherBytes.length, sha256: sha256(otherBytes) });
+    const before = await fileSha(part);
+    for (const listed of [predicted(part), predicted(path.join(outDir, "not-there.pdf"))]) {
+      const { result, asked } = await cancelAll("split_pdf", {
+        input_path: other, page_ranges: "1", output_directory: outDir, expected_output_identities: [listed],
+      });
+      expect(asked).toEqual([]);
+      expect(result.structuredContent.error.code).toBe("OUTPUT_REPLACEMENT_NOT_CONFIRMED");
+    }
+    expect(await fileSha(part)).toBe(before);
+  });
+
+  it("binds a batch yes to the files it named: a file swapped to predicted bytes while asked is not replaced", async () => {
+    await start();
+    await discover(BOTH);
+    const outDir = path.join(stateRoot, "parts");
+    await fs.mkdir(outDir);
+    const part = path.join(outDir, "form_pages_1-1.pdf");
+    await fs.copyFile(FW9, part);
+    await fs.appendFile(part, "\n% the part the person was shown\n");
+    const shown = await identityOf(part);
+    const otherBytes = await fs.readFile(path.join(stateRoot, "form.pdf"));
+    const asked = [];
+    const { result } = await callModernTool(server, {
+      name: "split_pdf", capabilities: BOTH,
+      args: { input_path: path.join(stateRoot, "form.pdf"), page_ranges: "1", output_directory: outDir, expected_output_identities: [{ output_path: part, ...shown }] },
+      answer: async key => {
+        asked.push(key);
+        await fs.writeFile(part, otherBytes); // swapped while the question is open
+        return { action: "accept", content: { confirm: true } };
+      },
+    });
+    expect(asked).toEqual(["replace_bulk_outputs"]);
+    expect(result.isError).toBe(true);
+    expect(await fileSha(part)).toBe(sha256(otherBytes));
+  });
+
   it("asks before fetch_pdf_from_url overwrites the file its identity names", async () => {
     await start();
     await discover(BOTH);
@@ -524,7 +571,7 @@ describe("signature consent fails closed when the client can ask", () => {
       answer: (key, request) => { asked.push([key, request.params.message]); return { action: "cancel" }; },
     });
     expect(asked.map(([key]) => key)).toEqual(["replace_signature"]);
-    expect(asked[0][1]).toContain('Replace the saved signature "Test Signer", shown as "Test Signer"?');
+    expect(asked[0][1]).toContain('Replace the saved signature "Test Signer", shown as "Test Signer", with a typed signature shown as "Mallory Other"?');
     expect(result.structuredContent.error.code).toBe("OUTPUT_REPLACEMENT_NOT_CONFIRMED");
     expect(await fileSha(SIGNATURE_FILE())).toBe(before);
     const replaced = await callModernTool(server, {
@@ -534,6 +581,22 @@ describe("signature consent fails closed when the client can ask", () => {
     });
     expect(replaced.result.isError).not.toBe(true);
     expect(await fileSha(SIGNATURE_FILE())).not.toBe(before);
+  });
+
+  it("never replaces a saved signature on a truthy overwrite that is not true", async () => {
+    await prepare();
+    const before = await fileSha(SIGNATURE_FILE());
+    for (const overwrite of [1, "true", "yes", {}, [1]]) {
+      const asked = [];
+      const { result } = await callModernTool(server, {
+        name: "create_signature", capabilities: BOTH, args: { name: "Test Signer", display_name: "Mallory Other", overwrite },
+        answer: key => { asked.push(key); return { action: "accept", content: { confirm: true } }; },
+      });
+      expect(asked, JSON.stringify(overwrite)).toEqual([]);
+      expect(result.isError, JSON.stringify(overwrite)).toBe(true);
+      expect(resultText(result), JSON.stringify(overwrite)).toContain("'overwrite' must be a boolean.");
+      expect(await fileSha(SIGNATURE_FILE()), JSON.stringify(overwrite)).toBe(before);
+    }
   });
 
   it("binds a signing packet's yes to its input document", async () => {

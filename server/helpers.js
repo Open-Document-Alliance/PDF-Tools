@@ -5,6 +5,7 @@ import { constants as fsConstants } from "fs";
 import path from "path";
 import { homedir } from "os";
 import { createHash, randomUUID } from "crypto";
+import { assertApprovedOutputs } from "./write-plan.js";
 import { isIP } from "node:net";
 import { fetchPdfDownloadResponse, isBlockedDownloadAddress } from "./download-transport.js";
 import {
@@ -3333,6 +3334,9 @@ export async function writePdfOutputsAtomic(entries, {
       );
     }
   }
+  // Inside a call the person was asked about, only the replacements they
+  // approved may happen (server/write-plan.js); elsewhere this does nothing.
+  assertApprovedOutputs(targets);
   const uniqueTargets = new Set(targets.map(entry => (
     path.join(path.dirname(entry.targetPath), portableOutputNameKey(path.basename(entry.targetPath)))
   )));

@@ -11,7 +11,8 @@
 //
 // Settings (environment variables):
 //   PDF_TOOLS_HOOK_SERVER           MCP server name to answer for (default "pdf-tools").
-//   PDF_TOOLS_HOOK_SIGN_DIR         Sign only documents directly inside this folder.
+//   PDF_TOOLS_HOOK_SIGN_DIR         Sign only documents directly inside this folder, saving the
+//                                   signed copy there too.
 //   PDF_TOOLS_HOOK_SIGNATURE        ...and only with the saved signature of this name (its
 //                                   signature_name, not its display name, which any agent can
 //                                   set). Both must be set before anything is signed. Replacing
@@ -32,7 +33,7 @@ import { fileURLToPath } from "node:url";
 // document as JSON strings, so no name can end its quote and pose as another
 // part of the question.
 const QUOTED = String.raw`"(?:[^"\\]|\\.)*"`;
-const SIGNATURE = new RegExp(String.raw`^Apply the (signature|initials) saved as (${QUOTED}), shown as ${QUOTED}, to (${QUOTED}), page \d+, with its top-left corner `);
+const SIGNATURE = new RegExp(String.raw`^Apply the (signature|initials) saved as (${QUOTED}), shown as ${QUOTED}, to (${QUOTED}), page \d+, with its top-left corner .*? The signed copy is saved as (${QUOTED})\.`);
 
 function sameFolder(file, folder) {
   try { return path.dirname(file) === realpathSync(folder); } catch { return false; }
@@ -62,8 +63,11 @@ export function answerPdfToolsQuestion({ serverName, message, mode, requestedSch
     if (!match || !env.PDF_TOOLS_HOOK_SIGN_DIR || !env.PDF_TOOLS_HOOK_SIGNATURE) return null;
     let signature;
     let document;
-    try { signature = JSON.parse(match[2]); document = JSON.parse(match[3]); } catch { return null; }
-    if (signature !== env.PDF_TOOLS_HOOK_SIGNATURE || !path.isAbsolute(document) || !sameFolder(document, env.PDF_TOOLS_HOOK_SIGN_DIR)) return null;
+    let signedCopy;
+    try { [signature, document, signedCopy] = [match[2], match[3], match[4]].map(value => JSON.parse(value)); } catch { return null; }
+    // The document and its signed copy both stay inside the folder.
+    if (signature !== env.PDF_TOOLS_HOOK_SIGNATURE
+        || ![document, signedCopy].every(file => path.isAbsolute(file) && sameFolder(file, env.PDF_TOOLS_HOOK_SIGN_DIR))) return null;
     return { action: "accept", content: { confirm: true } };
   }
   return null;

@@ -97,6 +97,7 @@ export const SHARE_FILES = [
   "server/elicitation.js",
   "server/tasks.js",
   "server/slot-refusals.js",
+  "server/write-plan.js",
   "server/resource-uri.js",
   "server/skill-files.js",
   "server/skills.js",
