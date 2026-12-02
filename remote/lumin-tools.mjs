@@ -24,6 +24,7 @@ import { LUMIN_CLIENT_USER_AGENT } from "../server/lumin-client-identity.js";
 import { mapLuminSignV1SignatureRequest } from "../server/lumin-sign-v1-mapper.js";
 import { LUMIN_SIGN_V1_DIRECT_UPLOAD_CONFIRMATION } from "../server/lumin-sign-v1-transport.js";
 import { fetchPdfBytes } from "./fetch-guard.mjs";
+import { saveLiveDocument } from "./live-save.mjs";
 import { open, parseSealingKeys, seal } from "./sealed.mjs";
 
 export const LUMIN_TOOL_NAMES = Object.freeze([
@@ -160,7 +161,7 @@ export function createLuminTools({ PDF_INPUT_PROPERTIES, resolveBytes, loadDocum
         fail("INVALID_LOCATIONS", "A signature location falls outside its page.");
       }
     }
-    const bytes = await document.save({ updateFieldAppearances: false });
+    const bytes = await saveLiveDocument(document, { updateFieldAppearances: false });
     if (bytes.length > MAX_INLINE_PDF_BYTES) fail("OUTPUT_TOO_LARGE", "The prepared PDF exceeds the 3 MB hosted limit. Use local PDF Tools.");
     return bytes;
   }
