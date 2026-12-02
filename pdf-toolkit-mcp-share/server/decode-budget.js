@@ -35,27 +35,54 @@ export class DecodeBudgetExceeded extends Error {
 
 const storage = new AsyncLocalStorage();
 
-/** Run fn with a fresh per-call budget. */
+function freshBudget(maxImagePixels) {
+  if (typeof maxImagePixels !== "number" || !Number.isFinite(maxImagePixels) || maxImagePixels <= 0) {
+    throw new TypeError("maxImagePixels must be a positive finite number.");
+  }
+  return {
+    usedBytes: 0,
+    exceeded: false,
+    limitHits: 0,
+    imagesSkipped: 0,
+    maxImagePixels: Math.min(maxImagePixels, MAX_IMAGE_PIXELS),
+  };
+}
+
 /**
  * Run fn with a fresh per-call budget. maxImagePixels lowers the image limit
  * for this call only, for work that must also draw each image (a renderer's
  * canvas limit); it never raises the limit.
  */
 export function withCallBudget(fn, { maxImagePixels = MAX_IMAGE_PIXELS } = {}) {
-  if (typeof maxImagePixels !== "number" || !Number.isFinite(maxImagePixels) || maxImagePixels <= 0) {
-    throw new TypeError("maxImagePixels must be a positive finite number.");
-  }
-  return storage.run({
-    usedBytes: 0,
-    exceeded: false,
-    imagesSkipped: 0,
-    maxImagePixels: Math.min(maxImagePixels, MAX_IMAGE_PIXELS),
-  }, fn);
+  return storage.run(freshBudget(maxImagePixels), fn);
+}
+
+/**
+ * A second budget for one call, for a side task the call repeats (once per
+ * page, say) whose limits must not be counted as the call's own: run(fn) runs
+ * fn in it, and every run shares it, so the side task is bounded per call like
+ * the call itself (the call can then decode up to twice the per-call limit in
+ * all). Work fn starts that finishes later, as PDF.js's background image
+ * decodes do, is charged to it too. It keeps the calling budget's image limit.
+ */
+export function separateCallBudget({
+  maxImagePixels = storage.getStore()?.maxImagePixels ?? MAX_IMAGE_PIXELS,
+} = {}) {
+  const budget = freshBudget(maxImagePixels);
+  return { run: fn => storage.run(budget, fn) };
 }
 
 /** Whether any decode in this call reached a limit, even if pdf-lib swallowed the error. */
 export function decodeLimitReached() {
   return storage.getStore()?.exceeded ?? false;
+}
+
+/**
+ * How many times a decode in this call reached a limit. Compare two readings
+ * to tell whether one step of a call did, when an earlier step already had.
+ */
+export function decodeLimitHits() {
+  return storage.getStore()?.limitHits ?? 0;
 }
 
 /**
@@ -75,8 +102,10 @@ export function guardDecodeGrowth(size, current) {
   if (size <= current) return;
   const state = storage.getStore();
   if (size > MAX_DECODED_STREAM_BYTES || (state && state.usedBytes + (size - current) > MAX_DECODED_CALL_BYTES)) {
-    if (state) state.exceeded = true;
-    else unscopedLimitHits += 1;
+    if (state) {
+      state.exceeded = true;
+      state.limitHits += 1;
+    } else unscopedLimitHits += 1;
     throw new DecodeBudgetExceeded();
   }
   if (state) state.usedBytes += size - current;
