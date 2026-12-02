@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import { createLocalOcrJobHandlers, LOCAL_OCR_JOB_TOOL_DEFINITIONS } from "../server/local-ocr-jobs.js";
+import { createTaskStore } from "../server/tasks.js";
 import { createLocalOcrToolHandler } from "../server/local-ocr-tools.js";
 import { validateStructuredToolResult } from "../server/output-schemas.js";
 
@@ -143,6 +144,47 @@ describe.skipIf(!["linux", "darwin"].includes(process.platform))("resumable loca
     for (const page of read.structuredContent.completed_pages) {
       expect((await fs.readFile(page.review_html_path, "utf8"))).toContain("UNVERIFIED");
     }
+  });
+
+  it("in a task, says what a cancelled resume kept, and keeps the late-cancel status when the call finished or failed", async () => {
+    const f = await fixture();
+    const started = await f.start();
+    const store = createTaskStore({ promoteAfterMs: 0 });
+    const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
+    const settle = async taskId => {
+      for (let attempt = 0; attempt < 200; attempt += 1) {
+        const view = store.get(taskId);
+        if (["completed", "failed", "cancelled"].includes(view.status)) return view;
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      throw new Error("task did not finish");
+    };
+    // Cancel while page 1 of two runs: the call stops before page 2.
+    async function cancelDuring(pageToCancel, maxPages, failAfterCancel = false) {
+      const reached = deferred();
+      const proceed = deferred();
+      f.controls.beforeGenerate = async page => {
+        if (page !== pageToCancel) return;
+        reached.resolve();
+        await proceed.promise;
+        if (failAfterCancel) throw new Error("synthetic page failure");
+      };
+      const { task } = await store.run("resume_pdf_ocr_job", () => f.handlers.resume_pdf_ocr_job({ ...resumeArgs(started), max_pages: maxPages }));
+      await reached.promise;
+      store.cancel(task.taskId);
+      proceed.resolve();
+      return settle(task.taskId);
+    }
+    const stopped = await cancelDuring(1, 2);
+    expect(stopped).toMatchObject({ status: "completed",
+      statusMessage: "Stopped at the cancel after saving 1 page in this call; those pages are kept and the job resumes from the next one." });
+    expect(f.pagesRun).toEqual([1]);
+    const late = "The cancel arrived too late to stop this call, which finished; its result says what it did.";
+    // Cancelled during the call's last page: it finished every page it was given.
+    expect(await cancelDuring(2, 1)).toMatchObject({ status: "completed", statusMessage: late });
+    // Cancelled during a page that then failed: the result reports the failure.
+    expect(await cancelDuring(3, 1, true)).toMatchObject({ status: "completed", statusMessage: late });
+    expect(f.pagesRun).toEqual([1, 2, 3]);
   });
 
   it("leaves a partially generated page incomplete, ignores uncommitted staging and retries only that page", async () => {

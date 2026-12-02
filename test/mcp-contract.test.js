@@ -597,6 +597,8 @@ describe("MCPB static declarations", () => {
       "qpdf-decrypt.js",
       "private-pdf-credentials.js",
       "elicitation.js",
+      "tasks.js",
+      "slot-refusals.js",
       "write-plan.js",
       "qpdf-decrypt-worker.js",
       "resource-uri.js",
@@ -612,7 +614,7 @@ describe("MCPB static declarations", () => {
     }
     // A new server file must be added to the list above, not silently shipped
     // in the mirror unchecked. Two already had been.
-    expect(mirrored).toHaveLength(49);
+    expect(mirrored).toHaveLength(51);
     for (const relativePath of [
       "plugins/pdf-tools-workflow/skills/pdf-tools-workflow/SKILL.md",
       "plugins/pdf-tools-workflow/skills/pdf-tools-workflow/agents/openai.yaml",
