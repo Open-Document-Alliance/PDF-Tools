@@ -11,7 +11,7 @@ The `pdf-tools` skill routes between the two: local files go to the local server
 
 ## Why the bundle has no node_modules
 
-The Claude directory stops validating a repository over 50 MiB as a GitHub archive and holds non-text binaries for a reviewer. The Agent Plugins bundle (`npm run build:plugin`) vendors the production graph with five native canvas builds, about 177 MB. So this bundle ships the same first-party files the MCPB ships (`copyRuntimeSource` in `scripts/build-mcpb.mjs`) plus `package.json` and `package-lock.json`, about 7 MB and 72 files.
+The Claude directory stops validating a repository over 50 MiB as a GitHub archive and holds non-text binaries for a reviewer. The Agent Plugins bundle (`npm run build:plugin`) vendors the production graph with five native canvas builds, about 177 MB. So this bundle ships the same first-party files the MCPB ships (`copyRuntimeSource` in `scripts/build-mcpb.mjs`) plus `package.json` and `package-lock.json`, about 7 MB and 80 files. Those two ship under `runtime/install/`, not at the plugin root: Claude Code runs its own `npm install` for a root `package.json`, which would fetch every canvas build outside the launcher's checks, and it warns when that file and the lockfile disagree. `runtime/start.mjs` copies them to the root of its install folder and stays the only installer.
 
 `runtime/start.mjs` installs the locked graph on first run:
 

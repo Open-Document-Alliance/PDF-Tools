@@ -119,6 +119,9 @@ export function readPayload(manifestFile = PAYLOAD_MANIFEST) {
     if (!containedPayloadPath(entry?.path) || typeof entry.sha256 !== "string") {
       throw new Error(`payload path is not contained: ${entry?.path}`);
     }
+    if (entry.from !== undefined && !containedPayloadPath(entry.from)) {
+      throw new Error(`payload path is not contained: ${entry.from}`);
+    }
   }
   if (createHash("sha256").update(JSON.stringify(manifest.files)).digest("hex") !== manifest.digest) {
     throw new Error("runtime/payload.json digest does not match its file list");
@@ -274,9 +277,19 @@ export function hostCanvasPackage({
   return `canvas-${platform}-${arch}`;
 }
 
-function lockUsesCanvas(root) {
+// Where a payload file sits in the plugin. package.json and package-lock.json
+// ship under runtime/install/ (`from`) and are copied to the runtime root
+// (`path`): at the plugin root, Claude Code would run its own npm install,
+// outside this launcher's integrity and canvas checks.
+function payloadSource(entry) {
+  return path.join(PLUGIN_ROOT, ...(entry.from ?? entry.path).split("/"));
+}
+
+function lockUsesCanvas(manifest) {
+  const lock = manifest.files.find(entry => entry.path === "package-lock.json");
+  if (!lock) return false;
   try {
-    return Boolean(JSON.parse(readFileSync(path.join(root, "package-lock.json"), "utf8")).packages?.["node_modules/@napi-rs/canvas"]);
+    return Boolean(JSON.parse(readFileSync(payloadSource(lock), "utf8")).packages?.["node_modules/@napi-rs/canvas"]);
   } catch {
     return false;
   }
@@ -359,7 +372,7 @@ function install(dataDir, manifest) {
   acquireLock(lockDir);
   try {
     if (existsSync(ready)) return target;
-    const canvas = lockUsesCanvas(PLUGIN_ROOT) ? hostCanvasPackage() : null;
+    const canvas = lockUsesCanvas(manifest) ? hostCanvasPackage() : null;
     if (canvas && !REVIEWED_CANVAS.includes(canvas)) {
       throw new Error(`this platform's canvas build (@napi-rs/${canvas}) is not one PDF Tools has reviewed. The local server supports macOS (Apple silicon and Intel), Windows (x64 and arm64) and Linux x64 with glibc.`);
     }
@@ -373,7 +386,7 @@ function install(dataDir, manifest) {
       for (const entry of manifest.files) {
         const destination = path.join(staging, ...entry.path.split("/"));
         mkdirSync(path.dirname(destination), { recursive: true });
-        cpSync(path.join(PLUGIN_ROOT, ...entry.path.split("/")), destination);
+        cpSync(payloadSource(entry), destination);
       }
       verifyPayloadCopy(staging, manifest);
 

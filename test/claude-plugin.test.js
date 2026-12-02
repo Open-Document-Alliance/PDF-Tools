@@ -113,6 +113,19 @@ describe("Claude plugin config", () => {
     expect(blocks.join("\n")).toMatch(/top-level bin\//);
     expect(blocks.join("\n")).toMatch(/junk file: \.DS_Store/);
   });
+
+  it("blocks a package.json at the plugin root, where Claude Code would install it", () => {
+    const dir = tempDir("claude-plugin-check-");
+    writeFileSync(path.join(dir, "README.md"), "word ".repeat(50));
+    mkdirSync(path.join(dir, "runtime", "install"), { recursive: true });
+    writeFileSync(path.join(dir, "runtime", "install", "package.json"), "{}");
+    writeFileSync(path.join(dir, "runtime", "install", "package-lock.json"), "{}");
+    const shipped = directoryCheck(dir);
+    expect(shipped.blocks).toEqual([]);
+    expect(shipped.held.join("\n")).toMatch(/runtime\/install\/package\.json beside package-lock\.json/);
+    writeFileSync(path.join(dir, "package.json"), "{}");
+    expect(directoryCheck(dir).blocks.join("\n")).toMatch(/package\.json at the plugin root/);
+  });
 });
 
 // A minimal plugin root: the real launcher plus a stub server that answers
@@ -124,15 +137,21 @@ function stubPlugin() {
   mkdirSync(path.join(root, "server"));
   writeFileSync(path.join(root, "server", "index.js"),
     "process.stdin.once('data', () => { process.stdout.write(JSON.stringify({ ok: true, data: process.env.PLUGIN_DATA, cwd: process.cwd() }) + '\\n'); process.exit(0); });\n");
-  writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "stub", version: "1.0.0", type: "module", dependencies: {} }));
-  writeFileSync(path.join(root, "package-lock.json"), JSON.stringify({
+  // As the build ships them: under runtime/install/, copied to the runtime root.
+  mkdirSync(path.join(root, "runtime", "install"));
+  writeFileSync(path.join(root, "runtime", "install", "package.json"), JSON.stringify({ name: "stub", version: "1.0.0", type: "module", dependencies: {} }));
+  writeFileSync(path.join(root, "runtime", "install", "package-lock.json"), JSON.stringify({
     name: "stub", version: "1.0.0", lockfileVersion: 3, requires: true,
     packages: { "": { name: "stub", version: "1.0.0", dependencies: {} } },
   }));
-  const files = ["package-lock.json", "package.json", "server/index.js"].map(rel => ({
-    path: rel,
-    sha256: createHash("sha256").update(readFileSync(path.join(root, rel))).digest("hex"),
-  }));
+  const files = ["package-lock.json", "package.json", "server/index.js"].map(rel => {
+    const from = rel.startsWith("package") ? `runtime/install/${rel}` : undefined;
+    return {
+      path: rel,
+      sha256: createHash("sha256").update(readFileSync(path.join(root, from ?? rel))).digest("hex"),
+      ...(from ? { from } : {}),
+    };
+  });
   const digest = createHash("sha256").update(JSON.stringify(files)).digest("hex");
   writeFileSync(path.join(root, "runtime", "payload.json"), JSON.stringify({ version: 1, plugin: "test", digest, files }));
   return { root, digest };
@@ -361,6 +380,31 @@ describe("Claude plugin launcher", () => {
     expect(result.status).toBe(1);
     expect(result.stdout).toBe("");
     expect(result.stderr).toMatch(/payload file does not match its manifest: server\/index\.js/);
+  });
+
+  it("installs package.json and the lockfile from runtime/install into the runtime root", () => {
+    const { root, digest } = stubPlugin();
+    expect(existsSync(path.join(root, "package.json"))).toBe(false);
+    const data = tempDir("claude-plugin-data-");
+    const result = launch(root, data);
+    expect(result.status, result.stderr).toBe(0);
+    const runtime = path.join(data, "runtime", digest.slice(0, 16));
+    expect(JSON.parse(readFileSync(path.join(runtime, "package.json"), "utf8")).name).toBe("stub");
+    expect(existsSync(path.join(runtime, "package-lock.json"))).toBe(true);
+    expect(existsSync(path.join(runtime, "runtime"))).toBe(false);
+  });
+
+  it("refuses a payload source outside the plugin", () => {
+    const { root } = stubPlugin();
+    const manifestFile = path.join(root, "runtime", "payload.json");
+    const manifest = JSON.parse(readFileSync(manifestFile, "utf8"));
+    const files = manifest.files.map(entry => (entry.path === "package.json" ? { ...entry, from: "../package.json" } : entry));
+    const digest = createHash("sha256").update(JSON.stringify(files)).digest("hex");
+    writeFileSync(manifestFile, JSON.stringify({ ...manifest, digest, files }));
+    const result = launch(root, tempDir("claude-plugin-data-"));
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toMatch(/payload path is not contained: \.\.\/package\.json/);
   });
 
   it("refuses a payload manifest whose digest does not match its file list", () => {
