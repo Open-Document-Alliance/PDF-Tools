@@ -5,7 +5,8 @@ description: The hosted PDF Tools MCP endpoint for AI agents, what it does, and 
 
 # PDF Tools Remote MCP
 
-> The endpoint is deployed and the properties below are what it does. Its
+> The endpoint is deployed and the properties below are what it does, except
+> where a section says it is not yet enabled. Its
 > behavioral contract, and the tests that bind it, are in the repository.
 
 PDF Tools is an open source toolkit for reading and working with PDFs. It exists in two
@@ -74,9 +75,9 @@ full desktop viewer, saved extraction workspace, profiles or Lumin signing.
 
 **It does not store a document you send as an attachment, by URL or inline.** Bytes exist in memory for the length of one request. There is no database and no cache. There is no download link that outlives the response.
 
-**File transfers are not yet enabled.** The hosted service does not offer the MCP Files extension today, so nothing is uploaded to it and nothing is kept. Once it is enabled, a host will be able to upload a PDF straight to transfer storage, and a result can come back as a download. Uploaded files and download copies will be held up to 2 hours for transfer, then deleted automatically. Nothing else will be kept: no index of files and no copy after deletion. File transfers will be offered on the public `/mcp` only, not on `/mcp/connect` or `/mcp/sign`. Details: [Remote Files profile](docs/REMOTE_FILES_PROFILE_2026-11-25.md).
+**File transfers are not yet enabled.** The hosted service does not offer the MCP Files extension today, so nothing is uploaded to transfer storage and nothing is kept. Once it is enabled, a host will be able to upload a PDF straight to transfer storage, and a result can come back as a download. Uploaded files and download copies will be held up to 2 hours for transfer, then deleted automatically. Nothing else will be kept: no index of files and no copy after deletion. File transfers will be offered on the public `/mcp` only, not on `/mcp/connect` or `/mcp/sign`. Details: [Remote Files profile](docs/REMOTE_FILES_PROFILE_2026-11-25.md).
 
-**Setting up file transfers in Claude, once enabled.** Claude transfers files only for a connector added from the Connectors Directory. A connector added by its URL is not linked to the listing, so Claude sends it no files; attachments, URLs and inline PDFs still work. On Team and Enterprise plans, an Owner also turns on **File uploads to connectors**, **File downloads from connectors**, or both, under Organization settings > Connectors > File transfers. Some organizations cannot use file transfers, for example those with HIPAA settings, zero data retention, customer-managed encryption keys or an IP allowlist. See Anthropic's [connector file transfer guide](https://claude.com/docs/connectors/building/files).
+**Setting up file transfers in Claude, once the service offers them.** Claude transfers files only for a connector added from the Connectors Directory. A connector added by its URL is not linked to the listing, so Claude sends it no files; the tools still accept a PDF by URL or as inline bytes. On Team and Enterprise plans, an Owner also turns on **File uploads to connectors**, **File downloads from connectors**, or both, under Organization settings > Connectors > File transfers. Some organizations cannot use file transfers, for example those with HIPAA settings, zero data retention, customer-managed encryption keys, an IP allowlist, or a default workspace that keeps data outside the US. See Anthropic's [connector file transfer guide](https://claude.com/docs/connectors/building/files).
 
 **The public endpoint does not know who you are.** It requires no accounts,
 API keys or sessions. Nothing associates one request with another.
