@@ -344,6 +344,58 @@ resumable page jobs require [explicit adapter setup](docs/LOCAL_OCR.md).
 - `read_pdf_bytes`
 - `reveal_in_finder`
 
+## Automation
+
+PDF Tools asks a person before it signs a document, prepares a signing packet, or replaces an existing file, when the host supports MCP elicitation. An unattended run has no one to ask: headless `claude -p` and Agent SDK runs cancel every question, so PDF Tools signs nothing there and replaces no file other than the one document a call edits in place (for example `fill_pdf` saving over its own input), and its reply says so. To let an unattended run do these things, the operator answers the questions with a hook, within limits the operator sets. Passwords are never automated: a person enters them on PDF Tools' private page.
+
+[`docs/examples/pdf-tools-elicitation.mjs`](docs/examples/pdf-tools-elicitation.mjs) answers only what its settings allow and leaves everything else as a no:
+
+| Setting | Effect |
+| --- | --- |
+| `PDF_TOOLS_HOOK_SIGN_DIR` and `PDF_TOOLS_HOOK_SIGNATURE` | Confirm a signature only for a document directly inside that folder, with the signed copy saved there too, with the saved signature of that name (its `signature_name`; a display name is not enough, since any agent can choose one). Both are required. Replacing a saved signature asks too, and the hook never answers that. |
+| `PDF_TOOLS_HOOK_PREPARE_PACKETS=1` | Confirm `prepare_signing_packet` (it draws boxes and signs nothing). |
+| `PDF_TOOLS_HOOK_EXISTING_OUTPUT=new_name` or `replace` | Save beside an existing output, or replace it. Only `replace` confirms a bulk fill or split that replaces the files it lists, since those offer no new name. |
+| `PDF_TOOLS_HOOK_SERVER` | The MCP server name to answer for (default `pdf-tools`). |
+
+`apply_signature` still requires `user_intent_statement` and `user_confirmed_at` from the person who asked for the signature. The hook confirms placement for a run the operator set up; it does not supply intent.
+
+**Claude Code** (works with `claude -p`). Add an `Elicitation` hook to the settings the run uses; the matcher is the MCP server name:
+
+```json
+{
+  "hooks": {
+    "Elicitation": [
+      {
+        "matcher": "pdf-tools",
+        "hooks": [{ "type": "command", "command": "node /path/to/PDF-Tools/docs/examples/pdf-tools-elicitation.mjs" }]
+      }
+    ]
+  }
+}
+```
+
+```bash
+PDF_TOOLS_HOOK_SIGN_DIR="$HOME/Contracts/to-sign" PDF_TOOLS_HOOK_SIGNATURE="jane-example" \
+  claude -p "Sign ~/Contracts/to-sign/nda.pdf ..." --settings automation-settings.json
+```
+
+**Agent SDK (TypeScript).** Answer from `onElicitation`; anything the helper leaves alone is declined:
+
+```js
+import { query } from "@anthropic-ai/claude-agent-sdk";
+import { answerPdfToolsQuestion } from "./docs/examples/pdf-tools-elicitation.mjs";
+
+for await (const message of query({
+  prompt: "Fill form.pdf into out.pdf ...",
+  options: {
+    mcpServers: { "pdf-tools": { type: "stdio", command: "node", args: ["/path/to/PDF-Tools/server/index.js"] } },
+    onElicitation: async request => answerPdfToolsQuestion(request) ?? { action: "decline" },
+  },
+})) {
+  if (message.type === "result") console.log(message.result);
+}
+```
+
 ## Build From Source
 
 ```bash

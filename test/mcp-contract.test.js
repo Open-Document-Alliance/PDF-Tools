@@ -285,7 +285,12 @@ const EXAMPLE_PDF = path.join(REPO_ROOT, "example-fw9.pdf");
 // images_skipped_at_limit (present only when an image exceeded the decode
 // limits and was not drawn). Inputs and annotations unchanged.
 // Replaces 713174e9b3ae9d4ec5b0ec270a5afdcb92aa47e924358fcb74e5eee8e7cef8ae.
-const TOOL_CONTRACT_SHA256 = "877ce36eafeb0c8560fe69e10d024c28c518f5e98d64732c92d84e99f28ff899";
+// 2026-12-01: the shared tool error codes add OUTPUT_REPLACEMENT_NOT_CONFIRMED,
+// SIGNATURE_NOT_CONFIRMED and SIGNING_PACKET_NOT_CONFIRMED, returned when a
+// person asked through MCP elicitation does not confirm. Inputs, descriptions
+// and annotations unchanged.
+// Replaces 877ce36eafeb0c8560fe69e10d024c28c518f5e98d64732c92d84e99f28ff899.
+const TOOL_CONTRACT_SHA256 = "ea336eed81637d36afbea335f226ee5a2c69ba1a98c2d904a6759b8f5d409292";
 
 const CLOSED_READ = Object.freeze({
   readOnlyHint: true,
@@ -591,6 +596,8 @@ describe("MCPB static declarations", () => {
       "pdf-observations.js",
       "qpdf-decrypt.js",
       "private-pdf-credentials.js",
+      "elicitation.js",
+      "write-plan.js",
       "qpdf-decrypt-worker.js",
       "resource-uri.js",
       "stderr-suppression.js",
@@ -605,7 +612,7 @@ describe("MCPB static declarations", () => {
     }
     // A new server file must be added to the list above, not silently shipped
     // in the mirror unchecked. Two already had been.
-    expect(mirrored).toHaveLength(47);
+    expect(mirrored).toHaveLength(49);
     for (const relativePath of [
       "plugins/pdf-tools-workflow/skills/pdf-tools-workflow/SKILL.md",
       "plugins/pdf-tools-workflow/skills/pdf-tools-workflow/agents/openai.yaml",

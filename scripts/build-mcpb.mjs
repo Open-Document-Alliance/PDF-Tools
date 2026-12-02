@@ -84,6 +84,7 @@ export const SERVER_FILES = [
   "decode-memory-guard.js",
   "document-map.js",
   "download-transport.js",
+  "elicitation.js",
   "extraction-review.js",
   "helpers.js",
   "host-pdf-import.js",
@@ -123,6 +124,7 @@ export const SERVER_FILES = [
   "type3-cm-pk-reference.js",
   "type3-cm-reference.js",
   "verified-extraction-tools.js",
+  "write-plan.js",
   "xmp-metadata.js",
 ];
 export { VERIFIED_EXTRACTION_RUNTIME_FILES } from "./mcpb-packaging-policy.mjs";

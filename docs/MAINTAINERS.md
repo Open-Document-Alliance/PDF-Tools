@@ -104,6 +104,7 @@ server session. The dispatch boundary resolves private credentials against the
 same source envelope used by isolated workers and before extraction-cache access.
 Permissions and encrypted-output preservation remain worker responsibilities.
 Unsupported encrypted geometry/comparison tools remain unsupported.
+A client that declares URL-mode elicitation receives a link to the same page instead of a browser window opening; the link holds a one-time launch code, never the session capability (see `## Human Confirmation (MCP Elicitation)` in CLAUDE.md).
 
 Use the synthetic private-entry harness for integration tests, never a production
 environment override. The harness substitutes only the platform browser opener;

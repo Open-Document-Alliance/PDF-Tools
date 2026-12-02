@@ -94,6 +94,8 @@ export const SHARE_FILES = [
   "server/qpdf-decrypt-worker.js",
   "server/qpdf-decrypt.js",
   "server/private-pdf-credentials.js",
+  "server/elicitation.js",
+  "server/write-plan.js",
   "server/resource-uri.js",
   "server/skill-files.js",
   "server/skills.js",

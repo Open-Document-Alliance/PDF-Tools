@@ -536,6 +536,9 @@ const standardError = object({
       "path_policy_denied",
       "tool_execution_failed",
       "PRIVATE_PDF_PASSWORD_ARGUMENT_FORBIDDEN",
+      "OUTPUT_REPLACEMENT_NOT_CONFIRMED",
+      "SIGNATURE_NOT_CONFIRMED",
+      "SIGNING_PACKET_NOT_CONFIRMED",
     ]),
   }),
 });

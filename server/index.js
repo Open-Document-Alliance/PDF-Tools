@@ -5,6 +5,7 @@ import {
   ProtocolErrorCode as ErrorCode,
   ResourceNotFoundError,
   Server,
+  isInputRequiredResult,
 } from "@modelcontextprotocol/server";
 import { loadSkills, skillParams, SKILLS_EXTENSION } from "./skills.js";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
@@ -62,6 +63,7 @@ import {
 } from "./pdf-comparison.js";
 import {
   PDF_DECRYPTABLE_PASSWORD_DESCRIPTION,
+  PDF_PASSWORD_REQUIRED_MESSAGE,
   PDF_REPROTECTING_PASSWORD_DESCRIPTION,
   PdfDecryptionError,
   forceTerminateAllDecryptionWorkers,
@@ -97,6 +99,22 @@ import {
   terminateAllPdfLibMutations,
 } from "./pdf-lib-subprocess.js";
 import { createPrivatePdfCredentials } from "./private-pdf-credentials.js";
+import {
+  assertApprovedOutputs,
+  assertApprovedPacket,
+  assertApprovedSignature,
+  emptyPlan,
+  normalizeIdentity,
+  planHash,
+  runWithApprovedPlan,
+} from "./write-plan.js";
+import {
+  InputRequiredSignal,
+  clientElicitationSupport,
+  createElicitationSession,
+  createElicitationStateCodec,
+  describeClientCapabilities,
+} from "./elicitation.js";
 import {
   VERIFIED_EXTRACTION_TOOL_DEFINITIONS,
   createVerifiedExtractionToolHandler,
@@ -388,6 +406,9 @@ async function commitMarkdownOutputInAnchoredProcess({
   sourceSizeBytes,
   sourceFileIdentity,
 }) {
+  // The child commits only if the file still has this identity; the plan
+  // decides whether replacing it was approved at all.
+  assertApprovedOutputs([{ targetPath: outputBinding.targetPath, overwrite, expectedExistingIdentity: expectedOutputIdentity }]);
   const childPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "markdown-output-transaction.js");
   const request = {
     protocol_version: 2,
@@ -7624,7 +7645,10 @@ async function handleToolCall(request) {
       }
 
       case "create_signature": {
-        const { name, display_name, image_path, image_data_url, overwrite = false } = args;
+        const { name, display_name, image_path, image_data_url } = args;
+        // A real boolean only: a truthy string or number is not a request to
+        // replace a saved signature.
+        const overwrite = optionalBooleanArgument(args.overwrite, "overwrite");
         const cleanName = validateSignatureName(name);
         const cleanDisplayName = typeof display_name === "string" ? display_name.trim() : "";
         if (cleanDisplayName.length > 120) {
@@ -7693,6 +7717,12 @@ async function handleToolCall(request) {
         }
 
         signatureRecord = await normalizeStoredSignatureRecord(signatureRecord);
+        const existingRecord = await fs.readFile(sigPath).catch(error => (error?.code === "ENOENT" ? null : Promise.reject(error)));
+        if (existingRecord !== null) {
+          assertApprovedOutputs([{ targetPath: sigPath, overwrite: true, expectedExistingIdentity: {
+            canonical_path: await fs.realpath(sigPath), size_bytes: existingRecord.length, sha256: sha256Bytes(existingRecord),
+          } }]);
+        }
         await fs.writeFile(sigPath, JSON.stringify(signatureRecord, null, 2));
         const bytesOnDisk = (await fs.stat(sigPath)).size;
         return {
@@ -7950,8 +7980,10 @@ async function handleToolCall(request) {
         const sigSlug = cleanSigName.replace(/\s+/g, "-");
         const sigPath = path.join(SIGNATURES_DIR, `${sigSlug}.json`);
         let signatureRecord;
+        let signatureRecordBytes;
         try {
-          signatureRecord = JSON.parse(await fs.readFile(sigPath, "utf8"));
+          signatureRecordBytes = await fs.readFile(sigPath);
+          signatureRecord = JSON.parse(signatureRecordBytes.toString("utf8"));
         } catch (err) {
           if (err.code === "ENOENT") {
             throw new Error(`Signature "${cleanSigName}" not found. Use create_signature to save it first, or list_signatures to see available ones.`);
@@ -7963,6 +7995,9 @@ async function handleToolCall(request) {
         // 3. Bind the PDF without parsing it in the long-lived server.
         const recoveredInput = await readPdfInputWithRecovery(pdf_path);
         const { pdfBytes, inputRecoveryBinding } = recoveredInput;
+        // When a person was asked, stamp only the document and saved signature
+        // whose bytes they confirmed.
+        assertApprovedSignature({ documentSha256: sha256Bytes(pdfBytes), signatureSha256: sha256Bytes(signatureRecordBytes) });
 
         // 3b. Refuse to silently strip XFA data.
         assertXfaMutationAllowed(pdfBytes, { forceXfa: force_xfa });
@@ -8043,6 +8078,7 @@ async function handleToolCall(request) {
 
         const recoveredInput = await readPdfInputWithRecovery(pdf_path);
         const { pdfBytes, inputRecoveryBinding } = recoveredInput;
+        assertApprovedPacket({ documentSha256: sha256Bytes(pdfBytes) });
         const xfaPresent = detectXfaForm(pdfBytes);
         assertXfaMutationAllowed(pdfBytes, { forceXfa: force_xfa });
         const zones = signature_locations.map(loc => ({ ...loc }));
@@ -8457,6 +8493,545 @@ async function callTool(request) {
   return validateStructuredToolResult(request.params.name, await handleToolCall(request));
 }
 
+// ---------------------------------------------------------------------------
+// Human confirmation through MCP elicitation (server/elicitation.js).
+//
+// Three questions, each asked only when the client declares the mode it needs,
+// and each falling back to today's behaviour when it does not:
+// - URL mode: enter a locked PDF's password on the private local page, for
+//   unlock_pdf and for any tool that stopped because its PDF needs a password.
+// - Form mode: confirm a signature (apply_signature) or a signing packet
+//   (prepare_signing_packet) before anything is drawn.
+// - Form mode: replace an existing output file, or save under a free name,
+//   instead of refusing.
+// Decline, cancel, timeout and errors all mean "no". The signature tools still
+// require their intent fields: a confirmation adds a person, it never stands in
+// for the intent record.
+// ---------------------------------------------------------------------------
+
+const elicitationStateCodec = createElicitationStateCodec();
+const loggedClientCapabilities = new Set();
+// Under Claude Code's 120-second point, after which a tool call moves to the
+// background. The page itself stays open for its own five minutes.
+const UNLOCK_WAIT_MS = Math.min(100_000, Math.max(1000,
+  Number(process.env.PDF_TOOLS_ELICITATION_UNLOCK_WAIT_MS) || 100_000));
+const UNLOCK_POLL_MS = 500;
+let declaredToolArguments;
+
+// The arguments a tool declares. Questions read only these: an argument a tool
+// does not declare is ignored by that tool, so it must not change what is asked.
+async function declaredArguments(name) {
+  if (!declaredToolArguments) {
+    const { tools } = await listTools({ params: {} });
+    declaredToolArguments = new Map(tools.map(tool => [tool.name, new Set(Object.keys(tool.inputSchema?.properties ?? {}))]));
+  }
+  return declaredToolArguments.get(name) ?? new Set();
+}
+
+// Names, labels and paths in a question can come from the agent or the file
+// system. Each is shown as one JSON string, with format and separator
+// characters escaped too, so none can end the quote, break the line, reorder
+// the text, or pose as the server's own words.
+function quoted(value) {
+  return JSON.stringify(String(value))
+    .replace(/[\p{Cf}\u007f-\u009f\u2028\u2029]/gu, character => `\\u${character.codePointAt(0).toString(16).padStart(4, "0")}`);
+}
+
+// A cancel can come from a person dismissing the dialog, or from a client
+// that cannot ask anyone (headless `claude -p`, an Agent SDK run without a
+// handler). Either way the answer is no; the second case needs an operator.
+const UNATTENDED_HINT = " If this run is unattended (claude -p or the Agent SDK), the client cancels every question by itself."
+  + " An operator who wants such a run to do this must answer the question with an Elicitation hook"
+  + " (see Automation in the PDF Tools README).";
+
+function unattendedHint(action) {
+  return action === "cancel" ? UNATTENDED_HINT : "";
+}
+
+function elicitationErrorResult(toolName, message, code) {
+  return validateStructuredToolResult(toolName, createTypedToolError({ message, code }));
+}
+
+function withAddedNote(result, note) {
+  const content = Array.isArray(result?.content) ? [...result.content] : [];
+  content.push({ type: "text", text: note });
+  return { ...result, content };
+}
+
+function resultNeedsPrivatePassword(result) {
+  if (result?.isError !== true) return false;
+  if (result.structuredContent?.error?.code === "PASSWORD_REQUIRED") return true;
+  const text = (result.content ?? []).filter(item => item?.type === "text").map(item => item.text).join("\n");
+  return text.includes(PDF_PASSWORD_REQUIRED_MESSAGE)
+    || text.includes(PDFJS_NO_PASSWORD_ARGUMENT_MESSAGE)
+    || text.includes("This PDF requires a password. Use unlock_pdf");
+}
+
+async function waitForPrivateUnlock(pdfPath, signal) {
+  const deadline = Date.now() + UNLOCK_WAIT_MS;
+  for (;;) {
+    const status = await privatePdfCredentials.status(pdfPath);
+    if (status.status !== "awaiting_password" || Date.now() >= deadline || signal?.aborted) return status;
+    await new Promise(resolve => setTimeout(resolve, UNLOCK_POLL_MS));
+  }
+}
+
+// Ask for the password on the private page. Returns the final status, or the
+// person's refusal. The link carries a one-time launch code and is never logged.
+async function askForPrivatePassword(pdfPath, session, ctx) {
+  let elicitationId;
+  const answer = await session.ask("enter_password", {
+    mode: "url",
+    message: `${quoted(path.basename(pdfPath))} is password-protected. Open PDF Tools' private page on this computer and enter the password there. It stays on this computer and is never sent to chat.`,
+    url: async () => {
+      const link = await privatePdfCredentials.prepareUnlockLink(pdfPath);
+      if (!link.url) throw new Error("PRIVATE_PDF_ALREADY_UNLOCKED");
+      return link.url;
+    },
+    onUrlAccepted: id => { elicitationId = id; },
+  });
+  if (answer.action === "unsupported") return { action: "unsupported" };
+  if (answer.action !== "accept") {
+    await privatePdfCredentials.lock(pdfPath).catch(() => {});
+    return { action: answer.action };
+  }
+  const status = await waitForPrivateUnlock(pdfPath, ctx?.mcpReq?.signal);
+  if (elicitationId) {
+    try { await ctx.mcpReq.notify({ method: "notifications/elicitation/complete", params: { elicitationId } }); } catch {}
+  }
+  return { action: "accept", status };
+}
+
+function signatureRecordPath(cleanName) {
+  return path.join(SIGNATURES_DIR, `${cleanName.replace(/\s+/g, "-")}.json`);
+}
+
+// The saved signature record a name refers to: its file, name, shown name
+// (null when the record cannot be parsed) and identity, or null when there is
+// no readable file.
+async function savedSignature(signatureName) {
+  let clean;
+  try { clean = validateSignatureName(signatureName); } catch { return null; }
+  const file = signatureRecordPath(clean);
+  let bytes;
+  try { bytes = await fs.readFile(file); } catch { return null; }
+  let display = null;
+  try {
+    const record = JSON.parse(bytes.toString("utf8"));
+    display = (typeof record.display_name === "string" && record.display_name.trim()) || record.name || clean;
+  } catch { /* an unreadable record is still a file someone may replace */ }
+  return {
+    path: file, name: clean, display,
+    identity: { canonical_path: await fs.realpath(file), size_bytes: bytes.length, sha256: sha256Bytes(bytes) },
+  };
+}
+
+async function fileIdentity(canonicalPath) {
+  const bytes = await fs.readFile(canonicalPath);
+  return { canonical_path: canonicalPath, size_bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") };
+}
+
+function formatPoints(value) {
+  return Number.isFinite(value) ? `${Math.round(value * 10) / 10}` : "?";
+}
+
+const CONFIRM_SCHEMA = title => ({
+  type: "object",
+  properties: { confirm: { type: "boolean", title, default: false } },
+  required: ["confirm"],
+});
+
+// ---------------------------------------------------------------------------
+// Planning a call, asking about the plan, and approving it.
+//
+// planCall reads the arguments the way the tool will (its own normalizers,
+// declared arguments only) and records what the call would do to files that
+// exist now: the document and saved signature it would sign, the files it
+// would replace, the one document an in-place edit changes. Each question is
+// built from that plan and its answer is bound to the plan's hash; after the
+// answers the call is planned again and must hash the same. The approved plan
+// then runs with the tool (server/write-plan.js), and the writers refuse any
+// replacement, signature or packet it does not name.
+// ---------------------------------------------------------------------------
+
+const planRefusal = (name, message, code) => ({
+  result: elicitationErrorResult(name, `${message} Nothing was written.`, code),
+});
+
+async function identityIfFile(target) {
+  const stat = await fs.lstat(target).catch(error => (error?.code === "ENOENT" ? null : Promise.reject(error)));
+  if (stat === null) return { missing: true };
+  if (!stat.isFile()) return { notFile: true };
+  return { identity: await fileIdentity(await fs.realpath(target)) };
+}
+
+// Returns { refusal } to stop, or the plan.
+async function planCall(name, args) {
+  const plan = { signature: null, packet: null, signatureRecord: null, batch: null, single: null, inPlace: null };
+  const declared = await declaredArguments(name);
+
+  if (name === "apply_signature") {
+    let normalized;
+    try {
+      normalized = normalizeApplySignatureArguments(args);
+      validateSigningIntent(normalized);
+    } catch (error) {
+      return { refusal: planRefusal(name, `No signature was applied: ${error.message}`, "SIGNATURE_NOT_CONFIRMED") };
+    }
+    const saved = await savedSignature(normalized.signature_name);
+    if (saved === null || saved.display === null) {
+      return { refusal: planRefusal(name, `No signature was applied: no saved signature named ${quoted(normalized.signature_name)} could be read. Use list_signatures to see the saved ones.`, "SIGNATURE_NOT_CONFIRMED") };
+    }
+    let documentPath;
+    let outputPath;
+    try {
+      documentPath = await fs.realpath(resolvePath(normalized.pdf_path));
+      outputPath = resolvePath(normalized.output_path);
+    } catch {
+      return { refusal: planRefusal(name, "No signature was applied: the document or the output path could not be resolved.", "SIGNATURE_NOT_CONFIRMED") };
+    }
+    plan.signature = {
+      what: normalized.signing_mode === "initials" ? "initials" : "signature",
+      name: saved.name, display: saved.display, record: saved.identity,
+      documentPath, document: await fileIdentity(documentPath), outputPath,
+      page: normalized.page, x: normalized.x, y: normalized.y, width: normalized.width, height: normalized.height,
+      allowResign: normalized.allow_resign === true,
+    };
+  }
+
+  if (name === "prepare_signing_packet") {
+    let inputPath;
+    let outputPath;
+    try {
+      inputPath = await fs.realpath(resolvePath(requireStringArgument(args.pdf_path, "pdf_path")));
+      outputPath = resolvePath(requireStringArgument(args.output_path, "output_path"));
+    } catch {
+      return { refusal: planRefusal(name, "The signing packet was not prepared: the document or the output path could not be resolved.", "SIGNING_PACKET_NOT_CONFIRMED") };
+    }
+    plan.packet = { inputPath, outputPath, document: await fileIdentity(inputPath) };
+  }
+
+  if (name === "create_signature" && args.overwrite === true) {
+    let clean;
+    try { clean = validateSignatureName(args.name); } catch { clean = null; }
+    if (clean !== null) {
+      const file = signatureRecordPath(clean);
+      const existing = await identityIfFile(file);
+      if (existing.identity) {
+        const saved = await savedSignature(clean);
+        plan.signatureRecord = { name: clean, display: saved?.display ?? null, identity: existing.identity, path: file };
+      }
+    }
+  }
+
+  // Several outputs at once (bulk_fill_from_csv, split_pdf). Each listed file
+  // must exist now and match the identity the agent gave for it.
+  if (declared.has("expected_output_identities") && Array.isArray(args.expected_output_identities)
+      && args.expected_output_identities.length > 0) {
+    plan.batch = [];
+    for (const entry of args.expected_output_identities) {
+      const supplied = normalizeIdentity(entry);
+      const listedPath = typeof entry?.output_path === "string" ? entry.output_path : supplied?.canonical_path;
+      let current;
+      try { current = typeof listedPath === "string" ? await identityIfFile(resolvePath(listedPath)) : { missing: true }; }
+      catch { current = { missing: true }; }
+      if (!current.identity || !supplied
+          || current.identity.canonical_path !== supplied.canonical_path
+          || current.identity.size_bytes !== supplied.size_bytes || current.identity.sha256 !== supplied.sha256) {
+        return { refusal: planRefusal(name,
+          `${quoted(path.basename(String(listedPath ?? "?")))} is listed in expected_output_identities but ${current.identity ? "does not match the identity given for it" : "does not exist"}.`,
+          "OUTPUT_REPLACEMENT_NOT_CONFIRMED") };
+      }
+      plan.batch.push(current.identity);
+    }
+    return { plan };
+  }
+
+  // One output: output_path, or a download told to overwrite the file its
+  // identity names.
+  let requested = null;
+  const download = name === "fetch_pdf_from_url";
+  if (download) {
+    if (args.overwrite === true && typeof args.expected_output_identity?.canonical_path === "string") requested = args.expected_output_identity.canonical_path;
+  } else if (declared.has("output_path") && declared.has("expected_output_identity") && typeof args.output_path === "string") {
+    requested = args.output_path;
+  }
+  if (requested === null) return { plan };
+  let target;
+  try { target = resolvePath(requested); } catch { return { plan }; } // The tool reports the path; nothing may be replaced.
+  const current = await identityIfFile(target);
+  if (current.missing) {
+    if (args.expected_output_identity == null) return { plan };
+    return { refusal: planRefusal(name,
+      `expected_output_identity names ${quoted(path.basename(target))}, which does not exist. Omit it to write a new file.`,
+      "OUTPUT_REPLACEMENT_NOT_CONFIRMED") };
+  }
+  if (!current.identity) return { plan }; // Not a regular file: the tool refuses it.
+  // Writing the result over the one document the call edits is the edit
+  // itself. A tool that takes several inputs (merge_pdfs) has no such document.
+  for (const key of ["pdf_path", "input_path"]) {
+    if (!declared.has(key) || typeof args[key] !== "string") continue;
+    const input = await fs.realpath(resolvePath(args[key])).catch(() => null);
+    if (input === current.identity.canonical_path) {
+      plan.inPlace = current.identity;
+      return { plan };
+    }
+  }
+  plan.single = { target, shown: path.basename(target), identity: current.identity, download };
+  return { plan };
+}
+
+// What an answer is bound to: everything the plan says about files as they
+// are now. Paths a question offers (a free name) are bound separately.
+function planFingerprint(name, plan) {
+  return planHash({
+    tool: name,
+    signature: plan.signature && { document: plan.signature.document, record: plan.signature.record, output: plan.signature.outputPath },
+    packet: plan.packet && { document: plan.packet.document, output: plan.packet.outputPath },
+    signatureRecord: plan.signatureRecord?.identity ?? null,
+    batch: plan.batch,
+    single: plan.single && plan.single.identity,
+    inPlace: plan.inPlace,
+  });
+}
+
+// Returns { args, plan, note } to proceed under that approved plan (plan null:
+// the client cannot ask after all, so today's behaviour), or { result } to stop.
+// Throws InputRequiredSignal on the modern era while a question is open.
+async function confirmBeforeCall(name, args, session) {
+  if (!args || typeof args !== "object" || Array.isArray(args)) return { args, plan: emptyPlan(name) };
+  const planned = await planCall(name, args);
+  if (planned.refusal) return planned.refusal;
+  const plan = planned.plan;
+  const fingerprint = planFingerprint(name, plan);
+  const answers = {};
+  const ask = async (key, question) => {
+    const answer = await session.ask(key, {
+      ...question,
+      bind: async () => ({
+        plan: fingerprint,
+        record: plan.signature?.record.sha256 ?? null,
+        document: (plan.signature ?? plan.packet)?.document.sha256 ?? null,
+        ...(question.bind ? await question.bind() : {}),
+      }),
+    });
+    answers[key] = answer;
+    return answer;
+  };
+  const not = action => (action === "accept" ? "not confirmed" : action);
+
+  if (plan.signature) {
+    const s = plan.signature;
+    const answer = await ask("confirm_signature", {
+      message: `Apply the ${s.what} saved as ${quoted(s.name)}, shown as ${quoted(s.display)}, to ${quoted(s.documentPath)}, page ${s.page}, `
+        + `with its top-left corner ${formatPoints(s.x)} pt from the left and ${formatPoints(s.y)} pt from the top `
+        + `(${formatPoints(s.width)} by ${formatPoints(s.height)} pt)? `
+        + `The signed copy is saved as ${quoted(s.outputPath)}.`
+        + `${s.allowResign ? " Existing signatures in the document will no longer verify." : ""}`,
+      requestedSchema: CONFIRM_SCHEMA(`Yes, apply this ${s.what}`),
+    });
+    if (answer.action === "unsupported") return { args, plan: null };
+    if (!(answer.action === "accept" && answer.content?.confirm === true)) {
+      return planRefusal(name, `No ${s.what} was applied: the person did not confirm it (${not(answer.action)}).${unattendedHint(answer.action)}`, "SIGNATURE_NOT_CONFIRMED");
+    }
+  }
+
+  if (plan.packet) {
+    const locations = Array.isArray(args.signature_locations) ? args.signature_locations : [];
+    const fieldCount = args.field_values && typeof args.field_values === "object" ? Object.keys(args.field_values).length : 0;
+    const listed = locations.slice(0, 10).map(location => {
+      const label = typeof location?.label === "string" && location.label ? `${quoted(location.label)} ` : "";
+      const type = typeof location?.field_type === "string" ? `${quoted(location.field_type)} ` : "";
+      const page = Number.isInteger(location?.page) ? location.page : quoted(location?.page);
+      return `${type}${label}on page ${page} at ${formatPoints(location?.x)}, ${formatPoints(location?.y)} pt from the top-left (${formatPoints(location?.width)} by ${formatPoints(location?.height)} pt)`;
+    });
+    const more = locations.length > 10 ? `, and ${locations.length - 10} more` : "";
+    const answer = await ask("confirm_signing_packet", {
+      message: `Prepare ${quoted(plan.packet.inputPath)} for signing, saved as ${quoted(plan.packet.outputPath)}: `
+        + `fill ${fieldCount} field${fieldCount === 1 ? "" : "s"} and add ${locations.length} sign-here box${locations.length === 1 ? "" : "es"}`
+        + `${listed.length ? `: ${listed.join("; ")}${more}` : ""}. No signature is applied.`
+        + `${args.allow_resign === true ? " Existing signatures in the document will no longer verify." : ""}`,
+      requestedSchema: CONFIRM_SCHEMA("Yes, prepare this signing packet"),
+    });
+    if (answer.action === "unsupported") return { args, plan: null };
+    if (!(answer.action === "accept" && answer.content?.confirm === true)) {
+      return planRefusal(name, `The signing packet was not prepared: the person did not confirm it (${not(answer.action)}).${unattendedHint(answer.action)}`, "SIGNING_PACKET_NOT_CONFIRMED");
+    }
+  }
+
+  if (plan.signatureRecord) {
+    const r = plan.signatureRecord;
+    const becomes = typeof args.image_path === "string" || typeof args.image_data_url === "string"
+      ? `an image signature${typeof args.display_name === "string" && args.display_name.trim() ? ` shown as ${quoted(args.display_name.trim())}` : ""}`
+      : `a typed signature shown as ${quoted(String(args.display_name ?? "").trim())}`;
+    const answer = await ask("replace_signature", {
+      message: `Replace the saved signature ${quoted(r.name)}, shown as ${r.display === null ? "(its record cannot be read)" : quoted(r.display)}, with ${becomes}? `
+        + "Signatures applied with this name from now on will use the new one.",
+      requestedSchema: CONFIRM_SCHEMA("Yes, replace this saved signature"),
+    });
+    if (answer.action === "unsupported") return { args, plan: null };
+    if (!(answer.action === "accept" && answer.content?.confirm === true)) {
+      return planRefusal(name, `The saved signature ${quoted(r.name)} was not replaced: the person did not confirm it (${not(answer.action)}).${unattendedHint(answer.action)}`, "OUTPUT_REPLACEMENT_NOT_CONFIRMED");
+    }
+  }
+
+  if (plan.batch) {
+    const files = plan.batch.map(identity => identity.canonical_path);
+    const folders = new Set(files.map(file => path.dirname(file)));
+    const where = folders.size === 1 ? ` in ${quoted([...folders][0])}` : "";
+    const listed = files.slice(0, 10).map(file => quoted(folders.size === 1 ? path.basename(file) : file)).join(", ");
+    const more = files.length > 10 ? `, and ${files.length - 10} more` : "";
+    const job = name === "bulk_fill_from_csv" ? "This bulk fill" : name === "split_pdf" ? "This split" : `This ${name} call`;
+    const answer = await ask("replace_bulk_outputs", {
+      message: `${job} replaces ${files.length} existing file${files.length === 1 ? "" : "s"}${where}: ${listed}${more}. Replace ${files.length === 1 ? "it" : "them"}?`,
+      requestedSchema: CONFIRM_SCHEMA(`Yes, replace ${files.length === 1 ? "it" : "them"}`),
+    });
+    if (answer.action === "unsupported") return { args, plan: null };
+    if (!(answer.action === "accept" && answer.content?.confirm === true)) {
+      return planRefusal(name, `No existing file was replaced: the person did not confirm replacing them (${not(answer.action)}).${unattendedHint(answer.action)}`, "OUTPUT_REPLACEMENT_NOT_CONFIRMED");
+    }
+  }
+
+  let finalArgs = args;
+  let note;
+  if (plan.single) {
+    const { target, shown, download } = plan.single;
+    const answer = await ask("replace_output", {
+      message: `${quoted(shown)} already exists in ${quoted(path.dirname(target))}. `
+        + `Replace it with this ${download ? `download from ${quoted(args.url)}` : "result"}, or save the ${download ? "download" : "result"} under a new name?`,
+      requestedSchema: {
+        type: "object",
+        properties: {
+          choice: {
+            type: "string",
+            title: "What should PDF Tools do?",
+            oneOf: [
+              { const: "new_name", title: "Save under a new name and keep the existing file" },
+              { const: "replace", title: `Replace ${quoted(shown)}` },
+            ],
+          },
+        },
+        required: ["choice"],
+      },
+      bind: async () => ({ alternative: await findUniquePath(target) }),
+    });
+    if (answer.action === "unsupported") return { args, plan: null };
+    if (answer.action === "accept" && answer.content?.choice === "replace") {
+      finalArgs = { ...args, expected_output_identity: plan.single.identity, ...(download || name === "convert_pdf_to_markdown" ? { overwrite: true } : {}) };
+      note = `${shown} already existed; the person chose to replace it.`;
+    } else if (answer.action === "accept" && answer.content?.choice === "new_name" && typeof answer.bound?.alternative === "string") {
+      const { expected_output_identity: _replaced, ...rest } = args;
+      if (download) {
+        // Without overwrite, a download that meets an existing name picks a free one.
+        finalArgs = { ...rest, overwrite: false };
+        note = `${shown} already existed, so the person chose a new name: the download was saved under a free name and ${shown} was left unchanged.`;
+      } else {
+        finalArgs = { ...rest, output_path: answer.bound.alternative, ...(name === "convert_pdf_to_markdown" ? { overwrite: false } : {}) };
+        note = `${shown} already existed, so the person chose a new name: the result was saved as ${path.basename(answer.bound.alternative)} and ${shown} was left unchanged.`;
+      }
+    } else {
+      return planRefusal(name, `${shown} already exists and the person did not choose to replace it or save under a new name (${answer.action}).${unattendedHint(answer.action)}`, "OUTPUT_REPLACEMENT_NOT_CONFIRMED");
+    }
+  }
+
+  // Every answer must be about the plan as it stands now.
+  const asked = Object.values(answers);
+  if (asked.length > 0) {
+    const replanned = await planCall(name, args);
+    if (replanned.refusal) return replanned.refusal;
+    const now = planFingerprint(name, replanned.plan);
+    if (now !== fingerprint || asked.some(answer => answer.bound?.plan !== fingerprint)) {
+      // Name what changed since the person was shown it, where that is known.
+      const shown = asked[0]?.bound ?? {};
+      const after = replanned.plan;
+      const changed = plan.signature && shown.record && after.signature?.record.sha256 !== shown.record
+        ? `the saved signature ${quoted(plan.signature.name)}`
+        : plan.signature && shown.document && after.signature?.document.sha256 !== shown.document ? path.basename(plan.signature.documentPath)
+          : plan.packet && shown.document && after.packet?.document.sha256 !== shown.document ? path.basename(plan.packet.inputPath)
+            : "a file the person was asked about";
+      const stopped = plan.signature ? `No ${plan.signature.what} was applied: ` : plan.packet ? "The signing packet was not prepared: " : "";
+      return planRefusal(name, `${stopped}${changed} changed after the person confirmed, so the confirmation no longer applies.`,
+        plan.signature ? "SIGNATURE_NOT_CONFIRMED" : plan.packet ? "SIGNING_PACKET_NOT_CONFIRMED" : "OUTPUT_REPLACEMENT_NOT_CONFIRMED");
+    }
+  }
+
+  const replaces = [];
+  if (plan.inPlace) replaces.push({ identity: plan.inPlace });
+  if (plan.batch) for (const identity of plan.batch) replaces.push({ identity });
+  if (plan.signatureRecord) replaces.push({ identity: plan.signatureRecord.identity });
+  if (plan.single && finalArgs.expected_output_identity === plan.single.identity) replaces.push({ identity: plan.single.identity });
+  return {
+    args: finalArgs,
+    note,
+    plan: {
+      tool: name,
+      replaces,
+      signature: plan.signature ? { document_sha256: plan.signature.document.sha256, signature_sha256: plan.signature.record.sha256 } : null,
+      packet: plan.packet ? { document_sha256: plan.packet.document.sha256 } : null,
+    },
+  };
+}
+
+async function callToolWithConsent(request, ctx, server) {
+  const name = request.params?.name;
+  const originalArgs = request.params?.arguments;
+  const support = clientElicitationSupport({ ctx, server });
+  const capabilityLine = describeClientCapabilities(support);
+  if (!loggedClientCapabilities.has(capabilityLine) && loggedClientCapabilities.size < 8) {
+    loggedClientCapabilities.add(capabilityLine);
+    // Names declared capability keys only: no parameters, paths or secrets.
+    console.error(`[PDF Tools] Client capabilities: ${capabilityLine}`);
+  }
+  if (!support.form && !support.url) return callTool(request);
+  const session = createElicitationSession({ ctx, server, toolName: name, args: originalArgs, codec: elicitationStateCodec, support });
+  try {
+    if (name === "unlock_pdf" && support.url && originalArgs && typeof originalArgs.pdf_path === "string"
+        && Object.keys(originalArgs).length === 1) {
+      const current = await privatePdfCredentials.status(originalArgs.pdf_path).catch(() => null);
+      if (current && current.status !== "unlocked") {
+        let outcome;
+        try { outcome = await askForPrivatePassword(originalArgs.pdf_path, session, ctx); }
+        catch (error) {
+          if (error instanceof InputRequiredSignal) throw error;
+          outcome = { action: "unsupported" };
+        }
+        if (outcome.action === "accept") return { content: [{ type: "text", text: JSON.stringify(outcome.status) }] };
+        if (outcome.action !== "unsupported") {
+          return { content: [{ type: "text", text: JSON.stringify({ status: "locked", password_entry: outcome.action }) }] };
+        }
+      }
+      return callTool(request);
+    }
+    // Only a client that can ask in form mode gets a plan; URL-only and
+    // non-asking clients keep today's behaviour.
+    const prepared = support.form ? await confirmBeforeCall(name, originalArgs, session) : { args: originalArgs, plan: null };
+    if (prepared.result) return prepared.result;
+    const call = prepared.args === originalArgs ? request : { ...request, params: { ...request.params, arguments: prepared.args } };
+    const run = work => (prepared.plan ? runWithApprovedPlan(prepared.plan, work) : work());
+    let result = await run(() => callTool(call));
+    if (prepared.note && result?.isError !== true) result = withAddedNote(result, prepared.note);
+    if (support.url && !PRIVATE_PDF_TOOL_NAMES.has(name) && typeof originalArgs?.pdf_path === "string" && resultNeedsPrivatePassword(result)) {
+      let outcome;
+      try { outcome = await askForPrivatePassword(originalArgs.pdf_path, session, ctx); }
+      catch (error) {
+        if (error instanceof InputRequiredSignal) throw error;
+        outcome = { action: "unsupported" };
+      }
+      if (outcome.action === "accept" && outcome.status?.status === "unlocked") {
+        result = await run(() => callTool(call));
+      } else if (outcome.action === "accept") {
+        result = withAddedNote(result, "The PDF is still locked: the password was not entered on the private page in time. Call unlock_pdf, or retry once the password has been entered.");
+      } else if (outcome.action !== "unsupported") {
+        result = withAddedNote(result, `Password entry was ${outcome.action === "decline" ? "declined" : "cancelled"}, so the PDF stayed locked and nothing was changed.`);
+      }
+    }
+    return result;
+  } catch (error) {
+    if (error instanceof InputRequiredSignal) return error.result;
+    throw error;
+  }
+}
+
 // Resource handlers for PDFs
 async function listResources(request) {
   rejectUnissuedCursor(request, "resources/list");
@@ -8590,11 +9165,11 @@ function buildPdfToolsServer({ era }) {
   );
 
   server.setRequestHandler("tools/list", listTools);
-  server.setRequestHandler("tools/call", async (request) =>
-    server.projectCallToolResult(
-      await callTool(request),
-      TOOL_OUTPUT_SCHEMAS[request.params.name],
-    ));
+  server.setRequestHandler("tools/call", async (request, ctx) => {
+    const result = await callToolWithConsent(request, ctx, server);
+    if (isInputRequiredResult(result)) return result;
+    return server.projectCallToolResult(result, TOOL_OUTPUT_SCHEMAS[request.params.name]);
+  });
   server.setRequestHandler("resources/list", async request => {
     const result = await listResources(request);
     if (skills) result.resources.push(...skills.resources());
