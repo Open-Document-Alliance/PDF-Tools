@@ -148,7 +148,7 @@ export function createTaskStore({
       const settled = taskContext.run(context, async () => work()).then(
         result => {
           touch(task, { status: "completed", result, finishedAt: now(),
-            statusMessage: task.cancelRequested ? "The cancel arrived after work was saved; the result says what was written." : "Done." });
+            statusMessage: task.cancelRequested ? "The cancel arrived too late to stop this call, which finished; its result says what it did." : "Done." });
         },
         error => {
           task.thrown = error;

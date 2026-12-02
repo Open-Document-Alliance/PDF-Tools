@@ -5526,6 +5526,8 @@ async function handleToolCall(request) {
         taskSignal?.addEventListener("abort", onTaskCancel, { once: true });
         let results;
         try {
+          // A cancel that came before the listener: do not start the worker.
+          if (taskSignal?.aborted) throw new TaskCancelledError();
           results = await runPdfLibMutation({
             operation: "bulk_fill_from_csv",
             sources: [bindRecoveredMutationSource(recoveredInput)],
@@ -6435,6 +6437,8 @@ async function handleToolCall(request) {
             structuredContent: payload,
           };
         } catch (error) {
+          // A cancelled task must stay a cancel, not become a conversion error.
+          if (error instanceof TaskCancelledError) throw error;
           if (error?.code === PDF_RESOURCE_LIMIT_CODE) throw error;
           if (["PASSWORD_REQUIRED", "PASSWORD_INCORRECT"].includes(error?.code)) {
             return {
@@ -8475,7 +8479,7 @@ async function handleToolCall(request) {
     }
   } catch (error) {
     if (error instanceof TaskCancelledError) throw error;
-    if (error?.reason === "mutation_concurrency_limit" && taskStore.workingCount() > 0) {
+    if (BACKGROUND_SLOT_REASONS.has(error?.reason) && taskStore.workingCount() > 0) {
       // The slot is held by a background task, not by anything about this PDF.
       return createTypedToolError({
         message: "PDF Tools is finishing a background task (a long fill or conversion) and has no free slot for this call yet. Try again when that task completes.",
@@ -8855,8 +8859,19 @@ const TASK_TOOL_NAMES = new Set(["bulk_fill_from_csv", "convert_pdf_to_markdown"
 // bulk fill would hold it while the client goes on calling other tools.
 const PDF_LIB_TASK_TOOLS = new Set(["bulk_fill_from_csv"]);
 const PDF_LIB_SINGLE_SLOT = selectPdfLibIsolationMode() === "worker_thread";
+// A call that cannot get a worker slot while a background task works was
+// blocked by that task: pdf-lib's mutation slot, or the one PDF.js slot that a
+// long Markdown conversion holds.
+const BACKGROUND_SLOT_REASONS = new Set(["mutation_concurrency_limit", "worker_queue_timeout", "worker_queue_limit"]);
+
+// Unset, empty or not a number: the default, so a typo never promotes every call.
+function taskPromoteAfterMs(value) {
+  const parsed = typeof value === "string" && value.trim() !== "" ? Number(value) : NaN;
+  return Number.isFinite(parsed) ? Math.min(10_000, Math.max(0, parsed)) : 1500;
+}
+
 const taskStore = createTaskStore({
-  promoteAfterMs: Math.min(10_000, Math.max(0, Number(process.env.PDF_TOOLS_TASK_PROMOTE_AFTER_MS ?? 1500) || 0)),
+  promoteAfterMs: taskPromoteAfterMs(process.env.PDF_TOOLS_TASK_PROMOTE_AFTER_MS),
 });
 
 // Runs the call, as a task when this request's client declared the Tasks

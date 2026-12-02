@@ -56,7 +56,11 @@ describe("task store", () => {
     store.cancel(second.task.taskId);
     written.resolve();
     await new Promise(resolve => setTimeout(resolve, 10));
-    expect(store.get(second.task.taskId)).toMatchObject({ status: "completed", result: { content: [{ type: "text", text: "saved" }] } });
+    expect(store.get(second.task.taskId)).toMatchObject({
+      status: "completed",
+      statusMessage: "The cancel arrived too late to stop this call, which finished; its result says what it did.",
+      result: { content: [{ type: "text", text: "saved" }] },
+    });
   });
 
   it("lets resumable work see the cancel between steps", async () => {
@@ -192,6 +196,34 @@ describe("tasks over stdio", { timeout: 120_000 }, () => {
     expect(done.result.status).toBe("cancelled");
     // Nothing at all is left behind, not even the output folder it created.
     await expect(fs.access(path.join(stateRoot, "cancelled"))).rejects.toThrow();
+  });
+
+  it("ends a cancelled Markdown conversion as cancelled, with no file written", async () => {
+    server = startPdfToolsServer({ root: ROOT, stateRoot, env: { PDF_TOOLS_TASK_PROMOTE_AFTER_MS: "0" } });
+    await server.request("server/discover", { _meta: modernMeta(TASKS) });
+    const target = path.join(stateRoot, "out.md");
+    const created = await server.request("tools/call", {
+      name: "convert_pdf_to_markdown", _meta: modernMeta(TASKS),
+      arguments: { pdf_path: path.join(stateRoot, "form.pdf"), output_path: target, start_page: 1, end_page: 4 },
+    });
+    expect(created.result).toMatchObject({ resultType: "task", status: "working" });
+    const ack = await server.request("tasks/cancel", { taskId: created.result.taskId, _meta: modernMeta(TASKS) });
+    expect(ack.error).toBeUndefined();
+    const done = await poll(created.result.taskId);
+    expect(done.result.status).toBe("cancelled");
+    expect(done.result.statusMessage).toBe("Cancelled before anything was written.");
+    await expect(fs.access(target)).rejects.toThrow();
+  });
+
+  it("keeps the default promotion delay when the setting is not a number", async () => {
+    server = startPdfToolsServer({ root: ROOT, stateRoot, env: { PDF_TOOLS_TASK_PROMOTE_AFTER_MS: "soon" } });
+    await server.request("server/discover", { _meta: modernMeta(TASKS) });
+    const quick = await server.request("tools/call", {
+      name: "convert_pdf_to_markdown", _meta: modernMeta(TASKS),
+      arguments: { pdf_path: path.join(stateRoot, "form.pdf"), start_page: 1, end_page: 1 },
+    });
+    expect(quick.result.resultType).not.toBe("task");
+    expect(quick.result.isError).not.toBe(true);
   });
 
   it("returns a quick call directly, and never a task to a client without the extension or on the 2025 revision", async () => {
