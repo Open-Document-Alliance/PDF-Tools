@@ -35,6 +35,10 @@ describe("operator elicitation example", () => {
     expect(answerPdfToolsQuestion(signature(path.join(other, "nda.pdf")), env())).toBeNull();
     expect(answerPdfToolsQuestion(signature(path.join(dir, "sub", "nda.pdf")), env())).toBeNull();
     expect(answerPdfToolsQuestion(signature(path.join(dir, "nda.pdf"), "someone-else"), env())).toBeNull();
+    // The signed copy must stay in the folder too.
+    const elsewhere = signature(path.join(dir, "nda.pdf"));
+    elsewhere.message = elsewhere.message.replace(JSON.stringify(`${path.join(dir, "nda.pdf")}.signed.pdf`), JSON.stringify(path.join(other, "signed.pdf")));
+    expect(answerPdfToolsQuestion(elsewhere, env())).toBeNull();
     // The display name is the agent's to choose, so it never decides.
     expect(answerPdfToolsQuestion(signature(path.join(dir, "nda.pdf"), "mallory", "jane-example"), env())).toBeNull();
     expect(answerPdfToolsQuestion(signature(path.join(dir, "nda.pdf")), { PDF_TOOLS_HOOK_SIGN_DIR: dir })).toBeNull();

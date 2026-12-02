@@ -346,13 +346,13 @@ resumable page jobs require [explicit adapter setup](docs/LOCAL_OCR.md).
 
 ## Automation
 
-PDF Tools asks a person before it signs a document, prepares a signing packet, or replaces an existing file, when the host supports MCP elicitation. An unattended run has no one to ask: headless `claude -p` and Agent SDK runs cancel every question, so PDF Tools signs nothing there and replaces no file other than the one document a call edits in place (for example `rotate_pdf_pages` saving over its own input), and its reply says so. To let an unattended run do these things, the operator answers the questions with a hook, within limits the operator sets. Passwords are never automated: a person enters them on PDF Tools' private page.
+PDF Tools asks a person before it signs a document, prepares a signing packet, or replaces an existing file, when the host supports MCP elicitation. An unattended run has no one to ask: headless `claude -p` and Agent SDK runs cancel every question, so PDF Tools signs nothing there and replaces no file other than the one document a call edits in place (for example `fill_pdf` saving over its own input), and its reply says so. To let an unattended run do these things, the operator answers the questions with a hook, within limits the operator sets. Passwords are never automated: a person enters them on PDF Tools' private page.
 
 [`docs/examples/pdf-tools-elicitation.mjs`](docs/examples/pdf-tools-elicitation.mjs) answers only what its settings allow and leaves everything else as a no:
 
 | Setting | Effect |
 | --- | --- |
-| `PDF_TOOLS_HOOK_SIGN_DIR` and `PDF_TOOLS_HOOK_SIGNATURE` | Confirm a signature only for a document directly inside that folder, with the saved signature of that name (its `signature_name`; a display name is not enough, since any agent can choose one). Both are required. Replacing a saved signature asks too, and the hook never answers that. |
+| `PDF_TOOLS_HOOK_SIGN_DIR` and `PDF_TOOLS_HOOK_SIGNATURE` | Confirm a signature only for a document directly inside that folder, with the signed copy saved there too, with the saved signature of that name (its `signature_name`; a display name is not enough, since any agent can choose one). Both are required. Replacing a saved signature asks too, and the hook never answers that. |
 | `PDF_TOOLS_HOOK_PREPARE_PACKETS=1` | Confirm `prepare_signing_packet` (it draws boxes and signs nothing). |
 | `PDF_TOOLS_HOOK_EXISTING_OUTPUT=new_name` or `replace` | Save beside an existing output, or replace it. Only `replace` confirms a bulk fill or split that replaces the files it lists, since those offer no new name. |
 | `PDF_TOOLS_HOOK_SERVER` | The MCP server name to answer for (default `pdf-tools`). |
