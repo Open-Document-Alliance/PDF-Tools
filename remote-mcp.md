@@ -76,6 +76,8 @@ full desktop viewer, saved extraction workspace, profiles or Lumin signing.
 
 **File uploads are held up to 2 hours for transfer, then deleted automatically.** Where the service offers the MCP Files extension, a host can upload a PDF straight to transfer storage, and a result can come back as a download. Uploaded files and download copies are held up to 2 hours for transfer, then deleted automatically. Nothing else is kept: no index of files and no copy after deletion. Files is offered on the public `/mcp` only, not on `/mcp/connect` or `/mcp/sign`. Details: [Remote Files profile](docs/REMOTE_FILES_PROFILE_2026-11-25.md).
 
+**Setting up file transfers in Claude.** Claude transfers files only for a connector added from the Connectors Directory. A connector added by its URL is not linked to the listing, so Claude sends it no files; attachments, URLs and inline PDFs still work. On Team and Enterprise plans, an Owner also turns on **File uploads to connectors**, **File downloads from connectors**, or both, under Organization settings > Connectors > File transfers. Some organizations cannot use file transfers, for example those with HIPAA settings, zero data retention, customer-managed encryption keys or an IP allowlist. See Anthropic's [connector file transfer guide](https://claude.com/docs/connectors/building/files).
+
 **The public endpoint does not know who you are.** It requires no accounts,
 API keys or sessions. Nothing associates one request with another.
 
