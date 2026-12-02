@@ -11,7 +11,9 @@
 // Instead the bundle ships the same first-party source the MCPB ships
 // (copyRuntimeSource) with package.json and package-lock.json, and
 // runtime/start.mjs installs the locked graph into ${CLAUDE_PLUGIN_DATA} on
-// first run. npm then fetches only this machine's canvas build, which is also
+// first run. Those two files ship under runtime/install/, not at the plugin
+// root: Claude Code runs its own npm install for a root package.json, which
+// would fetch every canvas build without this launcher's checks. npm then fetches only this machine's canvas build, which is also
 // what lets each supported platform work without shipping every build.
 //
 // Usage: node scripts/build-claude-plugin.mjs [output-dir] [--no-smoke] [--committed-ui] [--marketplace <owner>/<repo>[#<branch>]]
@@ -33,6 +35,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -64,6 +67,9 @@ const DESCRIPTION =
 
 // Files that are part of the plugin's own surface, not the server payload.
 const PLUGIN_SURFACE = new Set([".claude-plugin", ".mcp.json", "hooks", "skills", "runtime", "README.md", "assets"]);
+// Payload files shipped away from the path the launcher copies them to.
+export const INSTALL_DIR = "runtime/install";
+const RELOCATED = Object.freeze(["package.json", "package-lock.json"]);
 
 // Directory limits from https://claude.com/docs/plugins/pre-submission-checklist.md
 const LIMITS = Object.freeze({
@@ -174,8 +180,11 @@ export function directoryCheck(pluginDir) {
   const readme = readFileSync(path.join(pluginDir, "README.md"), "utf8").replace(/```[\s\S]*?```/g, "");
   const words = readme.split(/\s+/).filter(Boolean).length;
   if (words < 40) blocks.push(`README has ${words} words outside code blocks (needs 40)`);
-  if (existsSync(path.join(pluginDir, "package.json")) && existsSync(path.join(pluginDir, "package-lock.json"))) {
-    held.push("package.json beside package-lock.json (dependencies install from a lockfile)");
+  if (existsSync(path.join(pluginDir, "package.json"))) {
+    blocks.push(`package.json at the plugin root: Claude Code would run its own dependency install; ship it under ${INSTALL_DIR}/`);
+  }
+  if (existsSync(path.join(pluginDir, INSTALL_DIR, "package.json")) && existsSync(path.join(pluginDir, INSTALL_DIR, "package-lock.json"))) {
+    held.push(`${INSTALL_DIR}/package.json beside package-lock.json (the launcher installs dependencies from the lockfile)`);
   }
   return { blocks, held, files: files.length };
 }
@@ -298,6 +307,13 @@ async function main() {
     const payloadFiles = walk(stage).filter(rel => !PLUGIN_SURFACE.has(rel.split("/")[0]));
     rmSync(path.join(stage, "README.md"), { force: true });
     const payload = payloadFiles.filter(rel => rel !== "README.md").map(rel => ({ path: rel, sha256: sha256File(path.join(stage, rel)) }));
+    mkdirSync(path.join(stage, ...INSTALL_DIR.split("/")), { recursive: true });
+    for (const rel of RELOCATED) {
+      const entry = payload.find(item => item.path === rel);
+      if (!entry) throw new Error(`the payload has no ${rel}`);
+      entry.from = `${INSTALL_DIR}/${rel}`;
+      renameSync(path.join(stage, rel), path.join(stage, ...entry.from.split("/")));
+    }
     const digest = createHash("sha256").update(JSON.stringify(payload)).digest("hex");
 
     mkdirSync(path.join(stage, ".claude-plugin"));
@@ -305,7 +321,6 @@ async function main() {
     writeFileSync(path.join(stage, ".mcp.json"), `${JSON.stringify(mcpConfig(), null, 2)}\n`);
     mkdirSync(path.join(stage, "hooks"));
     writeFileSync(path.join(stage, "hooks", "hooks.json"), `${JSON.stringify(hooksConfig(), null, 2)}\n`);
-    mkdirSync(path.join(stage, "runtime"));
     cpSync(path.join(CLAUDE_SOURCE, "runtime", "start.mjs"), path.join(stage, "runtime", "start.mjs"));
     writeFileSync(path.join(stage, "runtime", "payload.json"), `${JSON.stringify({ version: 1, plugin: version, digest, files: payload }, null, 2)}\n`);
     mkdirSync(path.join(stage, "skills", "pdf-tools"), { recursive: true });
