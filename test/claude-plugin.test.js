@@ -8,7 +8,7 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,6 +24,15 @@ import {
   pluginManifest,
   pluginReadme,
 } from "../scripts/build-claude-plugin.mjs";
+import {
+  DIRECTORY_BRANCH,
+  MARKETPLACE_SOURCE,
+  PLUGIN_PATH,
+  distributionReadme,
+  marketplaceManifest,
+  parsePublishArgs,
+  shippedFingerprint,
+} from "../scripts/publish-claude-plugin.mjs";
 import { REVIEWED_CANVAS, acquireLock, hostCanvasPackage, npmCli, releaseLock, takeOverStaleLock, unreviewedCanvas } from "../scripts/claude-plugin/runtime/start.mjs";
 
 const REPO_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -75,8 +84,18 @@ describe("Claude plugin config", () => {
     expect(() => pluginReadme(source, "not a repo")).toThrow(/<owner>\/<repo>/);
   });
 
+  it("names a marketplace on a branch other than the default one", () => {
+    const source = "# PDF Tools\n\nIntro.\n\n## What you get\n\nText.\n";
+    expect(pluginReadme(source, "Example-Org/example-plugins#claude-directory")).toMatch(/--marketplace Example-Org\/example-plugins#claude-directory\n/);
+    expect(pluginReadme(source, "Example-Org/example-plugins#release/v1.2")).toMatch(/#release\/v1\.2\n/);
+    for (const bad of ["Org/repo#", "Org/repo#a b", "Org/repo#a//b", "Org/repo#/a"]) {
+      expect(() => pluginReadme(source, bad)).toThrow(/<owner>\/<repo>#<branch>/);
+    }
+  });
+
   it("reads the output folder, --no-smoke and --marketplace in any order", () => {
-    expect(parseBuildArgs(["out", "--no-smoke"])).toMatchObject({ outputDir: path.resolve("out"), smoke: false, marketplace: null });
+    expect(parseBuildArgs(["out", "--no-smoke"])).toMatchObject({ outputDir: path.resolve("out"), smoke: false, marketplace: null, committedUi: false });
+    expect(parseBuildArgs(["--committed-ui"])).toMatchObject({ committedUi: true });
     expect(parseBuildArgs(["--marketplace", "Org/repo", "out"])).toMatchObject({ outputDir: path.resolve("out"), smoke: true, marketplace: "Org/repo" });
     expect(parseBuildArgs([]).outputDir).toMatch(/dist-plugin[\\/]claude-pdf-tools$/);
     expect(() => parseBuildArgs(["--marketplace"])).toThrow(/needs <owner>\/<repo>/);
@@ -127,6 +146,62 @@ function launch(root, dataDir, args = []) {
     timeout: 60000,
   });
 }
+
+describe("Claude plugin publishing", () => {
+  it("lists the plugin from a permanent folder of the claude-directory branch", () => {
+    expect(DIRECTORY_BRANCH).toBe("claude-directory");
+    expect(PLUGIN_PATH).toBe("plugins/pdf-tools");
+    // The checklist: folders on the plugin path use letters, digits, dots, hyphens and underscores.
+    for (const folder of PLUGIN_PATH.split("/")) expect(folder).toMatch(/^[A-Za-z0-9._-]+$/);
+    expect(MARKETPLACE_SOURCE).toBe("Open-Document-Alliance/pdf-tools-plugin#claude-directory");
+    const market = marketplaceManifest(pluginManifest("1.0.0"));
+    expect(market.name).toMatch(/^[A-Za-z0-9][A-Za-z0-9._-]*$/);
+    expect(market.name).not.toMatch(/claude|anthropic/);
+    expect(market.owner.name).toBe("Open Document Alliance");
+    expect(market.plugins).toEqual([expect.objectContaining({ name: "pdf-tools", source: "./plugins/pdf-tools" })]);
+    // plugin.json carries the version; a second one in the entry draws a validate warning.
+    expect(market.plugins[0]).not.toHaveProperty("version");
+    expect(distributionReadme()).toContain(`/plugin install pdf-tools --marketplace ${MARKETPLACE_SOURCE}`);
+  });
+
+  it("treats a version-only change as nothing to publish", () => {
+    const root = tempDir("pdf-tools-publish-");
+    const write = (rel, text) => {
+      mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+      writeFileSync(path.join(root, rel), text);
+    };
+    write("plugins/pdf-tools/.claude-plugin/plugin.json", JSON.stringify({ name: "pdf-tools", version: "0.16.0-post.1" }));
+    write("plugins/pdf-tools/runtime/payload.json", JSON.stringify({ version: 1, plugin: "0.16.0-post.1", digest: "a" }));
+    write("plugins/pdf-tools/server/index.js", "one");
+    write("PROVENANCE.md", "built from 1");
+    const first = shippedFingerprint(root);
+    write("plugins/pdf-tools/.claude-plugin/plugin.json", JSON.stringify({ name: "pdf-tools", version: "0.16.0-post.2" }));
+    write("plugins/pdf-tools/runtime/payload.json", JSON.stringify({ version: 1, plugin: "0.16.0-post.2", digest: "a" }));
+    write("PROVENANCE.md", "built from 2");
+    expect(shippedFingerprint(root)).toBe(first);
+    write("plugins/pdf-tools/runtime/payload.json", JSON.stringify({ version: 1, plugin: "0.16.0-post.2", digest: "b" }));
+    expect(shippedFingerprint(root)).not.toBe(first);
+    write("plugins/pdf-tools/runtime/payload.json", JSON.stringify({ version: 1, plugin: "0.16.0-post.2", digest: "a" }));
+    expect(shippedFingerprint(root)).toBe(first);
+    if (process.platform !== "win32") {
+      chmodSync(path.join(root, "plugins/pdf-tools/server/index.js"), 0o755);
+      expect(shippedFingerprint(root)).not.toBe(first);
+      chmodSync(path.join(root, "plugins/pdf-tools/server/index.js"), 0o644);
+      expect(shippedFingerprint(root)).toBe(first);
+    }
+    write("plugins/pdf-tools/server/index.js", "two");
+    expect(shippedFingerprint(root)).not.toBe(first);
+  });
+
+  it("reads the checkout, --push and --plugin", () => {
+    expect(parsePublishArgs(["co"])).toMatchObject({ checkout: path.resolve("co"), push: false });
+    expect(parsePublishArgs(["--push", "co", "--plugin", "built"])).toMatchObject({ checkout: path.resolve("co"), plugin: path.resolve("built"), push: true });
+    expect(parsePublishArgs(["co"]).plugin).toMatch(/dist-plugin[\\/]claude-pdf-tools$/);
+    expect(() => parsePublishArgs([])).toThrow(/usage/);
+    expect(() => parsePublishArgs(["co", "--plugin"])).toThrow(/--plugin needs/);
+    expect(() => parsePublishArgs(["co", "--force"])).toThrow(/unknown option/);
+  });
+});
 
 describe("Claude plugin launcher helpers", () => {
   it("takes over a lock whose installer has died, and waits on a live one", () => {
