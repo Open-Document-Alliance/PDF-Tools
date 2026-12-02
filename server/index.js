@@ -8524,7 +8524,10 @@ async function callTool(request) {
   // A call turned away for want of a worker slot fails as a resource limit,
   // whether the tool threw it or made it its own result. When a background
   // task holds that slot, say so instead of blaming the PDF.
-  if (result?.isError === true && trace.reason !== null) result = backgroundBusyResult(trace.reason) ?? result;
+  if (result?.isError === true && trace.reason !== null) {
+    const busy = backgroundBusyMessage(trace.reason);
+    if (busy) result = withBusyExplanation(result, busy);
+  }
   return validateStructuredToolResult(request.params.name, result);
 }
 
@@ -8929,14 +8932,15 @@ async function confirmBeforeCall(name, args, session) {
 }
 
 // Tools whose work can run long enough to be worth a background task, with
-// the worker pool each one uses, so a refused call is told about the task that
-// holds its pool and no other. convert_pdf_to_markdown reads at most 10 pages
-// per call, so it rarely needs a task; it is eligible for the dense pages that do.
+// the worker pool each one holds, so a refused call is told about the task that
+// holds its pool and no other. The OCR tools render in the OCR helper and hold
+// neither pool. convert_pdf_to_markdown reads at most 10 pages per call, so it
+// rarely needs a task; it is eligible for the dense pages that do.
 const TASK_TOOL_POOLS = {
   bulk_fill_from_csv: "pdf-lib",
   convert_pdf_to_markdown: "pdfjs",
-  propose_pdf_ocr: "pdfjs",
-  resume_pdf_ocr_job: "pdfjs",
+  propose_pdf_ocr: null,
+  resume_pdf_ocr_job: null,
 };
 const TASK_TOOL_NAMES = new Set(Object.keys(TASK_TOOL_POOLS));
 // Inside an Electron host pdf-lib has a single isolated slot; a background
@@ -8946,17 +8950,30 @@ const PDF_LIB_SINGLE_SLOT = selectPdfLibIsolationMode() === "worker_thread";
 
 const BACKGROUND_BUSY_MESSAGES = {
   "pdf-lib": "PDF Tools is finishing a background task that changes PDFs (a long bulk fill) and has no free slot for this call yet. Try again when that task completes.",
-  pdfjs: "PDF Tools is finishing a background task that reads PDFs (a long Markdown conversion or OCR job), and its PDF reader has no free slot for this call yet. Try again when that task completes.",
+  pdfjs: "PDF Tools is finishing a background task that reads PDFs (a long Markdown conversion), and its PDF reader has no free slot for this call yet. Try again when that task completes.",
 };
 
-// The busy result for a slot refusal, or null when no other task holds that
-// pool. The caller's own task (still in its grace period) does not count.
-function backgroundBusyResult(reason) {
+// The busy explanation for a slot refusal, or null when no other task holds
+// that pool. The caller's own task (still in its grace period) does not count.
+function backgroundBusyMessage(reason) {
   const pool = SLOT_REFUSAL_REASONS[reason];
   if (!pool) return null;
   const holders = taskStore.workingLabels(currentTaskId()).filter(label => TASK_TOOL_POOLS[label] === pool);
   if (holders.length === 0) return null;
-  return createTypedToolError({ message: BACKGROUND_BUSY_MESSAGES[pool], code: "tool_execution_failed" });
+  return BACKGROUND_BUSY_MESSAGES[pool];
+}
+
+// Swaps only the explanation: the tool's own structured fields (pages_read
+// and the like) and its error code stay as the tool reported them.
+function withBusyExplanation(result, message) {
+  const structured = result.structuredContent;
+  const error = structured?.error;
+  const explained = error && typeof error === "object" && typeof error.message === "string" ? { ...error, message } : error;
+  return {
+    ...result,
+    content: [{ type: "text", text: message }],
+    ...(structured && typeof structured === "object" ? { structuredContent: { ...structured, ...(explained ? { error: explained } : {}) } } : {}),
+  };
 }
 
 const taskStore = createTaskStore({

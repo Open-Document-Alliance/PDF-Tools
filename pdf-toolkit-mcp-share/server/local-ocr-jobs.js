@@ -474,10 +474,11 @@ export function createLocalOcrJobHandlers({ configuration, stateRoot, proposalSt
         const pending = job.manifest.pages.filter(page => !completed.some(item => item.page_number === page))
           .slice(0, args.max_pages ?? 1);
         let failedPage = null;
+        let stoppedAtCancel = false;
         for (const [index, page] of pending.entries()) {
           // Checkpointed pages are kept by design, so a cancelled task stops
           // between pages and the job stays resumable from the next one.
-          if (taskCancelRequested()) break;
+          if (taskCancelRequested()) { stoppedAtCancel = true; break; }
           reportTaskStatus(`Running local OCR on page ${page} (${index + 1} of ${pending.length} in this call).`);
           await assertBindings(job.manifest);
           try {
@@ -495,12 +496,15 @@ export function createLocalOcrJobHandlers({ configuration, stateRoot, proposalSt
         }
         // Cancelled before this call checkpointed any page: nothing new was
         // written, so the task reports cancelled rather than completed.
-        if (taskCancelRequested() && failedPage === null && pending.length > 0
-            && (await readCompleted(job)).length === previouslyCompleted) throw new TaskCancelledError();
+        if (stoppedAtCancel && (await readCompleted(job)).length === previouslyCompleted) throw new TaskCancelledError();
         await assertBindings(job.manifest); // Source/config drift is a refusal, not a resumable engine failure.
         completed = await readCompleted(job);
-        if (taskCancelRequested() && completed.length < job.manifest.pages.length) {
-          reportCancelOutcome(`Stopped at the cancel after saving ${completed.length - previouslyCompleted} page${completed.length - previouslyCompleted === 1 ? "" : "s"} in this call; those pages are kept and the job resumes from the next one.`);
+        // Only a call that skipped pages for the cancel says it stopped there.
+        // One that finished its pages, or failed one, keeps the late-cancel
+        // status, and its result says what happened.
+        if (stoppedAtCancel) {
+          const saved = completed.length - previouslyCompleted;
+          reportCancelOutcome(`Stopped at the cancel after saving ${saved} page${saved === 1 ? "" : "s"} in this call; those pages are kept and the job resumes from the next one.`);
         }
         if (completed.some(item => item.page_number === failedPage)) failedPage = null;
         return report(job, completed, completed.length - previouslyCompleted, failedPage);

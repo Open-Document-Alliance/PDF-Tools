@@ -295,6 +295,9 @@ describe("tasks over stdio", { timeout: 120_000 }, () => {
       expect(refused.length, name).toBeGreaterThan(0);
       for (const call of refused) {
         expect(resultText(call.result), name).toContain("finishing a background task that reads PDFs");
+        // Only the explanation changes: the tool's own fields stay.
+        expect(call.result.structuredContent.error.code, name).toBe("PDF_RESOURCE_LIMIT_EXCEEDED");
+        if (name === "read_pdf_content") expect(call.result.structuredContent, name).toHaveProperty("pages_read");
       }
       const status = await server.request("tasks/get", { taskId: task.result.taskId, _meta: modernMeta(TASKS) });
       if (status.result.status !== "working") break; // the task finished: later reads have nothing to blame
