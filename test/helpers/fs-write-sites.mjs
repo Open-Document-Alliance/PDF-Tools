@@ -110,6 +110,59 @@ function isFsModuleImport(node) {
   return target?.type === "ImportExpression" && target.source?.type === "Literal" && FS_MODULES.has(target.source.value);
 }
 
+// Ways to reach fs that this scanner cannot classify: a computed member
+// (fs[name]), .call/.apply/.bind on an fs method, process.getBuiltinModule, a
+// createRequire require() that loads fs or a module named at run time, and
+// other fs libraries. The guard refuses them outright. (createRequire itself
+// is fine: the server uses it to load package code.)
+const OTHER_FS_LIBRARIES = new Set(["graceful-fs", "fs-extra", "original-fs", "node:original-fs"]);
+
+export function fsEscapes(source, file) {
+  const ast = parseAst(source);
+  const fsNames = new Set(FS_PARAMETERS);
+  const escapes = [];
+  for (const statement of ast.body) {
+    if (statement.type !== "ImportDeclaration") continue;
+    if (OTHER_FS_LIBRARIES.has(statement.source.value)) escapes.push(`${file}: imports ${statement.source.value}`);
+    if (!FS_MODULES.has(statement.source.value)) continue;
+    for (const specifier of statement.specifiers) {
+      if (specifier.type !== "ImportSpecifier" || (specifier.imported.name ?? specifier.imported.value) === "promises") fsNames.add(specifier.local.name);
+    }
+  }
+  const requireNames = new Set();
+  walk(ast, node => {
+    if (node.type === "VariableDeclarator" && node.id.type === "Identifier" && node.init?.type === "CallExpression"
+        && (node.init.callee.name === "createRequire" || node.init.callee.property?.name === "createRequire")) {
+      requireNames.add(node.id.name);
+    }
+  });
+  walk(ast, node => {
+    if (node.type === "CallExpression" && node.callee.type === "Identifier" && requireNames.has(node.callee.name)) {
+      const target = node.arguments[0];
+      if (target?.type !== "Literal" || typeof target.value !== "string") escapes.push(`${file}: ${node.callee.name}() of a module named at run time`);
+      else if (FS_MODULES.has(target.value) || OTHER_FS_LIBRARIES.has(target.value)) escapes.push(`${file}: ${node.callee.name}(${JSON.stringify(target.value)})`);
+    }
+    if (node.type === "MemberExpression" && node.computed && fsNames.has(rootName(node.object) ?? "")
+        && node.object.type === "Identifier") {
+      escapes.push(`${file}: computed member on ${node.object.name}`);
+    }
+    if (node.type === "MemberExpression" && !node.computed && ["call", "apply", "bind"].includes(node.property.name)
+        && node.object.type === "MemberExpression" && WRITE_METHODS.has(node.object.property?.name)
+        && fsNames.has(rootName(node.object) ?? "")) {
+      escapes.push(`${file}: ${node.object.property.name}.${node.property.name}`);
+    }
+    if (node.type === "CallExpression") {
+      const callee = node.callee;
+      const name = callee.type === "Identifier" ? callee.name : callee.type === "MemberExpression" && !callee.computed ? callee.property.name : null;
+      if (name === "getBuiltinModule") escapes.push(`${file}: ${name}`);
+    }
+    if (node.type === "ImportExpression" && node.source?.type === "Literal" && OTHER_FS_LIBRARIES.has(node.source.value)) {
+      escapes.push(`${file}: import(${node.source.value})`);
+    }
+  });
+  return escapes;
+}
+
 export function fsWriteSites(source, file) {
   const ast = parseAst(source);
   const known = moduleKnowledge(ast);
@@ -172,4 +225,34 @@ export function fsWriteSites(source, file) {
     sites.push({ file, scope: caseLabel ? `${scope}[${caseLabel}]` : scope, call: method });
   });
   return sites;
+}
+
+// Every local module the server can load: each .js in server/, and every
+// relative module they import, statically or with a literal import(), followed
+// to the end. Paths are relative to `root`.
+export async function serverModuleGraph(root, { readFile, exists }) {
+  const pathModule = await import("node:path");
+  const fsModule = await import("node:fs/promises");
+  const seen = new Set();
+  const queue = (await fsModule.readdir(pathModule.join(root, "server")))
+    .filter(file => /\.(m|c)?js$/.test(file)).map(file => `server/${file}`);
+  while (queue.length > 0) {
+    const relative = queue.shift();
+    if (seen.has(relative)) continue;
+    seen.add(relative);
+    const source = await readFile(pathModule.join(root, relative));
+    const ast = parseAst(source);
+    const specifiers = [];
+    walk(ast, node => {
+      if ((node.type === "ImportDeclaration" || node.type === "ExportNamedDeclaration" || node.type === "ExportAllDeclaration")
+          && node.source?.type === "Literal") specifiers.push(node.source.value);
+      if (node.type === "ImportExpression" && node.source?.type === "Literal") specifiers.push(node.source.value);
+    });
+    for (const specifier of specifiers) {
+      if (typeof specifier !== "string" || !specifier.startsWith(".")) continue;
+      const target = pathModule.normalize(pathModule.join(pathModule.dirname(relative), specifier));
+      if (await exists(pathModule.join(root, target))) queue.push(target);
+    }
+  }
+  return [...seen].sort();
 }

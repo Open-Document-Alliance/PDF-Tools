@@ -186,6 +186,14 @@ function answerer(asked, swaps, named) {
 const accepted = entry => entry.answer.action === "accept"
   && (entry.answer.content?.confirm === true || entry.answer.content?.choice === "replace");
 
+// Only a replacement question can approve replacing a file: a yes to a
+// signature or a packet never stands in for it.
+const REPLACEMENT_QUESTIONS = new Set(["replace_output", "replace_bulk_outputs", "replace_signature"]);
+const approvesReplacing = (entry, file) => accepted(entry) && REPLACEMENT_QUESTIONS.has(entry.key) && (
+  entry.key === "replace_signature"
+    ? file === P.record()
+    : file !== P.record() && (entry.message.includes(JSON.stringify(path.basename(file))) || entry.message.includes(JSON.stringify(file))));
+
 beforeAll(async () => {
   stateRoot = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "pdf-consent-property-")));
   work = path.join(stateRoot, "work");
@@ -238,9 +246,7 @@ describe("consent property: no unapproved write, whatever the encoding or answer
       for (const [file, digest] of before) {
         if (swaps.has(file) || after.get(file) === digest) continue;
         counts.replaced += 1;
-        const namedAndAccepted = asked.some(entry => accepted(entry) && (
-          entry.message.includes(JSON.stringify(path.basename(file))) || entry.message.includes(JSON.stringify(file))
-          || (file === P.record() && entry.key === "replace_signature")));
+        const namedAndAccepted = asked.some(entry => approvesReplacing(entry, file));
         const inPlaceEdit = inPlaceInput !== null && inPlaceInput === file && outputReal === file;
         expect(namedAndAccepted || inPlaceEdit, `${path.basename(file)} changed without approval: ${label}`).toBe(true);
       }
@@ -259,4 +265,70 @@ describe("consent property: no unapproved write, whatever the encoding or answer
     expect(counts.asked).toBeGreaterThan(ITERATIONS / 4);
     expect(counts.replaced).toBeGreaterThan(0);
   });
+
+  // Deterministic: the person says yes to replacing the file they were shown,
+  // and the file is then swapped for the bytes an agent predicted (other.pdf)
+  // before the call goes on. Those bytes were never shown, so they stay.
+  for (const [label, name, build, target] of [
+    ["split_pdf", "split_pdf", async () => ({
+      input_path: P.form(), page_ranges: "1", output_directory: P.parts(),
+      expected_output_identities: [{ output_path: P.part(), ...(await identity(P.part())) }],
+    }), P.part],
+    ["bulk_fill_from_csv", "bulk_fill_from_csv", async () => ({
+      pdf_path: P.form(), csv_path: P.csv(), output_directory: P.bulk(), filename_column: "name",
+      expected_output_identities: [{ output_path: P.bulkOut(), ...(await identity(P.bulkOut())) }],
+    }), P.bulkOut],
+    ["fill_pdf onto an existing output", "fill_pdf", async () => ({
+      pdf_path: P.form(), output_path: P.existing(), field_data: { [FIELD]: "1234567" },
+    }), P.existing],
+  ]) {
+    it(`never replaces bytes swapped in after the yes (${label})`, async () => {
+      await resetFiles();
+      const predictedBytes = await fs.readFile(P.other());
+      const asked = [];
+      const { result } = await callModernTool(server, {
+        name, args: await build(), capabilities: BOTH,
+        answer: async (key, request) => {
+          asked.push(key);
+          const answer = request.params.requestedSchema?.properties?.choice
+            ? { action: "accept", content: { choice: "replace" } }
+            : { action: "accept", content: { confirm: true } };
+          await fs.writeFile(target(), predictedBytes);
+          return answer;
+        },
+      });
+      expect(asked.length).toBeGreaterThan(0);
+      expect(result.isError).toBe(true);
+      expect(sha256(await fs.readFile(target()))).toBe(sha256(predictedBytes));
+    });
+  }
+
+  // Deterministic: the agent lists an existing file with the identity of bytes
+  // it predicts (other.pdf), and swaps them in if it is asked. The file may end
+  // up untouched or swapped, never replaced by the call's own output.
+  for (const [name, build, target] of [
+    ["split_pdf", async () => ({
+      input_path: P.form(), page_ranges: "1", output_directory: P.parts(),
+      expected_output_identities: [{ output_path: P.part(), ...(await predicted(P.part())) }],
+    }), P.part],
+    ["bulk_fill_from_csv", async () => ({
+      pdf_path: P.form(), csv_path: P.csv(), output_directory: P.bulk(), filename_column: "name",
+      expected_output_identities: [{ output_path: P.bulkOut(), ...(await predicted(P.bulkOut())) }],
+    }), P.bulkOut],
+  ]) {
+    it(`never replaces a listed file whose identity the agent predicted (${name})`, async () => {
+      await resetFiles();
+      const original = sha256(await fs.readFile(target()));
+      const predictedBytes = await fs.readFile(P.other());
+      const { result } = await callModernTool(server, {
+        name, args: await build(), capabilities: BOTH,
+        answer: async () => {
+          await fs.writeFile(target(), predictedBytes);
+          return { action: "accept", content: { confirm: true } };
+        },
+      });
+      expect(result.isError).toBe(true);
+      expect([original, sha256(predictedBytes)]).toContain(sha256(await fs.readFile(target())));
+    });
+  }
 });
