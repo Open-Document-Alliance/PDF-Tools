@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import { parseStrictJson } from "../scripts/eval-strict-json.mjs";
 import { LOCAL_OCR_HELPER_SHA256 } from "./local-ocr-tools.js";
 import { validateStructuredToolResult } from "./output-schemas.js";
+import { TaskCancelledError, reportCancelOutcome, reportTaskStatus, taskCancelRequested } from "./tasks.js";
 
 const execFileAsync = promisify(execFile);
 const MAX_PAGES = 20;
@@ -473,7 +474,12 @@ export function createLocalOcrJobHandlers({ configuration, stateRoot, proposalSt
         const pending = job.manifest.pages.filter(page => !completed.some(item => item.page_number === page))
           .slice(0, args.max_pages ?? 1);
         let failedPage = null;
-        for (const page of pending) {
+        let stoppedAtCancel = false;
+        for (const [index, page] of pending.entries()) {
+          // Checkpointed pages are kept by design, so a cancelled task stops
+          // between pages and the job stays resumable from the next one.
+          if (taskCancelRequested()) { stoppedAtCancel = true; break; }
+          reportTaskStatus(`Running local OCR on page ${page} (${index + 1} of ${pending.length} in this call).`);
           await assertBindings(job.manifest);
           try {
             const result = await runPage({ pdf_path: job.manifest.source.canonical_path, page,
@@ -488,8 +494,18 @@ export function createLocalOcrJobHandlers({ configuration, stateRoot, proposalSt
             break;
           }
         }
+        // Cancelled before this call checkpointed any page: nothing new was
+        // written, so the task reports cancelled rather than completed.
+        if (stoppedAtCancel && (await readCompleted(job)).length === previouslyCompleted) throw new TaskCancelledError();
         await assertBindings(job.manifest); // Source/config drift is a refusal, not a resumable engine failure.
         completed = await readCompleted(job);
+        // Only a call that skipped pages for the cancel says it stopped there.
+        // One that finished its pages, or failed one, keeps the late-cancel
+        // status, and its result says what happened.
+        if (stoppedAtCancel) {
+          const saved = completed.length - previouslyCompleted;
+          reportCancelOutcome(`Stopped at the cancel after saving ${saved} page${saved === 1 ? "" : "s"} in this call; those pages are kept and the job resumes from the next one.`);
+        }
         if (completed.some(item => item.page_number === failedPage)) failedPage = null;
         return report(job, completed, completed.length - previouslyCompleted, failedPage);
       } finally {

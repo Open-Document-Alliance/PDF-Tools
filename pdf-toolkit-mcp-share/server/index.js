@@ -3,6 +3,7 @@
 import {
   ProtocolError as McpError,
   ProtocolErrorCode as ErrorCode,
+  MissingRequiredClientCapabilityError,
   ResourceNotFoundError,
   Server,
   isInputRequiredResult,
@@ -96,9 +97,23 @@ import {
   runPdfLibInspection as runIsolatedPdfLibInspection,
   inspectHostPdfBytes,
   runPdfLibMutation as runIsolatedPdfLibMutation,
+  selectPdfLibIsolationMode,
   terminateAllPdfLibMutations,
 } from "./pdf-lib-subprocess.js";
 import { createPrivatePdfCredentials } from "./private-pdf-credentials.js";
+import { SLOT_REFUSAL_REASONS, traceSlotRefusals } from "./slot-refusals.js";
+import {
+  TASKS_EXTENSION,
+  TaskCancelledError,
+  createTaskStore,
+  currentTaskId,
+  taskPromoteAfterMs,
+  currentTaskSignal,
+  reportTaskStatus,
+  taskCancelRequested,
+  taskCheckpoint,
+  taskParams,
+} from "./tasks.js";
 import {
   assertApprovedOutputs,
   assertApprovedPacket,
@@ -639,6 +654,7 @@ import {
   applyMergeDescriptiveMetadataConsensus,
   recoverPdfOutputTransactions,
   writePdfOutputAtomic,
+  createTrackedOutputDirectory,
   writePdfOutputsAtomic,
   MIN_TEXT_CHARS_WITH_IMAGES,
   openVerifiedRegularFile,
@@ -5479,10 +5495,16 @@ async function handleToolCall(request) {
         };
         const csvContent = await fs.readFile(resolvedCsvPath, 'utf8');
         const records = parseCSV(csvContent);
+        reportTaskStatus(`Filling ${records.length} row${records.length === 1 ? "" : "s"} from the CSV in one isolated pass.`);
         
-        // Ensure output directory exists
-        await fs.mkdir(resolvedOutputDir, { recursive: true });
-        
+        // Ensure output directory exists. A cancelled task removes the folders
+        // it created (server/helpers.js createTrackedOutputDirectory), so a
+        // cancel leaves nothing behind, and never removes anything else.
+        const outputFolders = await createTrackedOutputDirectory(resolvedOutputDir, {
+          isAllowed: realPath => { assertPathAllowed(realPath); return true; },
+        });
+        const removeCreatedDirs = () => outputFolders.removeCreated();
+
         const pendingOutputs = [];
         const outputPaths = new Set();
         for (let i = 0; i < records.length; i++) {
@@ -5508,39 +5530,65 @@ async function handleToolCall(request) {
         );
         let bulkSaveMode = "rewrite";
         let bulkHistoryKept = [];
-        const results = await runPdfLibMutation({
-          operation: "bulk_fill_from_csv",
-          sources: [bindRecoveredMutationSource(recoveredInput)],
-          password,
-          force_xfa: force_xfa === true,
-          options: { records },
-        }, async ({ result, outputs, atomicTransition }) => {
-          if (outputs.length !== pendingOutputs.length || result.rows.length !== pendingOutputs.length) {
-            throw new Error("Bulk fill worker returned an incomplete batch.");
+        // In a task, a cancel stops the isolated worker early, but only until
+        // the commit starts: from then on the batch finishes or rolls back.
+        const taskSignal = currentTaskSignal();
+        const workerAbort = new AbortController();
+        let commitStarted = false;
+        const onTaskCancel = () => { if (!commitStarted) workerAbort.abort(); };
+        taskSignal?.addEventListener("abort", onTaskCancel, { once: true });
+        let results;
+        try {
+          // A cancel that came before the listener: do not start the worker.
+          if (taskSignal?.aborted) throw new TaskCancelledError();
+          results = await runPdfLibMutation({
+            operation: "bulk_fill_from_csv",
+            sources: [bindRecoveredMutationSource(recoveredInput)],
+            password,
+            force_xfa: force_xfa === true,
+            options: { records },
+          }, async ({ result, outputs, atomicTransition }) => {
+            if (outputs.length !== pendingOutputs.length || result.rows.length !== pendingOutputs.length) {
+              throw new Error("Bulk fill worker returned an incomplete batch.");
+            }
+            bulkSaveMode = result.save_mode;
+            bulkHistoryKept = result.history_kept_fields ?? [];
+            if (pendingOutputs.length === 0) return [];
+            const atomicEntries = pendingOutputs.map((entry, index) => ({
+              ...entry,
+              produceBytes: outputs[index].readBytes,
+            }));
+            // Last point before any output exists: a cancelled task stops here
+            // and writes nothing. The batch commits atomically after it.
+            taskCheckpoint();
+            commitStarted = true;
+            reportTaskStatus(`Writing ${atomicEntries.length} filled PDF${atomicEntries.length === 1 ? "" : "s"}.`);
+            const committedOutputs = await writePdfOutputsAtomic(atomicEntries, {
+                onTransition: atomicTransition,
+                assertPathAllowed,
+                validateInitialTargets: rejectOutputAliasesToProtectedInputs([
+                  templateFileIdentity,
+                  csvFileIdentity,
+                ]),
+            });
+            return committedOutputs.map((committed, index) => ({
+              filename: pendingOutputs[index].filename,
+              output_path: committed.targetPath,
+              fields_filled: result.rows[index].filledFields.length,
+              errors: result.rows[index].errors,
+              status: result.rows[index].errors.length > 0 ? "warning" : "ok",
+            }));
+          }, { signal: workerAbort.signal });
+        } catch (error) {
+          if (!commitStarted && taskCancelRequested()) {
+            const left = await removeCreatedDirs();
+            throw new TaskCancelledError(left.length === 0 ? undefined
+              : `Cancelled before any PDF was written. ${left.length === 1 ? "A folder" : `${left.length} folders`} it created could not be removed and ${left.length === 1 ? "was" : "were"} left in place: ${left.map(dir => JSON.stringify(dir)).join(", ")}.`);
           }
-          bulkSaveMode = result.save_mode;
-          bulkHistoryKept = result.history_kept_fields ?? [];
-          if (pendingOutputs.length === 0) return [];
-          const atomicEntries = pendingOutputs.map((entry, index) => ({
-            ...entry,
-            produceBytes: outputs[index].readBytes,
-          }));
-          const committedOutputs = await writePdfOutputsAtomic(atomicEntries, {
-              onTransition: atomicTransition,
-              assertPathAllowed,
-              validateInitialTargets: rejectOutputAliasesToProtectedInputs([
-                templateFileIdentity,
-                csvFileIdentity,
-              ]),
-          });
-          return committedOutputs.map((committed, index) => ({
-            filename: pendingOutputs[index].filename,
-            output_path: committed.targetPath,
-            fields_filled: result.rows[index].filledFields.length,
-            errors: result.rows[index].errors,
-            status: result.rows[index].errors.length > 0 ? "warning" : "ok",
-          }));
-        });
+          throw error;
+        } finally {
+          taskSignal?.removeEventListener("abort", onTaskCancel);
+        }
 
         const bulkSaveNotice = bulkSaveMode === "incremental"
           ? "\nThe template was signed, so each fill was appended as an incremental update; in every output its signature still covers the template's original, unchanged bytes."
@@ -6306,6 +6354,7 @@ async function handleToolCall(request) {
             : null;
 
           const fileName = path.basename(resolvedPath);
+          reportTaskStatus(`Reading pages ${startPage} to ${endPage} for Markdown.`);
           const { result, source } = await runPdfjsOperation(resolvedPath, {
             operation: "extract_layout_for_markdown",
             password,
@@ -6333,11 +6382,14 @@ async function handleToolCall(request) {
             allowHeaderlessTables,
           });
           const pagesNeedingVision = deriveMarkdownVisionRouting(layout);
+          // A cancelled task stops here, with or without a file to write.
+          taskCheckpoint();
 
           let savedOutput = null;
           if (outputBinding) {
             await assertBoundOutputParent(outputBinding);
             const markdownBytes = Buffer.from(rendered.markdown, "utf8");
+            taskCheckpoint();
             savedOutput = await commitMarkdownOutputInAnchoredProcess({
               outputBinding,
               markdownBytes,
@@ -6401,6 +6453,8 @@ async function handleToolCall(request) {
             structuredContent: payload,
           };
         } catch (error) {
+          // A cancelled task must stay a cancel, not become a conversion error.
+          if (error instanceof TaskCancelledError) throw error;
           if (error?.code === PDF_RESOURCE_LIMIT_CODE) throw error;
           if (["PASSWORD_REQUIRED", "PASSWORD_INCORRECT"].includes(error?.code)) {
             return {
@@ -8455,6 +8509,7 @@ async function handleToolCall(request) {
         throw new Error(`Unknown tool: ${name}`);
     }
   } catch (error) {
+    if (error instanceof TaskCancelledError) throw error;
     error = passwordlessReadError(error);
     let errorCode = error?.code === "path_policy_denied"
       ? "path_policy_denied"
@@ -8490,7 +8545,16 @@ async function handleToolCall(request) {
 }
 
 async function callTool(request) {
-  return validateStructuredToolResult(request.params.name, await handleToolCall(request));
+  const { trace, promise } = traceSlotRefusals(() => handleToolCall(request));
+  let result = await promise;
+  // A call turned away for want of a worker slot fails as a resource limit,
+  // whether the tool threw it or made it its own result. When a background
+  // task holds that slot, say so instead of blaming the PDF.
+  if (result?.isError === true && trace.reason !== null) {
+    const busy = backgroundBusyMessage(trace.reason);
+    if (busy) result = withBusyExplanation(result, busy);
+  }
+  return validateStructuredToolResult(request.params.name, result);
 }
 
 // ---------------------------------------------------------------------------
@@ -8972,7 +9036,75 @@ async function confirmBeforeCall(name, args, session) {
   };
 }
 
-async function callToolWithConsent(request, ctx, server) {
+// Tools whose work can run long enough to be worth a background task, with
+// the worker pool each one holds, so a refused call is told about the task that
+// holds its pool and no other. The OCR tools render in the OCR helper and hold
+// neither pool. convert_pdf_to_markdown reads at most 10 pages per call, so it
+// rarely needs a task; it is eligible for the dense pages that do.
+const TASK_TOOL_POOLS = {
+  bulk_fill_from_csv: "pdf-lib",
+  convert_pdf_to_markdown: "pdfjs",
+  propose_pdf_ocr: null,
+  resume_pdf_ocr_job: null,
+};
+const TASK_TOOL_NAMES = new Set(Object.keys(TASK_TOOL_POOLS));
+// Inside an Electron host pdf-lib has a single isolated slot; a background
+// bulk fill would hold it while the client goes on calling other tools.
+const PDF_LIB_TASK_TOOLS = new Set(Object.keys(TASK_TOOL_POOLS).filter(name => TASK_TOOL_POOLS[name] === "pdf-lib"));
+const PDF_LIB_SINGLE_SLOT = selectPdfLibIsolationMode() === "worker_thread";
+
+const BACKGROUND_BUSY_MESSAGES = {
+  "pdf-lib": "PDF Tools is finishing a background task that changes PDFs (a long bulk fill) and has no free slot for this call yet. Try again when that task completes.",
+  pdfjs: "PDF Tools is finishing a background task that reads PDFs (a long Markdown conversion), and its PDF reader has no free slot for this call yet. Try again when that task completes.",
+};
+
+// The busy explanation for a slot refusal, or null when no other task holds
+// that pool. The caller's own task (still in its grace period) does not count.
+function backgroundBusyMessage(reason) {
+  const pool = SLOT_REFUSAL_REASONS[reason];
+  if (!pool) return null;
+  const holders = taskStore.workingLabels(currentTaskId()).filter(label => TASK_TOOL_POOLS[label] === pool);
+  if (holders.length === 0) return null;
+  return BACKGROUND_BUSY_MESSAGES[pool];
+}
+
+// Swaps only the explanation: the tool's own structured fields (pages_read
+// and the like) and its error code stay as the tool reported them.
+function withBusyExplanation(result, message) {
+  const structured = result.structuredContent;
+  const error = structured?.error;
+  const explained = error && typeof error === "object" && typeof error.message === "string" ? { ...error, message } : error;
+  return {
+    ...result,
+    content: [{ type: "text", text: message }],
+    ...(structured && typeof structured === "object" ? { structuredContent: { ...structured, ...(explained ? { error: explained } : {}) } } : {}),
+  };
+}
+
+const taskStore = createTaskStore({
+  promoteAfterMs: taskPromoteAfterMs(process.env.PDF_TOOLS_TASK_PROMOTE_AFTER_MS),
+});
+
+// Runs the call, as a task when this request's client declared the Tasks
+// extension and the work outlasts the grace period. Returns a CallToolResult
+// or a CreateTaskResult.
+async function runToolMaybeAsTask(call, support, sessionEra, finish = result => result) {
+  const name = call.params?.name;
+  // The session's pinned era decides, not the request's envelope: a 2025
+  // session has no tasks/get to poll with.
+  if (sessionEra !== "modern" || support.era !== "modern" || !support.tasks || !TASK_TOOL_NAMES.has(name)
+      || (PDF_LIB_SINGLE_SLOT && PDF_LIB_TASK_TOOLS.has(name))) {
+    return finish(await callTool(call));
+  }
+  const outcome = await taskStore.run(name, async () => finish(await callTool(call)));
+  return outcome.task ?? outcome.result;
+}
+
+function isCreateTaskResult(result) {
+  return result?.resultType === "task" && typeof result.taskId === "string";
+}
+
+async function callToolWithConsent(request, ctx, server, sessionEra) {
   const name = request.params?.name;
   const originalArgs = request.params?.arguments;
   const support = clientElicitationSupport({ ctx, server });
@@ -8982,7 +9114,7 @@ async function callToolWithConsent(request, ctx, server) {
     // Names declared capability keys only: no parameters, paths or secrets.
     console.error(`[PDF Tools] Client capabilities: ${capabilityLine}`);
   }
-  if (!support.form && !support.url) return callTool(request);
+  if (!support.form && !support.url) return runToolMaybeAsTask(request, support, sessionEra);
   const session = createElicitationSession({ ctx, server, toolName: name, args: originalArgs, codec: elicitationStateCodec, support });
   try {
     if (name === "unlock_pdf" && support.url && originalArgs && typeof originalArgs.pdf_path === "string"
@@ -9007,9 +9139,13 @@ async function callToolWithConsent(request, ctx, server) {
     const prepared = support.form ? await confirmBeforeCall(name, originalArgs, session) : { args: originalArgs, plan: null };
     if (prepared.result) return prepared.result;
     const call = prepared.args === originalArgs ? request : { ...request, params: { ...request.params, arguments: prepared.args } };
+    // The person's choice is reported whether the result comes back now or
+    // later from tasks/get. The approved plan stays with the call, so a call
+    // that becomes a background task still writes only what it names.
     const run = work => (prepared.plan ? runWithApprovedPlan(prepared.plan, work) : work());
-    let result = await run(() => callTool(call));
-    if (prepared.note && result?.isError !== true) result = withAddedNote(result, prepared.note);
+    let result = await run(() => runToolMaybeAsTask(call, support, sessionEra,
+      done => (prepared.note && done?.isError !== true ? withAddedNote(done, prepared.note) : done)));
+    if (isCreateTaskResult(result)) return result;
     if (support.url && !PRIVATE_PDF_TOOL_NAMES.has(name) && typeof originalArgs?.pdf_path === "string" && resultNeedsPrivatePassword(result)) {
       let outcome;
       try { outcome = await askForPrivatePassword(originalArgs.pdf_path, session, ctx); }
@@ -9159,15 +9295,15 @@ function buildPdfToolsServer({ era }) {
         tools: {},
         resources: {},
         prompts: {},
-        ...(skills ? { extensions: { [SKILLS_EXTENSION]: {} } } : {}),
+        ...(era === "modern" ? { extensions: { ...(skills ? { [SKILLS_EXTENSION]: {} } : {}), [TASKS_EXTENSION]: {} } } : {}),
       },
     },
   );
 
   server.setRequestHandler("tools/list", listTools);
   server.setRequestHandler("tools/call", async (request, ctx) => {
-    const result = await callToolWithConsent(request, ctx, server);
-    if (isInputRequiredResult(result)) return result;
+    const result = await callToolWithConsent(request, ctx, server, era);
+    if (isInputRequiredResult(result) || isCreateTaskResult(result)) return result;
     return server.projectCallToolResult(result, TOOL_OUTPUT_SCHEMAS[request.params.name]);
   });
   server.setRequestHandler("resources/list", async request => {
@@ -9182,6 +9318,34 @@ function buildPdfToolsServer({ era }) {
   if (skills) {
     server.setRequestHandler("skills/list", { params: skillParams("list") }, () => skills.list());
     server.setRequestHandler("skills/get", { params: skillParams("get") }, params => skills.get(params.uri));
+  }
+  if (era === "modern") {
+    // Tasks extension (2026-07-28). A completed task's result is projected
+    // against its tool's output schema exactly as a direct result would be.
+    // The extension's methods answer only requests that declare it (-32021).
+    const requireTasks = ctx => {
+      if (!clientElicitationSupport({ ctx, server }).tasks) {
+        throw new MissingRequiredClientCapabilityError(
+          { requiredCapabilities: { extensions: { [TASKS_EXTENSION]: {} } } },
+          "This request does not declare the io.modelcontextprotocol/tasks extension.",
+        );
+      }
+    };
+    server.setRequestHandler("tasks/get", { params: taskParams() }, (params, ctx) => {
+      requireTasks(ctx);
+      const task = taskStore.get(params.taskId);
+      if (task.status !== "completed") return task;
+      const { toolName, ...shown } = task;
+      return { ...shown, result: server.projectCallToolResult(task.result, TOOL_OUTPUT_SCHEMAS[toolName]) };
+    });
+    server.setRequestHandler("tasks/cancel", { params: taskParams() }, (params, ctx) => {
+      requireTasks(ctx);
+      return taskStore.cancel(params.taskId);
+    });
+    server.setRequestHandler("tasks/update", { params: taskParams() }, (params, ctx) => {
+      requireTasks(ctx);
+      return taskStore.update(params.taskId);
+    });
   }
   server.setRequestHandler("prompts/list", listPrompts);
   server.setRequestHandler("prompts/get", getPrompt);

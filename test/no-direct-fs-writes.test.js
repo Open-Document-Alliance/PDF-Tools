@@ -15,6 +15,9 @@
 //   plugin data, OCR jobs, Lumin operations) and temporary directories it
 //   creates for one operation. None of these is a document a person asked
 //   PDF Tools to change.
+// - OWN EMPTY FOLDER: rmdir of an empty folder the same call created, when a
+//   cancel stops it before anything was written. rmdir cannot remove a file
+//   or a folder that holds one.
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,6 +28,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const PLAN_WRITER = "PLAN WRITER";
 const PRIVATE_STATE = "PRIVATE STATE";
+const OWN_EMPTY_FOLDER = "OWN EMPTY FOLDER";
 
 // [file, function[case], call, count, kind, why]
 const ALLOWED = [
@@ -43,6 +47,7 @@ const ALLOWED = [
   // index.js
   ["index.js", "handleToolCall[create_signature]", "writeFile", 1, PLAN_WRITER, "Writes the saved-signature record in the private signatures folder; replacing an existing one is checked against the approved plan first."],
   ["index.js", "handleToolCall[save_profile]", "writeFile", 1, PRIVATE_STATE, "Writes a form profile in the private profiles folder (documented: replaces a profile of the same name without asking)."],
+  ["helpers.js", "removeCreated", "rmdir", 1, OWN_EMPTY_FOLDER, "A cancelled bulk fill removes an output folder it created, only while lstat shows the same device, inode and birth time recorded at creation (not a symlink or a replacement), its real path is inside the allowed folders, and it is empty."],
   ["index.js", "main", "chmod", 1, PRIVATE_STATE, "Restricts the private profiles, signatures and backups folders to the owner."],
   ["index.js", "main", "copyFile", 1, PRIVATE_STATE, "Migrates profiles from the old private profiles folder to the current one, only where none exists yet."],
   ["index.js", "ensurePluginWorkspace", "chmodSync", 1, PRIVATE_STATE, "Restricts the plugin's private workspace folder to the owner."],
@@ -123,7 +128,7 @@ describe("no direct fs write outside the plan writers and private state", () => 
   it("lists every allowed site once, with its kind and reason", () => {
     expect(allowed.size).toBe(ALLOWED.length);
     for (const [file, scope, call, count, kind, why] of ALLOWED) {
-      expect([PLAN_WRITER, PRIVATE_STATE], `${file} ${scope} ${call}`).toContain(kind);
+      expect([PLAN_WRITER, PRIVATE_STATE, OWN_EMPTY_FOLDER], `${file} ${scope} ${call}`).toContain(kind);
       expect(Number.isInteger(count) && count > 0, `${file} ${scope} ${call}`).toBe(true);
       expect(typeof why === "string" && why.length > 20, `${file} ${scope} ${call}`).toBe(true);
     }

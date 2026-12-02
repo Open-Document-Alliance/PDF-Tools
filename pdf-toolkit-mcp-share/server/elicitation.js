@@ -64,8 +64,9 @@ export function clientElicitationSupport({ ctx, server } = {}) {
     era: modern ? "modern" : "legacy",
     form: hasElicitation && (bare || Boolean(elicitation.form)),
     url: hasElicitation && Boolean(elicitation.url),
-    tasks: Boolean(declared?.extensions && Object.hasOwn(declared.extensions, TASKS_EXTENSION))
-      || Boolean(declared?.tasks),
+    // The 2026-07-28 Tasks extension only. The 2025-11-25 core `tasks`
+    // capability is a different protocol and never gets a task here.
+    tasks: Boolean(declared?.extensions && Object.hasOwn(declared.extensions, TASKS_EXTENSION)),
   };
 }
 
