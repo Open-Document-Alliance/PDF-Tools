@@ -16,7 +16,8 @@
 //                                   Both must be set before anything is signed.
 //   PDF_TOOLS_HOOK_PREPARE_PACKETS  "1" to confirm prepare_signing_packet (draws boxes, signs nothing).
 //   PDF_TOOLS_HOOK_EXISTING_OUTPUT  "new_name" to save beside an existing output, "replace" to
-//                                   replace it. Unset: leave the existing file and write nothing.
+//                                   replace it (and to confirm a bulk fill or split that replaces
+//                                   the files it lists). Unset: leave existing files and write nothing.
 //
 // Password pages are never answered: a person enters a password, or the
 // document is unlocked some other way. PDF Tools still requires
@@ -25,7 +26,10 @@ import path from "node:path";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const SIGNATURE = /^Apply the (signature|initials) of (.+?) to (\/.*?), page \d+, with its top-left corner /;
+// PDF Tools shows the signer and the document as JSON strings, so a name
+// cannot end its quote and pose as a different document.
+const QUOTED = String.raw`"(?:[^"\\]|\\.)*"`;
+const SIGNATURE = new RegExp(String.raw`^Apply the (signature|initials) of (${QUOTED}) to (${QUOTED}), page \d+, with its top-left corner `);
 
 function sameFolder(file, folder) {
   try { return path.dirname(file) === realpathSync(folder); } catch { return false; }
@@ -43,14 +47,20 @@ export function answerPdfToolsQuestion({ serverName, message, mode, requestedSch
   }
 
   const title = properties.confirm?.title;
+  if (title === "Yes, replace it" || title === "Yes, replace them") {
+    // A bulk fill or split offers no new name: only "replace" answers it.
+    return env.PDF_TOOLS_HOOK_EXISTING_OUTPUT === "replace" ? { action: "accept", content: { confirm: true } } : null;
+  }
   if (title === "Yes, prepare this signing packet") {
     return env.PDF_TOOLS_HOOK_PREPARE_PACKETS === "1" ? { action: "accept", content: { confirm: true } } : null;
   }
   if (title === "Yes, apply this signature" || title === "Yes, apply this initials") {
     const match = SIGNATURE.exec(message ?? "");
     if (!match || !env.PDF_TOOLS_HOOK_SIGN_DIR || !env.PDF_TOOLS_HOOK_SIGNER) return null;
-    const [, , signer, document] = match;
-    if (signer !== env.PDF_TOOLS_HOOK_SIGNER || !sameFolder(document, env.PDF_TOOLS_HOOK_SIGN_DIR)) return null;
+    let signer;
+    let document;
+    try { signer = JSON.parse(match[2]); document = JSON.parse(match[3]); } catch { return null; }
+    if (signer !== env.PDF_TOOLS_HOOK_SIGNER || !path.isAbsolute(document) || !sameFolder(document, env.PDF_TOOLS_HOOK_SIGN_DIR)) return null;
     return { action: "accept", content: { confirm: true } };
   }
   return null;

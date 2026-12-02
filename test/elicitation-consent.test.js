@@ -22,6 +22,7 @@ const BOTH = { elicitation: { form: {}, url: {} } };
 const FORM_ONLY = { elicitation: {} };
 const NONE = {};
 const FIELD = "topmostSubform[0].Page1[0].EmployerID[0].f1_15[0]";
+const ONE_PIXEL_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 const fileSha = async file => sha256(await fs.readFile(file));
@@ -95,7 +96,7 @@ describe("replacing an existing output (form mode)", () => {
     expect(asked[0][0]).toBe("replace_output");
     expect(asked[0][1].method).toBe("elicitation/create");
     expect(asked[0][1].params.mode ?? "form").toBe("form");
-    expect(asked[0][1].params.message).toContain("out.pdf already exists");
+    expect(asked[0][1].params.message).toContain('"out.pdf" already exists');
     expect(rounds).toHaveLength(2);
     expect(result.isError).not.toBe(true);
     expect(resultText(result)).toContain("out.pdf already existed; the person chose to replace it.");
@@ -207,7 +208,7 @@ describe("replacing an existing output (form mode)", () => {
     };
     const asked = [];
     const cancelled = await callModernTool(server, { name: "bulk_fill_from_csv", args, capabilities: BOTH, answer: (_key, request) => { asked.push(request.params.message); return { action: "cancel" }; } });
-    expect(asked[0]).toContain("replaces 1 existing file: alpha.pdf");
+    expect(asked[0]).toContain('This bulk fill replaces 1 existing file: "alpha.pdf"');
     expect(cancelled.result.structuredContent.error.code).toBe("OUTPUT_REPLACEMENT_NOT_CONFIRMED");
     expect(resultText(cancelled.result)).toContain("Elicitation hook");
     expect(await fileSha(existing)).toBe(sha256(bytes));
@@ -252,13 +253,170 @@ describe("replacing an existing output (form mode)", () => {
     const inPlace = await callModernTool(server, { name: "fill_pdf", args: fillArgs("form.pdf"), capabilities: BOTH, answer: ask });
     expect(inPlace.rounds).toHaveLength(1);
     const form = path.join(stateRoot, "form.pdf");
-    for (const [name, args] of [
-      ["rotate_pdf_pages", { input_path: form, output_path: form, pages: [1], degrees: 90 }],
-      ["merge_pdfs", { input_paths: [form, form], output_path: form }],
-    ]) {
-      const call = await callModernTool(server, { name, args, capabilities: BOTH, answer: ask });
-      expect(call.rounds, name).toHaveLength(1);
+    const rotated = await callModernTool(server, {
+      name: "rotate_pdf_pages", args: { input_path: form, output_path: form, pages: [1], degrees: 90 }, capabilities: BOTH, answer: ask,
+    });
+    expect(rotated.rounds).toHaveLength(1);
+  });
+});
+
+// One test per way a call can write over an existing file. Each client
+// declares elicitation and cancels every question, as headless Claude Code
+// and an Agent SDK run without a handler do: the question must be asked, and
+// the file's bytes must not change.
+describe("every replacement of an existing file asks (cancel writes nothing)", () => {
+  const identityOf = async file => {
+    const bytes = await fs.readFile(file);
+    return { canonical_path: await fs.realpath(file), size_bytes: bytes.length, sha256: sha256(bytes) };
+  };
+
+  async function cancelAll(name, args) {
+    const asked = [];
+    const { result } = await callModernTool(server, {
+      name, args, capabilities: BOTH,
+      answer: (key, request) => { asked.push([key, request.params.message]); return { action: "cancel" }; },
+    });
+    return { result, asked };
+  }
+
+  for (const [label, name, build] of [
+    ["an undeclared pdf_path naming the output (rotate_pdf_pages)", "rotate_pdf_pages",
+      target => ({ input_path: path.join(stateRoot, "form.pdf"), output_path: target, pages: [1], degrees: 90, pdf_path: target })],
+    ["an undeclared input_path naming the output (fill_pdf)", "fill_pdf",
+      target => ({ ...fillArgs("out.pdf"), input_path: target })],
+    ["merging onto one of the merge's own inputs", "merge_pdfs",
+      target => ({ input_paths: [target, path.join(stateRoot, "form.pdf")], output_path: target })],
+  ]) {
+    it(`asks for ${label}`, async () => {
+      await start();
+      await discover(BOTH);
+      const { target, before } = await seedExistingOutput();
+      const args = { ...build(target), expected_output_identity: await identityOf(target) };
+      const { result, asked } = await cancelAll(name, args);
+      expect(asked.map(([key]) => key)).toEqual(["replace_output"]);
+      expect(result.structuredContent.error.code).toBe("OUTPUT_REPLACEMENT_NOT_CONFIRMED");
+      expect(await fileSha(target)).toBe(before);
+    });
+  }
+
+  it("asks before split_pdf replaces the parts listed in expected_output_identities", async () => {
+    await start();
+    await discover(BOTH);
+    const outDir = path.join(stateRoot, "parts");
+    await fs.mkdir(outDir);
+    const part = path.join(outDir, "form_pages_1-1.pdf");
+    await fs.copyFile(FW9, part);
+    await fs.appendFile(part, "\n% existing part\n");
+    const before = await fileSha(part);
+    const { result, asked } = await cancelAll("split_pdf", {
+      input_path: path.join(stateRoot, "form.pdf"), page_ranges: "1", output_directory: outDir,
+      expected_output_identities: [{ output_path: part, ...(await identityOf(part)) }],
+    });
+    expect(asked.map(([key]) => key)).toEqual(["replace_bulk_outputs"]);
+    expect(asked[0][1]).toContain('This split replaces 1 existing file: "form_pages_1-1.pdf"');
+    expect(result.structuredContent.error.code).toBe("OUTPUT_REPLACEMENT_NOT_CONFIRMED");
+    expect(await fileSha(part)).toBe(before);
+  });
+
+  it("asks before fetch_pdf_from_url overwrites the file its identity names", async () => {
+    await start();
+    await discover(BOTH);
+    const { target, before } = await seedExistingOutput("download.pdf");
+    const { result, asked } = await cancelAll("fetch_pdf_from_url", {
+      url: "http://127.0.0.1:9/download.pdf", filename: "download.pdf", destination_dir: stateRoot,
+      overwrite: true, expected_output_identity: await identityOf(target), allow_private_hosts: true,
+    });
+    expect(asked.map(([key]) => key)).toEqual(["replace_output"]);
+    expect(asked[0][1]).toContain('"download.pdf" already exists');
+    expect(asked[0][1]).toContain("Replace it with this download");
+    expect(result.structuredContent.error.code).toBe("OUTPUT_REPLACEMENT_NOT_CONFIRMED");
+    expect(await fileSha(target)).toBe(before);
+  });
+
+  describe("apply_signature onto an existing distinct output", () => {
+    const signOnto = target => ({
+      pdf_path: path.join(stateRoot, "form.pdf"), output_path: target, signature_name: "Test Signer",
+      page: 1, x: 100, y: 600, width: 150, height: 36,
+      user_intent_statement: "I, Test Signer, intend to sign this synthetic test form.",
+      user_confirmed_at: new Date().toISOString(),
+    });
+
+    async function prepare() {
+      await start();
+      await discover(BOTH);
+      const created = await callModernTool(server, {
+        name: "create_signature", args: { name: "Test Signer", display_name: "Test Signer" }, capabilities: BOTH,
+        answer: () => { throw new Error("must not ask"); },
+      });
+      expect(created.result.isError).not.toBe(true);
+      return seedExistingOutput("signed.pdf");
     }
+
+    it("writes nothing when every question is cancelled", async () => {
+      const { target, before } = await prepare();
+      const { result, asked } = await cancelAll("apply_signature", {
+        ...signOnto(target), expected_output_identity: await identityOf(target),
+      });
+      expect(asked.map(([key]) => key)).toEqual(["confirm_signature"]);
+      expect(result.structuredContent.error.code).toBe("SIGNATURE_NOT_CONFIRMED");
+      expect(await fileSha(target)).toBe(before);
+    });
+
+    it("asks about the replacement after a yes to the signature, and writes nothing on cancel", async () => {
+      const { target, before } = await prepare();
+      const asked = [];
+      const { result } = await callModernTool(server, {
+        name: "apply_signature", args: { ...signOnto(target), expected_output_identity: await identityOf(target) }, capabilities: BOTH,
+        answer: key => {
+          asked.push(key);
+          return key === "confirm_signature" ? { action: "accept", content: { confirm: true } } : { action: "cancel" };
+        },
+      });
+      expect(asked).toEqual(["confirm_signature", "replace_output"]);
+      expect(result.structuredContent.error.code).toBe("OUTPUT_REPLACEMENT_NOT_CONFIRMED");
+      expect(await fileSha(target)).toBe(before);
+    });
+
+    it("replaces the output only after a yes to both questions", async () => {
+      const { target, before } = await prepare();
+      const { result } = await callModernTool(server, {
+        name: "apply_signature", args: signOnto(target), capabilities: BOTH,
+        answer: key => (key === "confirm_signature"
+          ? { action: "accept", content: { confirm: true } }
+          : { action: "accept", content: { choice: "replace" } }),
+      });
+      expect(result.isError).not.toBe(true);
+      expect(resultText(result)).toContain("signed.pdf already existed; the person chose to replace it.");
+      expect(await fileSha(target)).not.toBe(before);
+    });
+  });
+
+  it("quotes a signer's name, so it cannot pose as the server's own text", async () => {
+    await start();
+    await discover(BOTH);
+    const forged = `Jane Q. Example" to "/elsewhere/nda.pdf\u202e`;
+    const created = await callModernTool(server, {
+      // An image signature's display name is a label only, so the signature
+      // font does not limit its characters.
+      name: "create_signature", capabilities: BOTH,
+      args: { name: "Forged Name", display_name: forged, image_data_url: `data:image/png;base64,${ONE_PIXEL_PNG}` },
+      answer: () => { throw new Error("must not ask"); },
+    });
+    expect(created.result.isError, resultText(created.result)).not.toBe(true);
+    const asked = [];
+    await callModernTool(server, {
+      name: "apply_signature", capabilities: BOTH,
+      args: {
+        pdf_path: path.join(stateRoot, "form.pdf"), output_path: path.join(stateRoot, "signed.pdf"), signature_name: "Forged Name",
+        page: 1, x: 100, y: 600, width: 150, height: 36,
+        user_intent_statement: "I, Jane Q. Example, intend to sign this synthetic test form.",
+        user_confirmed_at: new Date().toISOString(),
+      },
+      answer: (_key, request) => { asked.push(request.params.message); return { action: "cancel" }; },
+    });
+    expect(asked).toHaveLength(1);
+    const form = await fs.realpath(path.join(stateRoot, "form.pdf"));
+    expect(asked[0].startsWith(`Apply the signature of "Jane Q. Example\\" to \\"/elsewhere/nda.pdf\\u202e" to ${JSON.stringify(form)}, page 1,`)).toBe(true);
   });
 });
 

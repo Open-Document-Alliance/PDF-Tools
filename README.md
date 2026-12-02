@@ -354,7 +354,7 @@ PDF Tools asks a person before it signs a document, prepares a signing packet, o
 | --- | --- |
 | `PDF_TOOLS_HOOK_SIGN_DIR` and `PDF_TOOLS_HOOK_SIGNER` | Confirm a signature only for a document directly inside that folder, signed as that signer. Both are required. |
 | `PDF_TOOLS_HOOK_PREPARE_PACKETS=1` | Confirm `prepare_signing_packet` (it draws boxes and signs nothing). |
-| `PDF_TOOLS_HOOK_EXISTING_OUTPUT=new_name` or `replace` | Save beside an existing output, or replace it. |
+| `PDF_TOOLS_HOOK_EXISTING_OUTPUT=new_name` or `replace` | Save beside an existing output, or replace it. Only `replace` confirms a bulk fill or split that replaces the files it lists, since those offer no new name. |
 | `PDF_TOOLS_HOOK_SERVER` | The MCP server name to answer for (default `pdf-tools`). |
 
 `apply_signature` still requires `user_intent_statement` and `user_confirmed_at` from the person who asked for the signature. The hook confirms placement for a run the operator set up; it does not supply intent.

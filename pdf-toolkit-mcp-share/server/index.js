@@ -8543,16 +8543,25 @@ const loggedClientCapabilities = new Set();
 const UNLOCK_WAIT_MS = Math.min(100_000, Math.max(1000,
   Number(process.env.PDF_TOOLS_ELICITATION_UNLOCK_WAIT_MS) || 100_000));
 const UNLOCK_POLL_MS = 500;
-let replaceableOutputToolNames;
+let declaredToolArguments;
 
-async function outputReplacementTools() {
-  if (!replaceableOutputToolNames) {
+// The arguments a tool declares. Questions read only these: an argument a tool
+// does not declare is ignored by that tool, so it must not change what is asked.
+async function declaredArguments(name) {
+  if (!declaredToolArguments) {
     const { tools } = await listTools({ params: {} });
-    replaceableOutputToolNames = new Set(tools
-      .filter(tool => tool.inputSchema?.properties?.output_path && tool.inputSchema?.properties?.expected_output_identity)
-      .map(tool => tool.name));
+    declaredToolArguments = new Map(tools.map(tool => [tool.name, new Set(Object.keys(tool.inputSchema?.properties ?? {}))]));
   }
-  return replaceableOutputToolNames;
+  return declaredToolArguments.get(name) ?? new Set();
+}
+
+// Names, labels and paths in a question can come from the agent or the file
+// system. Each is shown as one JSON string, with format and separator
+// characters escaped too, so none can end the quote, break the line, reorder
+// the text, or pose as the server's own words.
+function quoted(value) {
+  return JSON.stringify(String(value))
+    .replace(/[\p{Cf}\u2028\u2029]/gu, character => `\\u${character.codePointAt(0).toString(16).padStart(4, "0")}`);
 }
 
 // A cancel can come from a person dismissing the dialog, or from a client
@@ -8668,32 +8677,37 @@ async function confirmBeforeCall(name, args, session) {
     let documentPath;
     try { documentPath = await fs.realpath(resolvePath(normalized.pdf_path)); } catch { return { args }; }
     const what = normalized.signing_mode === "initials" ? "initials" : "signature";
+    let outputPath;
+    try { outputPath = resolvePath(normalized.output_path); } catch { return { args }; }
     const answer = await session.ask("confirm_signature", {
-      message: `Apply the ${what} of ${signer} to ${documentPath}, page ${normalized.page}, `
+      message: `Apply the ${what} of ${quoted(signer)} to ${quoted(documentPath)}, page ${normalized.page}, `
         + `with its top-left corner ${formatPoints(normalized.x)} pt from the left and ${formatPoints(normalized.y)} pt from the top `
         + `(${formatPoints(normalized.width)} by ${formatPoints(normalized.height)} pt)? `
-        + `The signed copy is saved as ${resolvePath(normalized.output_path)}.`
+        + `The signed copy is saved as ${quoted(outputPath)}.`
         + `${args.allow_resign === true ? " Existing signatures in the document will no longer verify." : ""}`,
       requestedSchema: CONFIRM_SCHEMA(`Yes, apply this ${what}`),
       bind: async () => ({ document: await fileIdentity(documentPath) }),
     });
     if (answer.action === "unsupported") return { args };
-    if (answer.action === "accept" && answer.content?.confirm === true) {
-      // The yes covers the document the person was shown, not whatever is at
-      // that path by the time the tool runs.
-      const now = await fileIdentity(documentPath).catch(() => null);
-      if (answer.bound?.document && now && sameIdentity(answer.bound.document, now)) return { args };
+    if (!(answer.action === "accept" && answer.content?.confirm === true)) {
+      return {
+        result: elicitationErrorResult(name,
+          `No ${what} was applied: the person did not confirm it (${answer.action === "accept" ? "not confirmed" : answer.action}). Nothing was written.${unattendedHint(answer.action)}`,
+          "SIGNATURE_NOT_CONFIRMED"),
+      };
+    }
+    // The yes covers the document the person was shown, not whatever is at
+    // that path by the time the tool runs.
+    const now = await fileIdentity(documentPath).catch(() => null);
+    if (!(answer.bound?.document && now && sameIdentity(answer.bound.document, now))) {
       return {
         result: elicitationErrorResult(name,
           `No ${what} was applied: ${path.basename(documentPath)} changed after the person confirmed, so the confirmation no longer applies. Nothing was written.`,
           "SIGNATURE_NOT_CONFIRMED"),
       };
     }
-    return {
-      result: elicitationErrorResult(name,
-        `No ${what} was applied: the person did not confirm it (${answer.action === "accept" ? "not confirmed" : answer.action}). Nothing was written.${unattendedHint(answer.action)}`,
-        "SIGNATURE_NOT_CONFIRMED"),
-    };
+    // A yes to the signature is not a yes to replacing an existing file at the
+    // output path: that is the next question.
   }
 
   if (name === "prepare_signing_packet" && session.support.form) {
@@ -8701,7 +8715,7 @@ async function confirmBeforeCall(name, args, session) {
     const fieldCount = args.field_values && typeof args.field_values === "object" ? Object.keys(args.field_values).length : 0;
     if (typeof args.pdf_path !== "string" || typeof args.output_path !== "string") return { args };
     const listed = locations.slice(0, 10).map(location => {
-      const label = typeof location?.label === "string" && location.label ? `"${location.label}" ` : "";
+      const label = typeof location?.label === "string" && location.label ? `${quoted(location.label)} ` : "";
       const type = typeof location?.field_type === "string" ? `${location.field_type.replace(/_/g, " ")} ` : "";
       return `${type}${label}on page ${location?.page} at ${formatPoints(location?.x)}, ${formatPoints(location?.y)} pt from the top-left (${formatPoints(location?.width)} by ${formatPoints(location?.height)} pt)`;
     });
@@ -8710,7 +8724,7 @@ async function confirmBeforeCall(name, args, session) {
     let shownOutput;
     try { shownInput = resolvePath(args.pdf_path); shownOutput = resolvePath(args.output_path); } catch { return { args }; }
     const answer = await session.ask("confirm_signing_packet", {
-      message: `Prepare ${shownInput} for signing, saved as ${shownOutput}: `
+      message: `Prepare ${quoted(shownInput)} for signing, saved as ${quoted(shownOutput)}: `
         + `fill ${fieldCount} field${fieldCount === 1 ? "" : "s"} and add ${locations.length} sign-here box${locations.length === 1 ? "" : "es"}`
         + `${listed.length ? `: ${listed.join("; ")}${more}` : ""}. No signature is applied.`
         + `${args.allow_resign === true ? " Existing signatures in the document will no longer verify." : ""}`,
@@ -8726,16 +8740,22 @@ async function confirmBeforeCall(name, args, session) {
   }
 
   // Replacing a file needs a person. An agent can fetch the existing file's
-  // identity itself (get_pdf_identity), so a supplied expected_output_identity
-  // is asked about too when the client can ask; without elicitation it stays
-  // the acknowledgement it always was.
-  if (name === "bulk_fill_from_csv" && session.support.form && Array.isArray(args.expected_output_identities)
+  // identity itself (get_pdf_identity), so a supplied identity is asked about
+  // too when the client can ask; without elicitation it stays the
+  // acknowledgement it always was. Only arguments the tool declares count.
+  if (!session.support.form) return { args };
+  const declared = await declaredArguments(name);
+
+  // Several outputs at once (bulk_fill_from_csv, split_pdf): one question
+  // before any listed file is replaced.
+  if (declared.has("expected_output_identities") && Array.isArray(args.expected_output_identities)
       && args.expected_output_identities.length > 0) {
     const replacing = args.expected_output_identities.map(entry => String(entry?.output_path ?? entry?.canonical_path ?? "?"));
-    const listed = replacing.slice(0, 10).map(file => path.basename(file)).join(", ");
+    const listed = replacing.slice(0, 10).map(file => quoted(path.basename(file))).join(", ");
     const more = replacing.length > 10 ? `, and ${replacing.length - 10} more` : "";
+    const job = name === "bulk_fill_from_csv" ? "This bulk fill" : name === "split_pdf" ? "This split" : `This ${name} call`;
     const answer = await session.ask("replace_bulk_outputs", {
-      message: `This bulk fill replaces ${replacing.length} existing file${replacing.length === 1 ? "" : "s"}: ${listed}${more}. Replace them?`,
+      message: `${job} replaces ${replacing.length} existing file${replacing.length === 1 ? "" : "s"}: ${listed}${more}. Replace ${replacing.length === 1 ? "it" : "them"}?`,
       requestedSchema: CONFIRM_SCHEMA(`Yes, replace ${replacing.length === 1 ? "it" : "them"}`),
     });
     if (answer.action !== "unsupported" && !(answer.action === "accept" && answer.content?.confirm === true)) {
@@ -8748,62 +8768,83 @@ async function confirmBeforeCall(name, args, session) {
     return { args };
   }
 
-  if (session.support.form && typeof args.output_path === "string"
-      && (await outputReplacementTools()).has(name)) {
-    let target;
-    let canonical;
-    try {
-      target = resolvePath(args.output_path);
-      if (!(await fs.lstat(target)).isFile()) return { args };
-      canonical = await fs.realpath(target);
-      const inputs = [args.pdf_path, args.input_path,
-        ...(Array.isArray(args.pdf_paths) ? args.pdf_paths : []),
-        ...(Array.isArray(args.input_paths) ? args.input_paths : [])].filter(value => typeof value === "string");
-      for (const input of inputs) {
-        if (await fs.realpath(resolvePath(input)).catch(() => null) === canonical) return { args };
-      }
-    } catch {
-      return { args }; // Missing or unusable: the tool decides as before.
+  // One output: output_path, or a download told to overwrite the file its
+  // identity names.
+  const download = name === "fetch_pdf_from_url";
+  let requested;
+  if (download) {
+    if (args.overwrite !== true || typeof args.expected_output_identity?.canonical_path !== "string") return { args };
+    requested = args.expected_output_identity.canonical_path;
+  } else if (declared.has("output_path") && declared.has("expected_output_identity") && typeof args.output_path === "string") {
+    requested = args.output_path;
+  } else {
+    return { args };
+  }
+  let target;
+  let canonical;
+  try {
+    target = resolvePath(requested);
+    if (!(await fs.lstat(target)).isFile()) return { args };
+    canonical = await fs.realpath(target);
+    // Writing the result over the one document the call edits is the edit
+    // itself. A tool that takes several inputs (merge_pdfs) has no such
+    // document, so writing over any of them asks.
+    for (const key of ["pdf_path", "input_path"]) {
+      if (!declared.has(key) || typeof args[key] !== "string") continue;
+      if (await fs.realpath(resolvePath(args[key])).catch(() => null) === canonical) return { args };
     }
-    const answer = await session.ask("replace_output", {
-      message: `${path.basename(target)} already exists in ${path.dirname(target)}. Replace it with this result, or save the result under a new name?`,
-      requestedSchema: {
-        type: "object",
-        properties: {
-          choice: {
-            type: "string",
-            title: "What should PDF Tools do?",
-            oneOf: [
-              { const: "new_name", title: "Save under a new name and keep the existing file" },
-              { const: "replace", title: `Replace ${path.basename(target)}` },
-            ],
-          },
+  } catch {
+    return { args }; // Missing or unusable: the tool decides as before.
+  }
+  const shown = path.basename(target);
+  const answer = await session.ask("replace_output", {
+    message: `${quoted(shown)} already exists in ${quoted(path.dirname(target))}. Replace it with this ${download ? "download" : "result"}, or save the ${download ? "download" : "result"} under a new name?`,
+    requestedSchema: {
+      type: "object",
+      properties: {
+        choice: {
+          type: "string",
+          title: "What should PDF Tools do?",
+          oneOf: [
+            { const: "new_name", title: "Save under a new name and keep the existing file" },
+            { const: "replace", title: `Replace ${quoted(shown)}` },
+          ],
         },
-        required: ["choice"],
       },
-      bind: async () => ({ identity: await fileIdentity(canonical), alternative: await findUniquePath(target) }),
-    });
-    if (answer.action === "unsupported") return { args };
-    if (answer.action === "accept" && answer.content?.choice === "replace" && answer.bound?.identity) {
+      required: ["choice"],
+    },
+    bind: async () => ({ identity: await fileIdentity(canonical), alternative: await findUniquePath(target) }),
+  });
+  if (answer.action === "unsupported") return { args };
+  if (answer.action === "accept" && answer.content?.choice === "replace" && answer.bound?.identity) {
+    return {
+      args: {
+        ...args,
+        expected_output_identity: answer.bound.identity,
+        ...(download || name === "convert_pdf_to_markdown" ? { overwrite: true } : {}),
+      },
+      note: `${shown} already existed; the person chose to replace it.`,
+    };
+  }
+  if (answer.action === "accept" && answer.content?.choice === "new_name" && typeof answer.bound?.alternative === "string") {
+    const { expected_output_identity: _replaced, ...rest } = args;
+    if (download) {
+      // Without overwrite, a download that meets an existing name picks a free one.
       return {
-        args: { ...args, expected_output_identity: answer.bound.identity, ...(name === "convert_pdf_to_markdown" ? { overwrite: true } : {}) },
-        note: `${path.basename(target)} already existed; the person chose to replace it.`,
-      };
-    }
-    if (answer.action === "accept" && answer.content?.choice === "new_name" && typeof answer.bound?.alternative === "string") {
-      const { expected_output_identity: _replaced, ...rest } = args;
-      return {
-        args: { ...rest, output_path: answer.bound.alternative, ...(name === "convert_pdf_to_markdown" ? { overwrite: false } : {}) },
-        note: `${path.basename(target)} already existed, so the person chose a new name: the result was saved as ${path.basename(answer.bound.alternative)} and ${path.basename(target)} was left unchanged.`,
+        args: { ...rest, overwrite: false },
+        note: `${shown} already existed, so the person chose a new name: the download was saved under a free name and ${shown} was left unchanged.`,
       };
     }
     return {
-      result: elicitationErrorResult(name,
-        `Nothing was written: ${path.basename(target)} already exists and the person did not choose to replace it or save under a new name (${answer.action}).${unattendedHint(answer.action)}`,
-        "OUTPUT_REPLACEMENT_NOT_CONFIRMED"),
+      args: { ...rest, output_path: answer.bound.alternative, ...(name === "convert_pdf_to_markdown" ? { overwrite: false } : {}) },
+      note: `${shown} already existed, so the person chose a new name: the result was saved as ${path.basename(answer.bound.alternative)} and ${shown} was left unchanged.`,
     };
   }
-  return { args };
+  return {
+    result: elicitationErrorResult(name,
+      `Nothing was written: ${shown} already exists and the person did not choose to replace it or save under a new name (${answer.action}).${unattendedHint(answer.action)}`,
+      "OUTPUT_REPLACEMENT_NOT_CONFIRMED"),
+  };
 }
 
 // Tools whose work can run long enough to be worth a background task.
