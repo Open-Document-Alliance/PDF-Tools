@@ -4,7 +4,10 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createTaskStore, reportTaskStatus, taskCancelRequested, taskCheckpoint, TaskCancelledError } from "../server/tasks.js";
+import {
+  createTaskStore, currentTaskId, reportCancelOutcome, reportTaskStatus, taskCancelRequested, taskCheckpoint, TaskCancelledError, taskPromoteAfterMs,
+} from "../server/tasks.js";
+import { noteSlotRefusal, traceSlotRefusals } from "../server/slot-refusals.js";
 import { legacyInitialize, modernMeta, resultText, startPdfToolsServer } from "./helpers/elicitation-stdio-client.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -61,6 +64,53 @@ describe("task store", () => {
       statusMessage: "The cancel arrived too late to stop this call, which finished; its result says what it did.",
       result: { content: [{ type: "text", text: "saved" }] },
     });
+  });
+
+  it("lets work that stopped at a cancel say what it kept", async () => {
+    const store = createTaskStore({ promoteAfterMs: 0 });
+    const step = deferred();
+    const { task } = await store.run("resume_pdf_ocr_job", async () => {
+      await step.promise;
+      reportCancelOutcome("Stopped at the cancel after saving 1 page in this call.");
+      return { content: [] };
+    });
+    store.cancel(task.taskId);
+    step.resolve();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(store.get(task.taskId)).toMatchObject({ status: "completed", statusMessage: "Stopped at the cancel after saving 1 page in this call." });
+  });
+
+  it("names working tasks other than the caller's own, and parses the promotion delay safely", async () => {
+    const store = createTaskStore({ promoteAfterMs: 0 });
+    const hold = deferred();
+    let ownId;
+    const { task } = await store.run("convert_pdf_to_markdown", async () => {
+      ownId = currentTaskId();
+      expect(store.workingLabels(ownId)).toEqual([]);
+      await hold.promise;
+      return { content: [] };
+    });
+    expect(ownId).toBe(task.taskId);
+    expect(store.workingLabels()).toEqual(["convert_pdf_to_markdown"]);
+    expect(currentTaskId()).toBeNull();
+    hold.resolve();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(store.workingLabels()).toEqual([]);
+
+    for (const [value, expected] of [[undefined, 1500], ["", 1500], ["soon", 1500], ["0", 0], ["250", 250], ["-5", 0], ["99999", 10_000]]) {
+      expect(taskPromoteAfterMs(value), String(value)).toBe(expected);
+    }
+  });
+
+  it("records the first slot refusal a traced call meets, and only known reasons", async () => {
+    const { trace, promise } = traceSlotRefusals(async () => {
+      noteSlotRefusal("not_a_slot_reason");
+      await new Promise(resolve => setTimeout(() => { noteSlotRefusal("worker_queue_timeout"); resolve(); }, 1));
+      noteSlotRefusal("mutation_concurrency_limit");
+    });
+    await promise;
+    expect(trace.reason).toBe("worker_queue_timeout");
+    noteSlotRefusal("worker_queue_limit"); // outside a trace: no effect, no error
   });
 
   it("lets resumable work see the cancel between steps", async () => {
@@ -215,15 +265,57 @@ describe("tasks over stdio", { timeout: 120_000 }, () => {
     await expect(fs.access(target)).rejects.toThrow();
   });
 
-  it("keeps the default promotion delay when the setting is not a number", async () => {
-    server = startPdfToolsServer({ root: ROOT, stateRoot, env: { PDF_TOOLS_TASK_PROMOTE_AFTER_MS: "soon" } });
+  it("ends a cancelled Markdown conversion without an output file as cancelled too", async () => {
+    server = startPdfToolsServer({ root: ROOT, stateRoot, env: { PDF_TOOLS_TASK_PROMOTE_AFTER_MS: "0" } });
     await server.request("server/discover", { _meta: modernMeta(TASKS) });
-    const quick = await server.request("tools/call", {
+    const created = await server.request("tools/call", {
       name: "convert_pdf_to_markdown", _meta: modernMeta(TASKS),
-      arguments: { pdf_path: path.join(stateRoot, "form.pdf"), start_page: 1, end_page: 1 },
+      arguments: { pdf_path: path.join(stateRoot, "form.pdf"), start_page: 1, end_page: 4 },
     });
-    expect(quick.result.resultType).not.toBe("task");
-    expect(quick.result.isError).not.toBe(true);
+    expect(created.result).toMatchObject({ resultType: "task", status: "working" });
+    await server.request("tasks/cancel", { taskId: created.result.taskId, _meta: modernMeta(TASKS) });
+    const done = await poll(created.result.taskId);
+    expect(done.result.status).toBe("cancelled");
+  });
+
+  it("tells a PDF.js read turned away while a Markdown task reads that a background task is busy", async () => {
+    server = startPdfToolsServer({ root: ROOT, stateRoot, env: { PDF_TOOLS_TASK_PROMOTE_AFTER_MS: "0" } });
+    await server.request("server/discover", { _meta: modernMeta(TASKS) });
+    const pdf = path.join(stateRoot, "form.pdf");
+    const task = await server.request("tools/call", {
+      name: "convert_pdf_to_markdown", _meta: modernMeta(TASKS), arguments: { pdf_path: pdf, start_page: 1, end_page: 6 },
+    });
+    expect(task.result.resultType).toBe("task");
+    // One PDF.js slot and eight queue places: twelve reads at once overflow.
+    for (const name of ["read_pdf_content", "get_pdf_info", "render_pdf_page"]) {
+      const args = { read_pdf_content: { pdf_path: pdf, max_pages: 1 }, get_pdf_info: { pdf_path: pdf }, render_pdf_page: { pdf_path: pdf, page: 1 } }[name];
+      const calls = await Promise.all(Array.from({ length: 12 }, () =>
+        server.request("tools/call", { name, arguments: args, _meta: modernMeta(TASKS) }, 120_000)));
+      const refused = calls.filter(call => call.result.isError === true);
+      expect(refused.length, name).toBeGreaterThan(0);
+      for (const call of refused) {
+        expect(resultText(call.result), name).toContain("finishing a background task that reads PDFs");
+      }
+      const status = await server.request("tasks/get", { taskId: task.result.taskId, _meta: modernMeta(TASKS) });
+      if (status.result.status !== "working") break; // the task finished: later reads have nothing to blame
+    }
+    await poll(task.result.taskId);
+  });
+
+  it("never blames a call's own task for the slot it is waiting on", async () => {
+    server = startPdfToolsServer({ root: ROOT, stateRoot });
+    await server.request("server/discover", { _meta: modernMeta(TASKS) });
+    const pdf = path.join(stateRoot, "form.pdf");
+    const renders = Array.from({ length: 20 }, () =>
+      server.request("tools/call", { name: "render_pdf_page", arguments: { pdf_path: pdf, page: 1 }, _meta: modernMeta(TASKS) }, 120_000));
+    const markdown = await server.request("tools/call", {
+      name: "convert_pdf_to_markdown", _meta: modernMeta(TASKS), arguments: { pdf_path: pdf, start_page: 1, end_page: 1 },
+    }, 120_000);
+    await Promise.all(renders);
+    // Turned away while it was itself the only task: it must not blame one.
+    expect(markdown.result.resultType).not.toBe("task");
+    expect(markdown.result.isError).toBe(true);
+    expect(resultText(markdown.result)).not.toContain("background task");
   });
 
   it("returns a quick call directly, and never a task to a client without the extension or on the 2025 revision", async () => {

@@ -101,10 +101,13 @@ import {
   terminateAllPdfLibMutations,
 } from "./pdf-lib-subprocess.js";
 import { createPrivatePdfCredentials } from "./private-pdf-credentials.js";
+import { SLOT_REFUSAL_REASONS, traceSlotRefusals } from "./slot-refusals.js";
 import {
   TASKS_EXTENSION,
   TaskCancelledError,
   createTaskStore,
+  currentTaskId,
+  taskPromoteAfterMs,
   currentTaskSignal,
   reportTaskStatus,
   taskCancelRequested,
@@ -6368,6 +6371,8 @@ async function handleToolCall(request) {
             allowHeaderlessTables,
           });
           const pagesNeedingVision = deriveMarkdownVisionRouting(layout);
+          // A cancelled task stops here, with or without a file to write.
+          taskCheckpoint();
 
           let savedOutput = null;
           if (outputBinding) {
@@ -8479,13 +8484,6 @@ async function handleToolCall(request) {
     }
   } catch (error) {
     if (error instanceof TaskCancelledError) throw error;
-    if (BACKGROUND_SLOT_REASONS.has(error?.reason) && taskStore.workingCount() > 0) {
-      // The slot is held by a background task, not by anything about this PDF.
-      return createTypedToolError({
-        message: "PDF Tools is finishing a background task (a long fill or conversion) and has no free slot for this call yet. Try again when that task completes.",
-        code: "tool_execution_failed",
-      });
-    }
     error = passwordlessReadError(error);
     let errorCode = error?.code === "path_policy_denied"
       ? "path_policy_denied"
@@ -8521,7 +8519,13 @@ async function handleToolCall(request) {
 }
 
 async function callTool(request) {
-  return validateStructuredToolResult(request.params.name, await handleToolCall(request));
+  const { trace, promise } = traceSlotRefusals(() => handleToolCall(request));
+  let result = await promise;
+  // A call turned away for want of a worker slot fails as a resource limit,
+  // whether the tool threw it or made it its own result. When a background
+  // task holds that slot, say so instead of blaming the PDF.
+  if (result?.isError === true && trace.reason !== null) result = backgroundBusyResult(trace.reason) ?? result;
+  return validateStructuredToolResult(request.params.name, result);
 }
 
 // ---------------------------------------------------------------------------
@@ -8851,23 +8855,35 @@ async function confirmBeforeCall(name, args, session) {
   };
 }
 
-// Tools whose work can run long enough to be worth a background task.
-// convert_pdf_to_markdown reads at most 10 pages per call, so it rarely needs
-// one; it is eligible for the dense pages that do.
-const TASK_TOOL_NAMES = new Set(["bulk_fill_from_csv", "convert_pdf_to_markdown", "propose_pdf_ocr", "resume_pdf_ocr_job"]);
+// Tools whose work can run long enough to be worth a background task, with
+// the worker pool each one uses, so a refused call is told about the task that
+// holds its pool and no other. convert_pdf_to_markdown reads at most 10 pages
+// per call, so it rarely needs a task; it is eligible for the dense pages that do.
+const TASK_TOOL_POOLS = {
+  bulk_fill_from_csv: "pdf-lib",
+  convert_pdf_to_markdown: "pdfjs",
+  propose_pdf_ocr: "pdfjs",
+  resume_pdf_ocr_job: "pdfjs",
+};
+const TASK_TOOL_NAMES = new Set(Object.keys(TASK_TOOL_POOLS));
 // Inside an Electron host pdf-lib has a single isolated slot; a background
 // bulk fill would hold it while the client goes on calling other tools.
-const PDF_LIB_TASK_TOOLS = new Set(["bulk_fill_from_csv"]);
+const PDF_LIB_TASK_TOOLS = new Set(Object.keys(TASK_TOOL_POOLS).filter(name => TASK_TOOL_POOLS[name] === "pdf-lib"));
 const PDF_LIB_SINGLE_SLOT = selectPdfLibIsolationMode() === "worker_thread";
-// A call that cannot get a worker slot while a background task works was
-// blocked by that task: pdf-lib's mutation slot, or the one PDF.js slot that a
-// long Markdown conversion holds.
-const BACKGROUND_SLOT_REASONS = new Set(["mutation_concurrency_limit", "worker_queue_timeout", "worker_queue_limit"]);
 
-// Unset, empty or not a number: the default, so a typo never promotes every call.
-function taskPromoteAfterMs(value) {
-  const parsed = typeof value === "string" && value.trim() !== "" ? Number(value) : NaN;
-  return Number.isFinite(parsed) ? Math.min(10_000, Math.max(0, parsed)) : 1500;
+const BACKGROUND_BUSY_MESSAGES = {
+  "pdf-lib": "PDF Tools is finishing a background task that changes PDFs (a long bulk fill) and has no free slot for this call yet. Try again when that task completes.",
+  pdfjs: "PDF Tools is finishing a background task that reads PDFs (a long Markdown conversion or OCR job), and its PDF reader has no free slot for this call yet. Try again when that task completes.",
+};
+
+// The busy result for a slot refusal, or null when no other task holds that
+// pool. The caller's own task (still in its grace period) does not count.
+function backgroundBusyResult(reason) {
+  const pool = SLOT_REFUSAL_REASONS[reason];
+  if (!pool) return null;
+  const holders = taskStore.workingLabels(currentTaskId()).filter(label => TASK_TOOL_POOLS[label] === pool);
+  if (holders.length === 0) return null;
+  return createTypedToolError({ message: BACKGROUND_BUSY_MESSAGES[pool], code: "tool_execution_failed" });
 }
 
 const taskStore = createTaskStore({

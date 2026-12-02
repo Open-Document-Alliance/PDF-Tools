@@ -50,6 +50,25 @@ export function reportTaskStatus(message) {
   taskContext.getStore()?.setStatus(message);
 }
 
+// Lets a tool that stopped early at a cancel, keeping work it saved on
+// purpose (resumable OCR), say so in place of the generic late-cancel status.
+export function reportCancelOutcome(message) {
+  taskContext.getStore()?.setCancelOutcome(message);
+}
+
+// The current task's id, or null outside a task (including a call that runs
+// synchronously because the background slot is taken).
+export function currentTaskId() {
+  return taskContext.getStore()?.id ?? null;
+}
+
+// PDF_TOOLS_TASK_PROMOTE_AFTER_MS, clamped to 0-10 s. Unset, empty or not a
+// number gives the default, so a typo never promotes every call.
+export function taskPromoteAfterMs(value) {
+  const parsed = typeof value === "string" && value.trim() !== "" ? Number(value) : NaN;
+  return Number.isFinite(parsed) ? Math.min(10_000, Math.max(0, parsed)) : 1500;
+}
+
 export function taskParams() {
   return { "~standard": {
     version: 1, vendor: "pdf-tools",
@@ -120,6 +139,12 @@ export function createTaskStore({
     size() { prune(); return tasks.size; },
     workingCount() { return workingCount(); },
 
+    // Tool names of the tasks still working, leaving out `exceptId` (a call
+    // in its own grace period is a working task too).
+    workingLabels(exceptId = null) {
+      return [...tasks.values()].filter(task => !TERMINAL.has(task.status) && task.id !== exceptId).map(task => task.label);
+    },
+
     // Runs `work()` and returns { result } when it finishes within the grace
     // period (or when no task slot is free), otherwise { task } for the client.
     // Only maxWorking tasks run in the background at once; another long call
@@ -140,15 +165,20 @@ export function createTaskStore({
       };
       tasks.set(task.id, task);
       const context = {
+        id: task.id,
         signal: controller.signal,
         setStatus: message => {
           if (!TERMINAL.has(task.status) && typeof message === "string") touch(task, { statusMessage: message.slice(0, 500) });
+        },
+        setCancelOutcome: message => {
+          if (!TERMINAL.has(task.status) && typeof message === "string") task.cancelOutcome = message.slice(0, 500);
         },
       };
       const settled = taskContext.run(context, async () => work()).then(
         result => {
           touch(task, { status: "completed", result, finishedAt: now(),
-            statusMessage: task.cancelRequested ? "The cancel arrived too late to stop this call, which finished; its result says what it did." : "Done." });
+            statusMessage: !task.cancelRequested ? "Done."
+              : task.cancelOutcome ?? "The cancel arrived too late to stop this call, which finished; its result says what it did." });
         },
         error => {
           task.thrown = error;

@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { parseStrictJson } from "../scripts/eval-strict-json.mjs";
 import { LOCAL_OCR_HELPER_SHA256 } from "./local-ocr-tools.js";
 import { validateStructuredToolResult } from "./output-schemas.js";
-import { TaskCancelledError, reportTaskStatus, taskCancelRequested } from "./tasks.js";
+import { TaskCancelledError, reportCancelOutcome, reportTaskStatus, taskCancelRequested } from "./tasks.js";
 
 const execFileAsync = promisify(execFile);
 const MAX_PAGES = 20;
@@ -499,6 +499,9 @@ export function createLocalOcrJobHandlers({ configuration, stateRoot, proposalSt
             && (await readCompleted(job)).length === previouslyCompleted) throw new TaskCancelledError();
         await assertBindings(job.manifest); // Source/config drift is a refusal, not a resumable engine failure.
         completed = await readCompleted(job);
+        if (taskCancelRequested() && completed.length < job.manifest.pages.length) {
+          reportCancelOutcome(`Stopped at the cancel after saving ${completed.length - previouslyCompleted} page${completed.length - previouslyCompleted === 1 ? "" : "s"} in this call; those pages are kept and the job resumes from the next one.`);
+        }
         if (completed.some(item => item.page_number === failedPage)) failedPage = null;
         return report(job, completed, completed.length - previouslyCompleted, failedPage);
       } finally {

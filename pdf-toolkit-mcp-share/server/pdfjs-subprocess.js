@@ -20,6 +20,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
+import { noteSlotRefusal } from "./slot-refusals.js";
 
 export const PDF_RESOURCE_LIMIT_CODE = "PDF_RESOURCE_LIMIT_EXCEEDED";
 
@@ -196,6 +197,7 @@ function resourceLimitError(reason, cause = null) {
   error.name = "PdfResourceLimitError";
   error.code = PDF_RESOURCE_LIMIT_CODE;
   error.reason = reason;
+  noteSlotRefusal(reason);
   return error;
 }
 

@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
+import { noteSlotRefusal } from "./slot-refusals.js";
 import {
   PDF_MERGE_MAX_TOTAL_BYTES,
   PDF_MUTATION_MAX_FILE_BYTES,
@@ -153,6 +154,7 @@ function resourceError(reason, cause = null) {
   error.name = "PdfResourceLimitError";
   error.code = PDF_RESOURCE_LIMIT_CODE;
   error.reason = reason;
+  noteSlotRefusal(reason);
   return error;
 }
 

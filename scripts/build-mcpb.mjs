@@ -119,6 +119,7 @@ export const SERVER_FILES = [
   "signature-state.js",
   "skill-files.js",
   "skills.js",
+  "slot-refusals.js",
   "stderr-suppression.js",
   "table-proposal-verification.js",
   "tasks.js",
