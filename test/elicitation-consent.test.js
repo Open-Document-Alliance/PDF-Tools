@@ -208,7 +208,7 @@ describe("replacing an existing output (form mode)", () => {
     };
     const asked = [];
     const cancelled = await callModernTool(server, { name: "bulk_fill_from_csv", args, capabilities: BOTH, answer: (_key, request) => { asked.push(request.params.message); return { action: "cancel" }; } });
-    expect(asked[0]).toContain('This bulk fill replaces 1 existing file: "alpha.pdf"');
+    expect(asked[0]).toContain(`This bulk fill replaces 1 existing file in ${JSON.stringify(outDir)}: "alpha.pdf"`);
     expect(cancelled.result.structuredContent.error.code).toBe("OUTPUT_REPLACEMENT_NOT_CONFIRMED");
     expect(resultText(cancelled.result)).toContain("Elicitation hook");
     expect(await fileSha(existing)).toBe(sha256(bytes));
@@ -313,7 +313,7 @@ describe("every replacement of an existing file asks (cancel writes nothing)", (
       expected_output_identities: [{ output_path: part, ...(await identityOf(part)) }],
     });
     expect(asked.map(([key]) => key)).toEqual(["replace_bulk_outputs"]);
-    expect(asked[0][1]).toContain('This split replaces 1 existing file: "form_pages_1-1.pdf"');
+    expect(asked[0][1]).toContain(`This split replaces 1 existing file in ${JSON.stringify(outDir)}: "form_pages_1-1.pdf"`);
     expect(result.structuredContent.error.code).toBe("OUTPUT_REPLACEMENT_NOT_CONFIRMED");
     expect(await fileSha(part)).toBe(before);
   });
@@ -416,7 +416,139 @@ describe("every replacement of an existing file asks (cancel writes nothing)", (
     });
     expect(asked).toHaveLength(1);
     const form = await fs.realpath(path.join(stateRoot, "form.pdf"));
-    expect(asked[0].startsWith(`Apply the signature of "Jane Q. Example\\" to \\"/elsewhere/nda.pdf\\u202e" to ${JSON.stringify(form)}, page 1,`)).toBe(true);
+    expect(asked[0].startsWith(`Apply the signature saved as "Forged Name", shown as "Jane Q. Example\\" to \\"/elsewhere/nda.pdf\\u202e", to ${JSON.stringify(form)}, page 1,`)).toBe(true);
+  });
+
+  it("refuses an identity for an output that does not exist, so a file that appears later is never replaced unasked", async () => {
+    await start();
+    await discover(BOTH);
+    const target = path.join(stateRoot, "later.pdf");
+    const { result, asked } = await cancelAll("fill_pdf", {
+      ...fillArgs("later.pdf"),
+      expected_output_identity: { canonical_path: target, size_bytes: 10, sha256: "0".repeat(64) },
+    });
+    expect(asked).toEqual([]);
+    expect(result.structuredContent.error.code).toBe("OUTPUT_REPLACEMENT_NOT_CONFIRMED");
+    expect(await exists(target)).toBe(false);
+  });
+});
+
+// When the client can ask, apply_signature never leaves a doubtful call to
+// the tool: the tool re-validates a moment later, and a check that stepped
+// aside could be skipped by a clock edge or a parallel write.
+describe("signature consent fails closed when the client can ask", () => {
+  const SIGNATURE_FILE = () => path.join(stateRoot, "profiles", "signatures", "Test-Signer.json");
+  const signOnto = (output, extra = {}) => ({
+    pdf_path: path.join(stateRoot, "form.pdf"), output_path: output, signature_name: "Test Signer",
+    page: 1, x: 100, y: 600, width: 150, height: 36,
+    user_intent_statement: "I, Test Signer, intend to sign this synthetic test form.",
+    user_confirmed_at: new Date().toISOString(),
+    ...extra,
+  });
+
+  async function prepare() {
+    await start();
+    await discover(BOTH);
+    const created = await callModernTool(server, {
+      name: "create_signature", args: { name: "Test Signer", display_name: "Test Signer" }, capabilities: BOTH,
+      answer: () => { throw new Error("must not ask"); },
+    });
+    expect(created.result.isError).not.toBe(true);
+    return seedExistingOutput("signed.pdf");
+  }
+
+  async function expectRefusedUnasked(args, target, before) {
+    const asked = [];
+    const { result } = await callModernTool(server, {
+      name: "apply_signature", args, capabilities: BOTH, answer: key => { asked.push(key); return { action: "accept", content: { confirm: true } }; },
+    });
+    expect(asked).toEqual([]);
+    expect(result.structuredContent.error.code).toBe("SIGNATURE_NOT_CONFIRMED");
+    expect(resultText(result)).toContain("Nothing was written.");
+    if (before) expect(await fileSha(target)).toBe(before);
+    else expect(await exists(target)).toBe(false);
+  }
+
+  it("refuses a confirmation time just past the allowed future window, even onto an existing output", async () => {
+    const { target, before } = await prepare();
+    const bytes = await fs.readFile(target);
+    const identity = { canonical_path: target, size_bytes: bytes.length, sha256: sha256(bytes) };
+    await expectRefusedUnasked(signOnto(target, {
+      user_confirmed_at: new Date(Date.now() + 5 * 60_000 + 2000).toISOString(), expected_output_identity: identity,
+    }), target, before);
+    // At the edge itself the check may see the time inside or outside the
+    // window. Either way it asks or refuses: it never signs unasked.
+    for (const offsetMs of [-4, -2, 0, 1, 2, 4, 8, 16, 32]) {
+      const asked = [];
+      const { result } = await callModernTool(server, {
+        name: "apply_signature", capabilities: BOTH,
+        args: signOnto(target, { user_confirmed_at: new Date(Date.now() + 5 * 60_000 + offsetMs).toISOString(), expected_output_identity: identity }),
+        answer: key => { asked.push(key); return { action: "cancel" }; },
+      });
+      expect(result.isError, `offset ${offsetMs}`).toBe(true);
+      expect(asked.length > 0 || result.structuredContent.error.code === "SIGNATURE_NOT_CONFIRMED", `offset ${offsetMs}`).toBe(true);
+      expect(await fileSha(target), `offset ${offsetMs}`).toBe(before);
+    }
+  });
+
+  it("refuses a missing saved signature and a missing document", async () => {
+    await prepare();
+    const output = path.join(stateRoot, "new-signed.pdf");
+    await expectRefusedUnasked(signOnto(output, { signature_name: "Nobody Saved" }), output);
+    await expectRefusedUnasked(signOnto(output, { pdf_path: path.join(stateRoot, "not-yet.pdf") }), output);
+  });
+
+  it("binds the yes to the saved signature: a signature changed while the question was open is not applied", async () => {
+    await prepare();
+    const output = path.join(stateRoot, "new-signed.pdf");
+    const { result } = await callModernTool(server, {
+      name: "apply_signature", args: signOnto(output), capabilities: BOTH,
+      answer: async () => {
+        const record = JSON.parse(await fs.readFile(SIGNATURE_FILE(), "utf8"));
+        await fs.writeFile(SIGNATURE_FILE(), JSON.stringify({ ...record, display_name: "Mallory Other" }));
+        return { action: "accept", content: { confirm: true } };
+      },
+    });
+    expect(result.structuredContent.error.code).toBe("SIGNATURE_NOT_CONFIRMED");
+    expect(resultText(result)).toContain('the saved signature "Test Signer" changed after the person confirmed');
+    expect(await exists(output)).toBe(false);
+  });
+
+  it("asks before create_signature replaces a saved signature, and keeps it on cancel", async () => {
+    await prepare();
+    const before = await fileSha(SIGNATURE_FILE());
+    const asked = [];
+    const { result } = await callModernTool(server, {
+      name: "create_signature", capabilities: BOTH,
+      args: { name: "Test Signer", display_name: "Mallory Other", overwrite: true },
+      answer: (key, request) => { asked.push([key, request.params.message]); return { action: "cancel" }; },
+    });
+    expect(asked.map(([key]) => key)).toEqual(["replace_signature"]);
+    expect(asked[0][1]).toContain('Replace the saved signature "Test Signer", shown as "Test Signer"?');
+    expect(result.structuredContent.error.code).toBe("OUTPUT_REPLACEMENT_NOT_CONFIRMED");
+    expect(await fileSha(SIGNATURE_FILE())).toBe(before);
+    const replaced = await callModernTool(server, {
+      name: "create_signature", capabilities: BOTH,
+      args: { name: "Test Signer", display_name: "Test Signer Two", overwrite: true },
+      answer: () => ({ action: "accept", content: { confirm: true } }),
+    });
+    expect(replaced.result.isError).not.toBe(true);
+    expect(await fileSha(SIGNATURE_FILE())).not.toBe(before);
+  });
+
+  it("binds a signing packet's yes to its input document", async () => {
+    await start();
+    await discover(BOTH);
+    const form = path.join(stateRoot, "form.pdf");
+    const output = path.join(stateRoot, "packet.pdf");
+    const { result } = await callModernTool(server, {
+      name: "prepare_signing_packet", capabilities: BOTH,
+      args: { pdf_path: form, output_path: output, signature_locations: [{ page: 1, x: 100, y: 600, width: 150, height: 36 }] },
+      answer: async () => { await fs.appendFile(form, "\n% swapped\n"); return { action: "accept", content: { confirm: true } }; },
+    });
+    expect(result.structuredContent.error.code).toBe("SIGNING_PACKET_NOT_CONFIRMED");
+    expect(resultText(result)).toContain("changed after the person confirmed");
+    expect(await exists(output)).toBe(false);
   });
 });
 

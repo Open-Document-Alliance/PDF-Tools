@@ -8569,7 +8569,7 @@ async function declaredArguments(name) {
 // the text, or pose as the server's own words.
 function quoted(value) {
   return JSON.stringify(String(value))
-    .replace(/[\p{Cf}\u2028\u2029]/gu, character => `\\u${character.codePointAt(0).toString(16).padStart(4, "0")}`);
+    .replace(/[\p{Cf}\u007f-\u009f\u2028\u2029]/gu, character => `\\u${character.codePointAt(0).toString(16).padStart(4, "0")}`);
 }
 
 // A cancel can come from a person dismissing the dialog, or from a client
@@ -8617,7 +8617,7 @@ async function askForPrivatePassword(pdfPath, session, ctx) {
   let elicitationId;
   const answer = await session.ask("enter_password", {
     mode: "url",
-    message: `${path.basename(pdfPath)} is password-protected. Open PDF Tools' private page on this computer and enter the password there. It stays on this computer and is never sent to chat.`,
+    message: `${quoted(path.basename(pdfPath))} is password-protected. Open PDF Tools' private page on this computer and enter the password there. It stays on this computer and is never sent to chat.`,
     url: async () => {
       const link = await privatePdfCredentials.prepareUnlockLink(pdfPath);
       if (!link.url) throw new Error("PRIVATE_PDF_ALREADY_UNLOCKED");
@@ -8637,11 +8637,15 @@ async function askForPrivatePassword(pdfPath, session, ctx) {
   return { action: "accept", status };
 }
 
-async function signerDisplayName(signatureName) {
+// The saved signature record a name refers to: its file, name and shown name,
+// or null when it cannot be read.
+async function savedSignature(signatureName) {
   try {
     const clean = validateSignatureName(signatureName);
-    const record = JSON.parse(await fs.readFile(path.join(SIGNATURES_DIR, `${clean.replace(/\s+/g, "-")}.json`), "utf8"));
-    return (typeof record.display_name === "string" && record.display_name.trim()) || record.name || clean;
+    const file = path.join(SIGNATURES_DIR, `${clean.replace(/\s+/g, "-")}.json`);
+    const record = JSON.parse(await fs.readFile(file, "utf8"));
+    const display = (typeof record.display_name === "string" && record.display_name.trim()) || record.name || clean;
+    return { path: file, name: clean, display };
   } catch {
     return null;
   }
@@ -8673,28 +8677,38 @@ async function confirmBeforeCall(name, args, session) {
   if (!args || typeof args !== "object" || Array.isArray(args)) return { args };
 
   if (name === "apply_signature" && session.support.form) {
+    // When a person can be asked, any doubt stops here: the tool would repeat
+    // these checks a moment later, and a check that steps aside on its own
+    // failure would let a clock edge or a parallel write skip the question.
+    const refuse = reason => ({
+      result: elicitationErrorResult(name, `No signature was applied: ${reason} Nothing was written.`, "SIGNATURE_NOT_CONFIRMED"),
+    });
     let normalized;
     try {
       normalized = normalizeApplySignatureArguments(args);
       validateSigningIntent(normalized);
-    } catch {
-      return { args }; // The tool reports the argument error itself.
+    } catch (error) {
+      return refuse(`${error.message}`);
     }
-    const signer = await signerDisplayName(normalized.signature_name);
-    if (signer === null) return { args }; // The tool reports the missing signature itself.
-    let documentPath;
-    try { documentPath = await fs.realpath(resolvePath(normalized.pdf_path)); } catch { return { args }; }
     const what = normalized.signing_mode === "initials" ? "initials" : "signature";
+    const saved = await savedSignature(normalized.signature_name);
+    if (saved === null) return refuse(`no saved signature named ${quoted(normalized.signature_name)} could be read. Use list_signatures to see the saved ones.`);
+    let documentPath;
     let outputPath;
-    try { outputPath = resolvePath(normalized.output_path); } catch { return { args }; }
+    try {
+      documentPath = await fs.realpath(resolvePath(normalized.pdf_path));
+      outputPath = resolvePath(normalized.output_path);
+    } catch {
+      return refuse("the document or the output path could not be resolved.");
+    }
     const answer = await session.ask("confirm_signature", {
-      message: `Apply the ${what} of ${quoted(signer)} to ${quoted(documentPath)}, page ${normalized.page}, `
+      message: `Apply the ${what} saved as ${quoted(saved.name)}, shown as ${quoted(saved.display)}, to ${quoted(documentPath)}, page ${normalized.page}, `
         + `with its top-left corner ${formatPoints(normalized.x)} pt from the left and ${formatPoints(normalized.y)} pt from the top `
         + `(${formatPoints(normalized.width)} by ${formatPoints(normalized.height)} pt)? `
         + `The signed copy is saved as ${quoted(outputPath)}.`
         + `${args.allow_resign === true ? " Existing signatures in the document will no longer verify." : ""}`,
       requestedSchema: CONFIRM_SCHEMA(`Yes, apply this ${what}`),
-      bind: async () => ({ document: await fileIdentity(documentPath) }),
+      bind: async () => ({ document: await fileIdentity(documentPath), signature: await fileIdentity(saved.path) }),
     });
     if (answer.action === "unsupported") return { args };
     if (!(answer.action === "accept" && answer.content?.confirm === true)) {
@@ -8704,18 +8718,42 @@ async function confirmBeforeCall(name, args, session) {
           "SIGNATURE_NOT_CONFIRMED"),
       };
     }
-    // The yes covers the document the person was shown, not whatever is at
-    // that path by the time the tool runs.
-    const now = await fileIdentity(documentPath).catch(() => null);
-    if (!(answer.bound?.document && now && sameIdentity(answer.bound.document, now))) {
-      return {
-        result: elicitationErrorResult(name,
-          `No ${what} was applied: ${path.basename(documentPath)} changed after the person confirmed, so the confirmation no longer applies. Nothing was written.`,
-          "SIGNATURE_NOT_CONFIRMED"),
-      };
+    // The yes covers the document and the saved signature the person was
+    // shown, not whatever is at those paths by the time the tool runs.
+    const documentNow = await fileIdentity(documentPath).catch(() => null);
+    const signatureNow = await fileIdentity(saved.path).catch(() => null);
+    if (!(answer.bound?.document && documentNow && sameIdentity(answer.bound.document, documentNow))) {
+      return refuse(`${path.basename(documentPath)} changed after the person confirmed, so the confirmation no longer applies.`);
+    }
+    if (!(answer.bound?.signature && signatureNow && sameIdentity(answer.bound.signature, signatureNow))) {
+      return refuse(`the saved signature ${quoted(saved.name)} changed after the person confirmed, so the confirmation no longer applies.`);
     }
     // A yes to the signature is not a yes to replacing an existing file at the
     // output path: that is the next question.
+  }
+
+  // Replacing a saved signature changes what every later signature with that
+  // name stamps, so it needs a person too.
+  if (name === "create_signature" && session.support.form && args.overwrite === true) {
+    const saved = await savedSignature(args.name);
+    if (saved !== null) {
+      const answer = await session.ask("replace_signature", {
+        message: `Replace the saved signature ${quoted(saved.name)}, shown as ${quoted(saved.display)}? Signatures applied with this name from now on will use the new one.`,
+        requestedSchema: CONFIRM_SCHEMA("Yes, replace this saved signature"),
+        bind: async () => ({ signature: await fileIdentity(saved.path) }),
+      });
+      if (answer.action === "unsupported") return { args };
+      const now = await fileIdentity(saved.path).catch(() => null);
+      if (!(answer.action === "accept" && answer.content?.confirm === true && answer.bound?.signature && now
+            && sameIdentity(answer.bound.signature, now))) {
+        return {
+          result: elicitationErrorResult(name,
+            `The saved signature ${quoted(saved.name)} was not replaced: the person did not confirm it (${answer.action === "accept" ? "not confirmed or changed since" : answer.action}).${unattendedHint(answer.action)}`,
+            "OUTPUT_REPLACEMENT_NOT_CONFIRMED"),
+        };
+      }
+      return { args };
+    }
   }
 
   if (name === "prepare_signing_packet" && session.support.form) {
@@ -8724,19 +8762,28 @@ async function confirmBeforeCall(name, args, session) {
     if (typeof args.pdf_path !== "string" || typeof args.output_path !== "string") return { args };
     const listed = locations.slice(0, 10).map(location => {
       const label = typeof location?.label === "string" && location.label ? `${quoted(location.label)} ` : "";
-      const type = typeof location?.field_type === "string" ? `${location.field_type.replace(/_/g, " ")} ` : "";
-      return `${type}${label}on page ${location?.page} at ${formatPoints(location?.x)}, ${formatPoints(location?.y)} pt from the top-left (${formatPoints(location?.width)} by ${formatPoints(location?.height)} pt)`;
+      const type = typeof location?.field_type === "string" ? `${quoted(location.field_type)} ` : "";
+      const page = Number.isInteger(location?.page) ? location.page : quoted(location?.page);
+      return `${type}${label}on page ${page} at ${formatPoints(location?.x)}, ${formatPoints(location?.y)} pt from the top-left (${formatPoints(location?.width)} by ${formatPoints(location?.height)} pt)`;
     });
     const more = locations.length > 10 ? `, and ${locations.length - 10} more` : "";
     let shownInput;
     let shownOutput;
     try { shownInput = resolvePath(args.pdf_path); shownOutput = resolvePath(args.output_path); } catch { return { args }; }
+    const inputPath = await fs.realpath(shownInput).catch(() => null);
+    if (inputPath === null) {
+      return {
+        result: elicitationErrorResult(name, `The signing packet was not prepared: ${quoted(path.basename(shownInput))} could not be read. Nothing was written.`,
+          "SIGNING_PACKET_NOT_CONFIRMED"),
+      };
+    }
     const answer = await session.ask("confirm_signing_packet", {
       message: `Prepare ${quoted(shownInput)} for signing, saved as ${quoted(shownOutput)}: `
         + `fill ${fieldCount} field${fieldCount === 1 ? "" : "s"} and add ${locations.length} sign-here box${locations.length === 1 ? "" : "es"}`
         + `${listed.length ? `: ${listed.join("; ")}${more}` : ""}. No signature is applied.`
         + `${args.allow_resign === true ? " Existing signatures in the document will no longer verify." : ""}`,
       requestedSchema: CONFIRM_SCHEMA("Yes, prepare this signing packet"),
+      bind: async () => ({ document: await fileIdentity(inputPath) }),
     });
     if (answer.action !== "unsupported" && !(answer.action === "accept" && answer.content?.confirm === true)) {
       return {
@@ -8744,6 +8791,16 @@ async function confirmBeforeCall(name, args, session) {
           `The signing packet was not prepared: the person did not confirm it (${answer.action === "accept" ? "not confirmed" : answer.action}). Nothing was written.${unattendedHint(answer.action)}`,
           "SIGNING_PACKET_NOT_CONFIRMED"),
       };
+    }
+    if (answer.action === "accept") {
+      const now = await fileIdentity(inputPath).catch(() => null);
+      if (!(answer.bound?.document && now && sameIdentity(answer.bound.document, now))) {
+        return {
+          result: elicitationErrorResult(name,
+            `The signing packet was not prepared: ${path.basename(inputPath)} changed after the person confirmed, so the confirmation no longer applies. Nothing was written.`,
+            "SIGNING_PACKET_NOT_CONFIRMED"),
+        };
+      }
     }
   }
 
@@ -8759,11 +8816,14 @@ async function confirmBeforeCall(name, args, session) {
   if (declared.has("expected_output_identities") && Array.isArray(args.expected_output_identities)
       && args.expected_output_identities.length > 0) {
     const replacing = args.expected_output_identities.map(entry => String(entry?.output_path ?? entry?.canonical_path ?? "?"));
-    const listed = replacing.slice(0, 10).map(file => quoted(path.basename(file))).join(", ");
+    const folders = new Set(replacing.map(file => path.dirname(file)));
+    // One folder: name it once. Several: show each file's full path.
+    const where = folders.size === 1 ? ` in ${quoted([...folders][0])}` : "";
+    const listed = replacing.slice(0, 10).map(file => quoted(folders.size === 1 ? path.basename(file) : file)).join(", ");
     const more = replacing.length > 10 ? `, and ${replacing.length - 10} more` : "";
     const job = name === "bulk_fill_from_csv" ? "This bulk fill" : name === "split_pdf" ? "This split" : `This ${name} call`;
     const answer = await session.ask("replace_bulk_outputs", {
-      message: `${job} replaces ${replacing.length} existing file${replacing.length === 1 ? "" : "s"}: ${listed}${more}. Replace ${replacing.length === 1 ? "it" : "them"}?`,
+      message: `${job} replaces ${replacing.length} existing file${replacing.length === 1 ? "" : "s"}${where}: ${listed}${more}. Replace ${replacing.length === 1 ? "it" : "them"}?`,
       requestedSchema: CONFIRM_SCHEMA(`Yes, replace ${replacing.length === 1 ? "it" : "them"}`),
     });
     if (answer.action !== "unsupported" && !(answer.action === "accept" && answer.content?.confirm === true)) {
@@ -8792,7 +8852,19 @@ async function confirmBeforeCall(name, args, session) {
   let canonical;
   try {
     target = resolvePath(requested);
-    if (!(await fs.lstat(target)).isFile()) return { args };
+    const stat = await fs.lstat(target).catch(error => (error?.code === "ENOENT" ? null : Promise.reject(error)));
+    if (stat === null) {
+      // Nothing is there to replace now, so nothing may be replaced: an
+      // identity for a file that appears a moment later must not stand in
+      // for the question.
+      if (args.expected_output_identity == null) return { args };
+      return {
+        result: elicitationErrorResult(name,
+          `Nothing was written: expected_output_identity names ${quoted(path.basename(target))}, which does not exist. Omit it to write a new file.`,
+          "OUTPUT_REPLACEMENT_NOT_CONFIRMED"),
+      };
+    }
+    if (!stat.isFile()) return { args };
     canonical = await fs.realpath(target);
     // Writing the result over the one document the call edits is the edit
     // itself. A tool that takes several inputs (merge_pdfs) has no such
@@ -8806,7 +8878,8 @@ async function confirmBeforeCall(name, args, session) {
   }
   const shown = path.basename(target);
   const answer = await session.ask("replace_output", {
-    message: `${quoted(shown)} already exists in ${quoted(path.dirname(target))}. Replace it with this ${download ? "download" : "result"}, or save the ${download ? "download" : "result"} under a new name?`,
+    message: `${quoted(shown)} already exists in ${quoted(path.dirname(target))}. `
+      + `Replace it with this ${download ? `download from ${quoted(args.url)}` : "result"}, or save the ${download ? "download" : "result"} under a new name?`,
     requestedSchema: {
       type: "object",
       properties: {

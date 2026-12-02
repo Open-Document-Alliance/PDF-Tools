@@ -12,8 +12,10 @@
 // Settings (environment variables):
 //   PDF_TOOLS_HOOK_SERVER           MCP server name to answer for (default "pdf-tools").
 //   PDF_TOOLS_HOOK_SIGN_DIR         Sign only documents directly inside this folder.
-//   PDF_TOOLS_HOOK_SIGNER           ...and only as this signer (the saved signature's display name).
-//                                   Both must be set before anything is signed.
+//   PDF_TOOLS_HOOK_SIGNATURE        ...and only with the saved signature of this name (its
+//                                   signature_name, not its display name, which any agent can
+//                                   set). Both must be set before anything is signed. Replacing
+//                                   a saved signature asks too, and this hook never answers that.
 //   PDF_TOOLS_HOOK_PREPARE_PACKETS  "1" to confirm prepare_signing_packet (draws boxes, signs nothing).
 //   PDF_TOOLS_HOOK_EXISTING_OUTPUT  "new_name" to save beside an existing output, "replace" to
 //                                   replace it (and to confirm a bulk fill or split that replaces
@@ -26,10 +28,11 @@ import path from "node:path";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-// PDF Tools shows the signer and the document as JSON strings, so a name
-// cannot end its quote and pose as a different document.
+// PDF Tools shows the saved signature's name, its display name and the
+// document as JSON strings, so no name can end its quote and pose as another
+// part of the question.
 const QUOTED = String.raw`"(?:[^"\\]|\\.)*"`;
-const SIGNATURE = new RegExp(String.raw`^Apply the (signature|initials) of (${QUOTED}) to (${QUOTED}), page \d+, with its top-left corner `);
+const SIGNATURE = new RegExp(String.raw`^Apply the (signature|initials) saved as (${QUOTED}), shown as ${QUOTED}, to (${QUOTED}), page \d+, with its top-left corner `);
 
 function sameFolder(file, folder) {
   try { return path.dirname(file) === realpathSync(folder); } catch { return false; }
@@ -56,11 +59,11 @@ export function answerPdfToolsQuestion({ serverName, message, mode, requestedSch
   }
   if (title === "Yes, apply this signature" || title === "Yes, apply this initials") {
     const match = SIGNATURE.exec(message ?? "");
-    if (!match || !env.PDF_TOOLS_HOOK_SIGN_DIR || !env.PDF_TOOLS_HOOK_SIGNER) return null;
-    let signer;
+    if (!match || !env.PDF_TOOLS_HOOK_SIGN_DIR || !env.PDF_TOOLS_HOOK_SIGNATURE) return null;
+    let signature;
     let document;
-    try { signer = JSON.parse(match[2]); document = JSON.parse(match[3]); } catch { return null; }
-    if (signer !== env.PDF_TOOLS_HOOK_SIGNER || !path.isAbsolute(document) || !sameFolder(document, env.PDF_TOOLS_HOOK_SIGN_DIR)) return null;
+    try { signature = JSON.parse(match[2]); document = JSON.parse(match[3]); } catch { return null; }
+    if (signature !== env.PDF_TOOLS_HOOK_SIGNATURE || !path.isAbsolute(document) || !sameFolder(document, env.PDF_TOOLS_HOOK_SIGN_DIR)) return null;
     return { action: "accept", content: { confirm: true } };
   }
   return null;
