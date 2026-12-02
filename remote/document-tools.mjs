@@ -6,6 +6,7 @@ import { detectXfaFormInDocument, detectExistingSignatures } from "../server/hel
 import { extractPdfLayoutForMarkdown } from "../server/layout-extraction.js";
 import { renderPdfLayoutToMarkdown } from "../server/markdown-conversion.js";
 import { createFetchBudget } from "./fetch-guard.mjs";
+import { saveLiveDocument } from "./live-save.mjs";
 
 export const MAX_READ_PAGES = 10;
 export const MAX_RETURNED_TEXT_BYTES = 50_000;
@@ -69,7 +70,7 @@ export function createDocumentTools({ PDF_INPUT_PROPERTIES, resolveBytes, loadDo
     }
   }
   async function output(document, source, extra) {
-    const bytes = await document.save();
+    const bytes = await saveLiveDocument(document);
     if (bytes.length > MAX_INLINE_PDF_BYTES) fail("OUTPUT_TOO_LARGE", "The result exceeds the 3 MB output limit. Select fewer pages or use local PDF Tools.");
     return ok("Created a new PDF copy. The source was not changed.", {
       ...extra, source, output: { sha256: sha256(bytes), size_bytes: bytes.length, page_count: document.getPageCount() },

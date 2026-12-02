@@ -26,6 +26,7 @@ import { fetchPdfBytes, FetchRefused, MAX_PDF_BYTES } from "./fetch-guard.mjs";
 import { DecodeBudgetExceeded, decodeLimitReached, isAllocationFailure, MEMORY_LIMIT_CODE, MEMORY_LIMIT_MESSAGE, withCallBudget } from "./decode-budget.mjs";
 import { loadBoundedPdfjs } from "./pdfjs-bounded.mjs";
 import { createDocumentTools } from "./document-tools.mjs";
+import { saveLiveDocument } from "./live-save.mjs";
 import { hostedSkills, skillParams, SKILLS_EXTENSION } from "./skills.mjs";
 import { declaredFiles, FILES_EXTENSION, UPLOAD_PROPERTY } from "./files.mjs";
 import { createLuminTools } from "./lumin-tools.mjs";
@@ -254,7 +255,7 @@ const TOOLS = [
           notFilled.push({ name, reason: "no field with that exact name" });
         }
       }
-      const output = await document.save();
+      const output = await saveLiveDocument(document);
       const note = notFilled.length
         ? `\nNot filled: ${notFilled.map((entry) => `${entry.name} (${entry.reason})`).join(", ")}`
         : "";
@@ -349,7 +350,7 @@ const TOOLS = [
         { page, x, y, width, height, drawAuditLine: audit_line === true, auditText: auditLine },
       );
       document.setKeywords([auditLine]);
-      const output = await document.save();
+      const output = await saveLiveDocument(document);
       return ok(
         `Stamped "${display_name}" on page ${page}.\n${auditLine}\n`
           + `This is a visible stamp, not a cryptographic signature.${xfaNotice ? `\n${xfaNotice}` : ""}`,
@@ -369,7 +370,7 @@ const TOOLS = [
       const xfaNotice = assertParsedXfaMutationAllowed(document);
       refuseSignatureFields(document);
       document.getForm().flatten();
-      const output = await document.save();
+      const output = await saveLiveDocument(document);
       return ok(`Flattened. The values are now page content.${xfaNotice ? `\n${xfaNotice}` : ""}`, {
         xfa_notice: xfaNotice,
         pdf_base64: Buffer.from(output).toString("base64"),
