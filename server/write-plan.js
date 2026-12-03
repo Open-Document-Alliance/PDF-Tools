@@ -10,8 +10,10 @@
 // it reads its own arguments. Creating a new file replaces nothing and needs no
 // plan entry; the atomic writer already refuses a target that exists.
 //
-// Outside a plan (clients without form-mode elicitation, and the hosted
+// Outside a form call (clients without form-mode elicitation, and the hosted
 // service), every check here does nothing, so their behaviour is unchanged.
+// Inside one, a write with no approved plan is refused: a form call that lost
+// its plan never falls back to writing unchecked.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -59,8 +61,15 @@ export function emptyPlan(tool) {
   return { tool, replaces: [], signature: null, packet: null };
 }
 
+// Marks a call from a client that can ask in form mode, before its plan
+// exists. Until runWithApprovedPlan supplies one, every check refuses.
+export function runFormCall(work) {
+  return approved.run(Object.freeze({ formCall: true, missing: true }), work);
+}
+
 export function runWithApprovedPlan(plan, work) {
   return approved.run(Object.freeze({
+    formCall: true,
     tool: plan.tool,
     replaces: Object.freeze((plan.replaces ?? []).map(entry => Object.freeze({ ...entry, identity: normalizeIdentity(entry.identity) }))),
     signature: plan.signature ? Object.freeze({ ...plan.signature }) : null,
@@ -69,14 +78,26 @@ export function runWithApprovedPlan(plan, work) {
 }
 
 export function currentApprovedPlan() {
-  return approved.getStore() ?? null;
+  const store = approved.getStore();
+  return store && !store.missing ? store : null;
+}
+
+// The approved plan, null outside a form call, or a refusal inside one that
+// has no plan.
+function planForWrite(what) {
+  const store = approved.getStore();
+  if (!store) return null;
+  if (store.missing) {
+    throw new WriteNotApprovedError(`Nothing was written: ${what} was attempted in a call that has no approved plan.`);
+  }
+  return store;
 }
 
 // Every write that replaces an existing file must be one the plan names, with
 // the identity the person was shown. The atomic writer then refuses at commit
 // if the file no longer has that identity.
 export function assertApprovedOutputs(entries) {
-  const plan = approved.getStore();
+  const plan = planForWrite("a file write");
   if (!plan) return;
   for (const entry of entries) {
     if (entry.overwrite !== true) continue;
@@ -93,7 +114,7 @@ export function assertApprovedOutputs(entries) {
 // The signature a tool is about to stamp must be the one the person confirmed:
 // the same document bytes and the same saved signature record.
 export function assertApprovedSignature({ documentSha256, signatureSha256 }) {
-  const plan = approved.getStore();
+  const plan = planForWrite("a signature");
   if (!plan) return;
   const signature = plan.signature;
   if (!signature || signature.document_sha256 !== documentSha256 || signature.signature_sha256 !== signatureSha256) {
@@ -104,7 +125,7 @@ export function assertApprovedSignature({ documentSha256, signatureSha256 }) {
 }
 
 export function assertApprovedPacket({ documentSha256 }) {
-  const plan = approved.getStore();
+  const plan = planForWrite("a signing packet");
   if (!plan) return;
   if (!plan.packet || plan.packet.document_sha256 !== documentSha256) {
     throw new WriteNotApprovedError(

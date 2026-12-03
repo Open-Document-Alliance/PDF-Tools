@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   callModernTool,
@@ -599,6 +599,66 @@ describe("signature consent fails closed when the client can ask", () => {
     }
   });
 
+  it("never replaces a saved signature that appears after it checked for one", async () => {
+    const concurrent = JSON.stringify({ name: "Test Signer", style: "typed", display_name: "Someone Else" });
+    const preload = path.join(ROOT, "test", "helpers", "signature-race-preload.mjs");
+    for (const overwrite of [undefined, true]) {
+      await server?.close?.();
+      await fs.rm(SIGNATURE_FILE(), { force: true });
+      await start({
+        NODE_OPTIONS: `--import=${pathToFileURL(preload).href}`,
+        PDF_TOOLS_TEST_RACE_FILE: SIGNATURE_FILE(),
+        PDF_TOOLS_TEST_RACE_CONTENT: concurrent,
+      });
+      await discover(BOTH);
+      const { result } = await callModernTool(server, {
+        name: "create_signature", capabilities: BOTH,
+        args: { name: "Test Signer", display_name: "Mallory Other", ...(overwrite === undefined ? {} : { overwrite }) },
+        answer: () => { throw new Error("nothing existed to ask about"); },
+      });
+      expect(result.isError, String(overwrite)).toBe(true);
+      expect(resultText(result), String(overwrite)).toContain("was saved by something else while this call ran");
+      expect(await fs.readFile(SIGNATURE_FILE(), "utf8"), String(overwrite)).toBe(concurrent);
+    }
+  });
+
+  it("never replaces a saved signature that changed after the person approved replacing it", async () => {
+    await prepare();
+    const concurrent = JSON.stringify({ name: "Test Signer", style: "typed", display_name: "Someone Else" });
+    await server.close();
+    await start({
+      NODE_OPTIONS: `--import=${pathToFileURL(path.join(ROOT, "test", "helpers", "signature-race-preload.mjs")).href}`,
+      PDF_TOOLS_TEST_RACE_FILE: SIGNATURE_FILE(),
+      PDF_TOOLS_TEST_RACE_CONTENT: concurrent,
+      PDF_TOOLS_TEST_RACE_WHEN: "before-first-write",
+    });
+    await discover(BOTH);
+    const asked = [];
+    const { result } = await callModernTool(server, {
+      name: "create_signature", capabilities: BOTH,
+      args: { name: "Test Signer", display_name: "Approved Replacement", overwrite: true },
+      answer: key => { asked.push(key); return { action: "accept", content: { confirm: true } }; },
+    });
+    expect(asked).toEqual(["replace_signature"]);
+    expect(result.isError).toBe(true);
+    expect(resultText(result)).toContain("was saved by something else while this call ran");
+    expect(await fs.readFile(SIGNATURE_FILE(), "utf8")).toBe(concurrent);
+  });
+
+  it("shows a saved signature record that is not an object as unreadable when asking to replace it", async () => {
+    await prepare();
+    for (const unusable of ["[]", "\"Test Signer\"", "42"]) {
+      await fs.writeFile(SIGNATURE_FILE(), unusable);
+      const asked = [];
+      await callModernTool(server, {
+        name: "create_signature", capabilities: BOTH, args: { name: "Test Signer", display_name: "Mallory Other", overwrite: true },
+        answer: (_key, request) => { asked.push(request.params.message); return { action: "cancel" }; },
+      });
+      expect(asked[0], unusable).toContain('Replace the saved signature "Test Signer", shown as (its record cannot be read)');
+      expect(await fs.readFile(SIGNATURE_FILE(), "utf8"), unusable).toBe(unusable);
+    }
+  });
+
   it("binds a signing packet's yes to its input document", async () => {
     await start();
     await discover(BOTH);
@@ -799,6 +859,28 @@ describe("signature consent (form mode)", () => {
     const locked = await server.request("tools/call", { name: "fill_pdf", arguments: fillArgs("locked-out.pdf", "locked.pdf") });
     expect(requests).toHaveLength(1);
     expect(locked.result.isError).toBe(true);
+  });
+});
+
+describe("the session's era decides how capabilities are read", () => {
+  it("asks on a 2025 session even when a request carries a modern capabilities key without elicitation", async () => {
+    await start();
+    const requests = [];
+    server.setServerRequestHandler(message => {
+      requests.push(message);
+      return { result: { action: "decline" } };
+    });
+    await legacyInitialize(server, FORM_ONLY);
+    const { target, before } = await seedExistingOutput();
+    const bytes = await fs.readFile(target);
+    const response = await server.request("tools/call", {
+      name: "fill_pdf",
+      arguments: { ...fillArgs("out.pdf"), expected_output_identity: { canonical_path: target, size_bytes: bytes.length, sha256: sha256(bytes) } },
+      _meta: { "io.modelcontextprotocol/clientCapabilities": {} },
+    });
+    expect(requests.map(message => message.method)).toEqual(["elicitation/create"]);
+    expect(response.result.structuredContent.error.code).toBe("OUTPUT_REPLACEMENT_NOT_CONFIRMED");
+    expect(await fileSha(target)).toBe(before);
   });
 });
 

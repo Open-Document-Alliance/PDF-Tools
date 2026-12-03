@@ -49,11 +49,19 @@ export function digestToolCall(toolName, args) {
 
 // What this request's client declared. A bare `elicitation: {}` means form
 // mode only (spec, 2025-06-18 onward).
-export function clientElicitationSupport({ ctx, server } = {}) {
+//
+// The era is the session's, as the SDK pinned it when it built the server
+// (serveStdio, buildPdfToolsServer({ era })): a 2025 session answers from what
+// its initialize declared and ignores any envelope key a request carries, and
+// a 2026-07-28 request answers from its own envelope only. Without a session
+// era (direct callers), a request counts as modern when it carries one.
+export function clientElicitationSupport({ ctx, server, era } = {}) {
   const envelope = ctx?.mcpReq?.envelope;
-  const modern = Boolean(envelope && envelope[CLIENT_CAPABILITIES_KEY]);
+  const modern = era === "modern" || era === "legacy"
+    ? era === "modern"
+    : Boolean(envelope && envelope[CLIENT_CAPABILITIES_KEY]);
   let declared;
-  if (modern) declared = envelope[CLIENT_CAPABILITIES_KEY];
+  if (modern) declared = envelope?.[CLIENT_CAPABILITIES_KEY];
   else {
     try { declared = server?.getClientCapabilities?.(); } catch { declared = undefined; }
   }

@@ -121,6 +121,7 @@ import {
   emptyPlan,
   normalizeIdentity,
   planHash,
+  runFormCall,
   runWithApprovedPlan,
 } from "./write-plan.js";
 import {
@@ -654,6 +655,7 @@ import {
   applyMergeDescriptiveMetadataConsensus,
   recoverPdfOutputTransactions,
   writePdfOutputAtomic,
+  writeOutputAtomic,
   createTrackedOutputDirectory,
   writePdfOutputsAtomic,
   MIN_TEXT_CHARS_WITH_IMAGES,
@@ -7772,12 +7774,26 @@ async function handleToolCall(request) {
 
         signatureRecord = await normalizeStoredSignatureRecord(signatureRecord);
         const existingRecord = await fs.readFile(sigPath).catch(error => (error?.code === "ENOENT" ? null : Promise.reject(error)));
-        if (existingRecord !== null) {
-          assertApprovedOutputs([{ targetPath: sigPath, overwrite: true, expectedExistingIdentity: {
-            canonical_path: await fs.realpath(sigPath), size_bytes: existingRecord.length, sha256: sha256Bytes(existingRecord),
-          } }]);
+        if (existingRecord !== null && !overwrite) {
+          throw new Error(`Signature "${cleanName}" already exists. Use overwrite=true to replace it.`);
         }
-        await fs.writeFile(sigPath, JSON.stringify(signatureRecord, null, 2));
+        // The record goes through the atomic output writer, like every other
+        // output: a new one is published without overwriting, and a
+        // replacement must be the approved plan's and still have the identity
+        // read above when it commits. A record saved or changed by something
+        // else in between is never replaced.
+        const recordTarget = existingRecord === null ? sigPath : await fs.realpath(sigPath);
+        try {
+          await writeOutputAtomic(recordTarget, Buffer.from(JSON.stringify(signatureRecord, null, 2), "utf8"), {
+            overwrite: existingRecord !== null,
+            expectedExistingIdentity: existingRecord === null ? null : {
+              canonicalPath: recordTarget, sizeBytes: existingRecord.length, sha256: sha256Bytes(existingRecord),
+            },
+          });
+        } catch (error) {
+          if (!SIGNATURE_RECORD_RACE_CODES.has(error?.code)) throw error;
+          throw new Error(`Signature "${cleanName}" was saved by something else while this call ran. Nothing was replaced; call create_signature again to replace it.`);
+        }
         const bytesOnDisk = (await fs.stat(sigPath)).size;
         return {
           content: [{
@@ -7847,7 +7863,8 @@ async function handleToolCall(request) {
         const unreadable = [];
         const malformed = [];
         for (const file of files) {
-          if (!file.endsWith(".json")) continue;
+          // .pdf-tools-* are the atomic writer's own transaction files.
+          if (!file.endsWith(".json") || file.startsWith(".pdf-tools-")) continue;
           let raw;
           try {
             raw = await fs.readFile(path.join(SIGNATURES_DIR, file), "utf8");
@@ -8673,6 +8690,15 @@ function signatureRecordPath(cleanName) {
 // The saved signature record a name refers to: its file, name, shown name
 // (null when the record cannot be parsed) and identity, or null when there is
 // no readable file.
+// The atomic writer's refusals when the saved-signature record appeared,
+// changed or went away after create_signature read it.
+const SIGNATURE_RECORD_RACE_CODES = new Set([
+  "ATOMIC_OUTPUT_TARGET_EXISTS",
+  "ATOMIC_OUTPUT_CONFLICT",
+  "ATOMIC_OUTPUT_EXPECTED_IDENTITY_CHANGED",
+  "ATOMIC_OUTPUT_EXPECTED_TARGET_MISSING",
+]);
+
 async function savedSignature(signatureName) {
   let clean;
   try { clean = validateSignatureName(signatureName); } catch { return null; }
@@ -8682,7 +8708,11 @@ async function savedSignature(signatureName) {
   let display = null;
   try {
     const record = JSON.parse(bytes.toString("utf8"));
-    display = (typeof record.display_name === "string" && record.display_name.trim()) || record.name || clean;
+    // Only a record object names a signature; [] or "text" is unreadable.
+    if (record && typeof record === "object" && !Array.isArray(record)) {
+      display = (typeof record.display_name === "string" && record.display_name.trim())
+        || (typeof record.name === "string" && record.name.trim()) || clean;
+    }
   } catch { /* an unreadable record is still a file someone may replace */ }
   return {
     path: file, name: clean, display,
@@ -8859,8 +8889,15 @@ function planFingerprint(name, plan) {
   });
 }
 
-// Returns { args, plan, note } to proceed under that approved plan (plan null:
-// the client cannot ask after all, so today's behaviour), or { result } to stop.
+// A client that declared form-mode elicitation and then could not ask: the
+// call stops rather than running without the person's answer.
+const couldNotAsk = name => planRefusal(name,
+  "The client declared that it can ask the person, then could not ask this question.",
+  name === "apply_signature" ? "SIGNATURE_NOT_CONFIRMED"
+    : name === "prepare_signing_packet" ? "SIGNING_PACKET_NOT_CONFIRMED" : "OUTPUT_REPLACEMENT_NOT_CONFIRMED");
+
+// Returns { args, plan, note } to proceed under that approved plan, or
+// { result } to stop.
 // Throws InputRequiredSignal on the modern era while a question is open.
 async function confirmBeforeCall(name, args, session) {
   if (!args || typeof args !== "object" || Array.isArray(args)) return { args, plan: emptyPlan(name) };
@@ -8894,7 +8931,7 @@ async function confirmBeforeCall(name, args, session) {
         + `${s.allowResign ? " Existing signatures in the document will no longer verify." : ""}`,
       requestedSchema: CONFIRM_SCHEMA(`Yes, apply this ${s.what}`),
     });
-    if (answer.action === "unsupported") return { args, plan: null };
+    if (answer.action === "unsupported") return couldNotAsk(name);
     if (!(answer.action === "accept" && answer.content?.confirm === true)) {
       return planRefusal(name, `No ${s.what} was applied: the person did not confirm it (${not(answer.action)}).${unattendedHint(answer.action)}`, "SIGNATURE_NOT_CONFIRMED");
     }
@@ -8917,7 +8954,7 @@ async function confirmBeforeCall(name, args, session) {
         + `${args.allow_resign === true ? " Existing signatures in the document will no longer verify." : ""}`,
       requestedSchema: CONFIRM_SCHEMA("Yes, prepare this signing packet"),
     });
-    if (answer.action === "unsupported") return { args, plan: null };
+    if (answer.action === "unsupported") return couldNotAsk(name);
     if (!(answer.action === "accept" && answer.content?.confirm === true)) {
       return planRefusal(name, `The signing packet was not prepared: the person did not confirm it (${not(answer.action)}).${unattendedHint(answer.action)}`, "SIGNING_PACKET_NOT_CONFIRMED");
     }
@@ -8933,7 +8970,7 @@ async function confirmBeforeCall(name, args, session) {
         + "Signatures applied with this name from now on will use the new one.",
       requestedSchema: CONFIRM_SCHEMA("Yes, replace this saved signature"),
     });
-    if (answer.action === "unsupported") return { args, plan: null };
+    if (answer.action === "unsupported") return couldNotAsk(name);
     if (!(answer.action === "accept" && answer.content?.confirm === true)) {
       return planRefusal(name, `The saved signature ${quoted(r.name)} was not replaced: the person did not confirm it (${not(answer.action)}).${unattendedHint(answer.action)}`, "OUTPUT_REPLACEMENT_NOT_CONFIRMED");
     }
@@ -8950,7 +8987,7 @@ async function confirmBeforeCall(name, args, session) {
       message: `${job} replaces ${files.length} existing file${files.length === 1 ? "" : "s"}${where}: ${listed}${more}. Replace ${files.length === 1 ? "it" : "them"}?`,
       requestedSchema: CONFIRM_SCHEMA(`Yes, replace ${files.length === 1 ? "it" : "them"}`),
     });
-    if (answer.action === "unsupported") return { args, plan: null };
+    if (answer.action === "unsupported") return couldNotAsk(name);
     if (!(answer.action === "accept" && answer.content?.confirm === true)) {
       return planRefusal(name, `No existing file was replaced: the person did not confirm replacing them (${not(answer.action)}).${unattendedHint(answer.action)}`, "OUTPUT_REPLACEMENT_NOT_CONFIRMED");
     }
@@ -8979,7 +9016,7 @@ async function confirmBeforeCall(name, args, session) {
       },
       bind: async () => ({ alternative: await findUniquePath(target) }),
     });
-    if (answer.action === "unsupported") return { args, plan: null };
+    if (answer.action === "unsupported") return couldNotAsk(name);
     if (answer.action === "accept" && answer.content?.choice === "replace") {
       finalArgs = { ...args, expected_output_identity: plan.single.identity, ...(download || name === "convert_pdf_to_markdown" ? { overwrite: true } : {}) };
       note = `${shown} already existed; the person chose to replace it.`;
@@ -9107,7 +9144,7 @@ function isCreateTaskResult(result) {
 async function callToolWithConsent(request, ctx, server, sessionEra) {
   const name = request.params?.name;
   const originalArgs = request.params?.arguments;
-  const support = clientElicitationSupport({ ctx, server });
+  const support = clientElicitationSupport({ ctx, server, era: sessionEra });
   const capabilityLine = describeClientCapabilities(support);
   if (!loggedClientCapabilities.has(capabilityLine) && loggedClientCapabilities.size < 8) {
     loggedClientCapabilities.add(capabilityLine);
@@ -9135,14 +9172,19 @@ async function callToolWithConsent(request, ctx, server, sessionEra) {
       return callTool(request);
     }
     // Only a client that can ask in form mode gets a plan; URL-only and
-    // non-asking clients keep today's behaviour.
-    const prepared = support.form ? await confirmBeforeCall(name, originalArgs, session) : { args: originalArgs, plan: null };
+    // non-asking clients keep today's behaviour. Inside a form call, a write
+    // without an approved plan is refused (server/write-plan.js).
+    const prepared = support.form
+      ? await runFormCall(() => confirmBeforeCall(name, originalArgs, session))
+      : { args: originalArgs, plan: null };
     if (prepared.result) return prepared.result;
     const call = prepared.args === originalArgs ? request : { ...request, params: { ...request.params, arguments: prepared.args } };
     // The person's choice is reported whether the result comes back now or
-    // later from tasks/get. The approved plan stays with the call, so a call
-    // that becomes a background task still writes only what it names.
-    const run = work => (prepared.plan ? runWithApprovedPlan(prepared.plan, work) : work());
+    // later from tasks/get. The approved plan (or, inside a form call without
+    // one, a refusal of every write) stays with the call, so a call that
+    // becomes a background task still writes only what it names.
+    const run = work => (prepared.plan ? runWithApprovedPlan(prepared.plan, work)
+      : support.form ? runFormCall(work) : work());
     let result = await run(() => runToolMaybeAsTask(call, support, sessionEra,
       done => (prepared.note && done?.isError !== true ? withAddedNote(done, prepared.note) : done)));
     if (isCreateTaskResult(result)) return result;
@@ -9324,7 +9366,7 @@ function buildPdfToolsServer({ era }) {
     // against its tool's output schema exactly as a direct result would be.
     // The extension's methods answer only requests that declare it (-32021).
     const requireTasks = ctx => {
-      if (!clientElicitationSupport({ ctx, server }).tasks) {
+      if (!clientElicitationSupport({ ctx, server, era }).tasks) {
         throw new MissingRequiredClientCapabilityError(
           { requiredCapabilities: { extensions: { [TASKS_EXTENSION]: {} } } },
           "This request does not declare the io.modelcontextprotocol/tasks extension.",
