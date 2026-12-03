@@ -7801,12 +7801,17 @@ async function handleToolCall(request) {
             },
           });
         } catch (error) {
-          if (!SIGNATURE_RECORD_RACE_CODES.has(error?.code)) throw error;
           // Saved only when the writer says the record committed (a later
-          // save then keeps it); otherwise the save failed.
-          const committed = error.code === "ATOMIC_OUTPUT_COMMITTED_CLEANUP_FAILED" || error.committed === true;
-          if (!committed) throw new Error(signatureNotSavedMessage(cleanName, error));
-          tidyNote = "\nPDF Tools could not remove its temporary files in the signatures folder; its next save there finishes that.";
+          // save then keeps it), whatever went wrong after that; otherwise
+          // the save failed.
+          const committed = error?.code === "ATOMIC_OUTPUT_COMMITTED_CLEANUP_FAILED" || error?.committed === true;
+          if (!committed) {
+            if (!SIGNATURE_RECORD_RACE_CODES.has(error?.code)) throw error;
+            throw new Error(signatureNotSavedMessage(cleanName, error));
+          }
+          tidyNote = SIGNATURE_RECORD_RACE_CODES.has(error.code)
+            ? "\nPDF Tools could not remove its temporary files in the signatures folder; its next save there finishes that."
+            : "\nPDF Tools could not finish tidying up in the signatures folder after saving it.";
         }
         const bytesOnDisk = (await fs.stat(sigPath)).size;
         return {
