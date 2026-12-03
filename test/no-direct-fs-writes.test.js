@@ -65,7 +65,7 @@ const ALLOWED = [
   ["server/helpers.js", "removeAtomicArtifact", "unlink", 1, PLAN_WRITER, "Removes the transaction's own staging, rollback or journal file after verifying its identity."],
   ["server/helpers.js", "acquireAtomicOutputDirectoryLock", "open", 1, PLAN_WRITER, "Creates the transaction's lock-owner file (wx) inside its own lock directory."],
   ["server/helpers.js", "acquireAtomicOutputDirectoryLock", "rename", 1, PLAN_WRITER, "Publishes the transaction's own lock directory."],
-  ["server/helpers.js", "reclaimStaleOutputLock", "rename", 1, PLAN_WRITER, "Moves aside a lock directory whose owner is gone or that a failed lock step abandoned, only while it is still that same directory, so it can be removed."],
+  ["server/helpers.js", "reclaimStaleOutputLock", "rename", 2, PLAN_WRITER, "Moves aside a lock directory whose owner is gone or that a failed lock step abandoned, only while it still holds the same owner record (or is still empty), so it can be removed; puts back a newer lock the move caught."],
   ["server/helpers.js", "removeOutputLockDirectory", "rmdir", 1, PLAN_WRITER, "Removes the transaction's own empty lock directory."],
 
   // index.js
