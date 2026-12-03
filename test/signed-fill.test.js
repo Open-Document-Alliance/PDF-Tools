@@ -121,7 +121,14 @@ async function textValue(file, name) {
   return doc.getForm().getTextField(name).getText() ?? null;
 }
 
-describe("filling signed and unsigned forms (stdio)", () => {
+// A fill runs in an isolated pdf-lib worker and can take 6-8 s on an Intel Mac
+// (bead i1a3), past Vitest's 5 s default. A test cut off mid-fill leaves its
+// operation holding the output folder's commit lock, so later tests in this
+// file then fail for a reason unrelated to theirs. Give every test the limit
+// its siblings in other stdio suites use.
+const FILL_TEST_TIMEOUT_MS = 120_000;
+
+describe("filling signed and unsigned forms (stdio)", { timeout: FILL_TEST_TIMEOUT_MS }, () => {
   let client;
   let transport;
   let directory;
