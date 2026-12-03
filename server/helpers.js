@@ -2269,17 +2269,20 @@ async function writeAtomicJournal(
     // disk says, even if a check or sync after the rename failed (or the
     // rename reported an error after it happened). Hand on what was published
     // so the caller reports and recovers from that state, never the old one.
-    if (publishedExpectation === null && renameAttempted && candidateIdentity) {
-      const atJournal = await lstatIfPresent(fsOps, journalPath).catch(() => null);
-      if (recoveryIdentity(atJournal) === candidateIdentity) {
-        publishedExpectation = { identity: candidateIdentity, sha256: envelopeSha256 };
-      }
+    if (
+      publishedExpectation === null
+      && renameAttempted
+      && candidateIdentity
+      && await journalRenameTookEffect(fsOps, journalPath, candidatePath, candidateIdentity)
+    ) {
+      publishedExpectation = { identity: candidateIdentity, sha256: envelopeSha256 };
     }
     if (publishedExpectation !== null) {
       error[JOURNAL_PUBLISHED_EXPECTATION] = publishedExpectation;
     }
     if (error?.[RECOVERY_DIRECTORY_GUARD_FAILURE]) throw error;
-    if (created && candidateIdentity) {
+    // A published candidate is the journal now: there is nothing to clean.
+    if (created && candidateIdentity && publishedExpectation === null) {
       try {
         await removeExpectedArtifact(fsOps, candidatePath, {
           identity: candidateComplete ? candidateIdentity : null,
@@ -2288,7 +2291,12 @@ async function writeAtomicJournal(
           privateMode: true,
         }, recoveryDirectoryGuard);
       } catch (cleanupError) {
-        if (cleanupError?.[RECOVERY_DIRECTORY_GUARD_FAILURE]) throw cleanupError;
+        if (cleanupError?.[RECOVERY_DIRECTORY_GUARD_FAILURE]) {
+          if (error?.[JOURNAL_PUBLISHED_EXPECTATION]) {
+            cleanupError[JOURNAL_PUBLISHED_EXPECTATION] = error[JOURNAL_PUBLISHED_EXPECTATION];
+          }
+          throw cleanupError;
+        }
         const cleanupFailure = atomicOutputError(
           error?.[JOURNAL_EXPECTATION_FAILURE]
             ? "ATOMIC_OUTPUT_JOURNAL_CHANGED"
@@ -3041,6 +3049,27 @@ export function outputIdentity(stat, platform = process.platform) {
     stat.mtimeMs,
     stat.ctimeMs,
   ].join(":");
+}
+
+// Whether a journal candidate's rename to the journal name took effect, when
+// the rename itself, or something after it, reported an error. The journal
+// name holding the candidate says yes; anything else there, or nothing, says
+// no. When the
+// journal name cannot be read, the candidate decides: gone means it was
+// renamed, still there means it was not. When neither can be read, the answer
+// is no: a write then reports that it may not have committed, which can only
+// understate it, never claim a save that recovery would undo.
+async function journalRenameTookEffect(fsOps, journalPath, candidatePath, candidateIdentity) {
+  try {
+    return recoveryIdentity(await lstatIfPresent(fsOps, journalPath)) === candidateIdentity;
+  } catch {
+    // Fall through to the candidate.
+  }
+  try {
+    return await lstatIfPresent(fsOps, candidatePath) === null;
+  } catch {
+    return false;
+  }
 }
 
 async function lstatIfPresent(fsOps, targetPath) {

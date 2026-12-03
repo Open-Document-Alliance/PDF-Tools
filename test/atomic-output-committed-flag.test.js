@@ -133,6 +133,39 @@ describe("the writer reports committed from the journal on disk", () => {
     expect(wrong).toEqual([]);
   }, 120_000);
 
+  it.each([1, 2, 3, 4, 5])("reports committed when the committed rename took effect but reported an error, and fs call %i after it fails too", async failAfter => {
+    const { directoryPath, entries } = await batch(`double-${failAfter}`);
+    let after = -1;
+    const fsOps = new Proxy(fs, {
+      get(target, property) {
+        const value = Reflect.get(target, property, target);
+        if (typeof value !== "function") return value;
+        return async (...args) => {
+          if (after >= 0 && ++after === failAfter) {
+            throw Object.assign(new Error(`injected EIO ${failAfter} calls after the committed rename`), { code: "EIO" });
+          }
+          const result = await value.apply(target, args);
+          if (
+            property === "rename" && after < 0 && String(args[1]).endsWith("-transaction.json")
+            && (await fs.readFile(args[1], "utf8")).includes('"state":"committed"')
+          ) {
+            after = 0;
+            throw Object.assign(new Error("injected EIO after the committed rename"), { code: "EIO" });
+          }
+          return result;
+        };
+      },
+    });
+    const outcome = await writePdfOutputsAtomic(entries, { fsOps }).then(() => null, error => error);
+    if (outcome !== null) {
+      expect(outcome.committed, outcome.message).toBe(true);
+      expect(outcome.message).not.toMatch(/undo/);
+    }
+    await fs.rm(path.join(directoryPath, LOCK_NAME), { recursive: true, force: true });
+    await writePdfOutputAtomic(path.join(directoryPath, "z.pdf"), Buffer.from("Z"));
+    expect(await outputs(directoryPath)).toBe("new");
+  });
+
   it("does not promise an undo when the committed journal was renamed into place but could not be checked", async () => {
     const { directoryPath, entries } = await batch("renamed-unchecked");
     let committedJournalPublished = false;
