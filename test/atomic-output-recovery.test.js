@@ -625,6 +625,21 @@ describe("durable PDF output transaction recovery", () => {
     expect((await fs.readdir(directoryPath)).filter(name => name.startsWith(".pdf-tools-"))).toEqual([]);
   });
 
+  it.each(["delete", "move"])("never puts an original back once its write committed (%s the output)", async mode => {
+    const directoryPath = await makeTransactionDirectory(`committed-${mode}`);
+    expect((await runCrashChild(directoryPath, "journal_committed")).code).toBe(86);
+    const first = path.join(directoryPath, "first.pdf");
+    await expect(fs.readFile(first, "utf8")).resolves.toBe("first replacement");
+    if (mode === "delete") await fs.unlink(first);
+    else await fs.rename(first, path.join(directoryPath, "moved.pdf"));
+    const { notices } = await traceRecoveryNotices(() => writePdfOutputAtomic(path.join(directoryPath, "third.pdf"), Buffer.from("third")));
+    await expect(fs.lstat(first)).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(fs.readFile(path.join(directoryPath, "second.pdf"), "utf8")).resolves.toBe("second replacement");
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatch(/PDF Tools finished writing .*first\.pdf, but it was moved, changed or removed after PDF Tools wrote it, so it left things as they are now\. The version before that write is kept in .*-0-rollback\./);
+    if (mode === "move") await expect(fs.readFile(path.join(directoryPath, "moved.pdf"), "utf8")).resolves.toBe("first replacement");
+  });
+
   it("puts the original back when only the staged file is unusable and the name is free", async () => {
     const directoryPath = await makeTransactionDirectory("unusable-stage");
     expect((await runCrashChild(directoryPath, "rollback_0")).code).toBe(86);

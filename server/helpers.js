@@ -2519,7 +2519,7 @@ async function recoverAtomicJournal(
         await recover(entry);
       } catch (error) {
         if (error?.[RECOVERY_DIRECTORY_GUARD_FAILURE] || !UNRESOLVED_ENTRY_CODES.has(error?.code)) throw error;
-        unresolved.push({ entry, error });
+        unresolved.push({ entry, error, state: payload.state });
       }
     }
   };
@@ -2721,7 +2721,7 @@ async function setAsideUnresolvedJournal(fsOps, journalPath, recoveryDirectoryGu
   const directoryPath = path.dirname(journalPath);
   const unresolved = cause?.[UNRESOLVED_ENTRIES] ?? [];
   const files = [];
-  for (const { entry, error } of unresolved) {
+  for (const { entry, error, state } of unresolved) {
     const linked = await activatedStageLink(fsOps, entry).catch(() => null);
     if (entry.new_sha256 !== null) {
       try {
@@ -2732,8 +2732,12 @@ async function setAsideUnresolvedJournal(fsOps, journalPath, recoveryDirectoryGu
         if (removalError?.[RECOVERY_DIRECTORY_GUARD_FAILURE]) throw removalError;
       }
     }
-    // The name is free and the rollback is exactly the original: put it back.
-    if (entry.initial_identity !== null && !await lstatIfPresent(fsOps, entry.targetPath).catch(() => true)) {
+    // Before the write committed, an original whose name is free and whose
+    // rollback is exactly the original is put back. Once it committed, the
+    // new version was what the person approved: a missing output was moved or
+    // removed afterwards, so the old version is never put back, only reported.
+    if (state !== "committed" && entry.initial_identity !== null
+        && !await lstatIfPresent(fsOps, entry.targetPath).catch(() => true)) {
       try {
         if (await assertExpectedArtifact(fsOps, entry.rollbackPath, {
           identity: entry.initial_identity,
@@ -2741,6 +2745,7 @@ async function setAsideUnresolvedJournal(fsOps, journalPath, recoveryDirectoryGu
         }) && !await lstatIfPresent(fsOps, entry.targetPath)) {
           await assertRecoveryDirectoryGuard(recoveryDirectoryGuard, "before_set_aside_rollback_restore");
           await fsOps.rename(entry.rollbackPath, entry.targetPath);
+          files.push({ target_path: entry.targetPath, restored: true });
           continue;
         }
       } catch (restoreError) {
@@ -2751,7 +2756,10 @@ async function setAsideUnresolvedJournal(fsOps, journalPath, recoveryDirectoryGu
     files.push({
       target_path: entry.targetPath,
       kept_original_path: rollback ? entry.rollbackPath : null,
-      reason: UNRESOLVED_REASONS[error?.code] ?? "another program changed or replaced it while it was being written",
+      reason: state === "committed"
+        ? "it was moved, changed or removed after PDF Tools wrote it"
+        : UNRESOLVED_REASONS[error?.code] ?? "another program changed or replaced it while it was being written",
+      committed: state === "committed",
     });
   }
   const asidePath = journalPath.replace(/-transaction\.json$/, UNRESOLVED_JOURNAL_SUFFIX);
@@ -2784,6 +2792,13 @@ function describeUnfinishedTransaction(targets) {
 // previous version is, and what to do.
 export function describeSetAside(record) {
   return (record?.files ?? []).map(file => {
+    if (file.restored) {
+      return `PDF Tools put back the previous version of ${file.target_path}, because a write to it could not be finished.`;
+    }
+    if (file.committed) {
+      const kept = file.kept_original_path ? ` The version before that write is kept in ${file.kept_original_path}.` : "";
+      return `PDF Tools finished writing ${file.target_path}, but ${file.reason}, so it left things as they are now.${kept}`;
+    }
     const kept = file.kept_original_path
       ? ` Its previous version is kept in ${file.kept_original_path}; to go back to it, copy that file over ${file.target_path}.`
       : "";
