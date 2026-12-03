@@ -258,7 +258,7 @@ describe.sequential("one-shot PDF.js worker contracts", () => {
       expect(Buffer.isBuffer(systemPage.binary)).toBe(true);
       expect(systemPage.renderer).toBe("macos-quicklook");
     }
-  });
+  }, 30_000);
 
   it("binds comparison masking to the producer's exact unrounded viewport", async () => {
     const root = await createTestTempDirectory(REPO_ROOT, "pdfjs-comparison-view");

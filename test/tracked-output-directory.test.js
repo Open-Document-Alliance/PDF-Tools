@@ -1,6 +1,7 @@
 // A cancelled bulk fill removes the output folders it created, and nothing
-// else: each folder is remembered by device and inode when it is created, and
-// removed only while it is still that directory, empty, and allowed.
+// else: each folder is remembered by device, inode and birth time when it is
+// created, and removed only while it is still that directory, empty, and
+// allowed.
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";

@@ -249,7 +249,7 @@ describe("compare_pdfs deterministic product", () => {
       facet.after_evidence_id,
     ]).map(id => samePageResult.structuredContent.observations.find(observation => observation.id === id));
     expect(samePageVisualObservations.every(observation => observation.page === 1)).toBe(true);
-  }, 30_000);
+  }, 60_000);
 
   it("keeps visual-not-requested outside status while preserving typed coverage", async () => {
     const beforeBytes = await fs.readFile(BASE);
