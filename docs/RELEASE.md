@@ -2,6 +2,14 @@
 
 This is a lightweight checklist for shipping a new release.
 
+## Plugin channels publish only releases
+
+Both plugin channels in `Open-Document-Alliance/pdf-tools-plugin` build from the latest `vX.Y.Z` tag, never from master: the Codex plugin on `main` and the Claude plugin on `claude-directory`. Each runs hourly, so a release reaches users within the hour of its tag. A fix merged to master reaches nobody until it is released (#130).
+
+## Security fixes
+
+Any security fix gets a patch release (`vX.Y.Z+1`, for example v0.17.0 to v0.17.1) within one working day of merging to master. Use the normal gate in this guide; a security fix does not skip it. If the gate can't pass in that time, say so on the fix's PR with the reason and the expected release date.
+
 ## 1) Version bump
 
 Update these files together:
