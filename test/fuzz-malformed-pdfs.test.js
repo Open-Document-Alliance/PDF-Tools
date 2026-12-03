@@ -18,12 +18,18 @@ const RUNTIMES = [
   { name: "source runtime", root: REPO_ROOT },
   { name: "share runtime", root: path.join(REPO_ROOT, "pdf-toolkit-mcp-share") },
 ];
+// A malformed input must be refused within this bound: it is what catches a
+// hang, so it stays tight.
 const TOOL_CALL_TIMEOUT_MS = 5_000;
+// A positive control does real work on a valid PDF (a full page plan, a new
+// signature field) and only has to succeed. Under full-suite load on an Intel
+// Mac it takes longer than 5 s, so it gets a bound sized for slower hosts.
+const POSITIVE_CONTROL_TIMEOUT_MS = 30_000;
 
-function callToolBounded(client, request) {
+function callToolBounded(client, request, timeoutMs = TOOL_CALL_TIMEOUT_MS) {
   return client.callTool(request, undefined, {
-    timeout: TOOL_CALL_TIMEOUT_MS,
-    maxTotalTimeout: TOOL_CALL_TIMEOUT_MS,
+    timeout: timeoutMs,
+    maxTotalTimeout: timeoutMs,
   });
 }
 
@@ -567,14 +573,14 @@ async function runIsolatedToolCorpus({ root, tool, fixtures }) {
         profile_name: "fuzz-profile",
         field_data: {},
       },
-    })).isError).not.toBe(true);
+    }, POSITIVE_CONTROL_TIMEOUT_MS)).isError).not.toBe(true);
     expect((await callToolBounded(client, {
       name: "create_signature",
       arguments: {
         name: "fuzz-signer",
         display_name: "Fuzz Signer",
       },
-    })).isError).not.toBe(true);
+    }, POSITIVE_CONTROL_TIMEOUT_MS)).isError).not.toBe(true);
 
     const positiveDirectory = path.join(stateRoot, "positive");
     const positiveOutputDirectory = path.join(positiveDirectory, "outputs");
@@ -589,7 +595,7 @@ async function runIsolatedToolCorpus({ root, tool, fixtures }) {
         csvPath,
         validControlPath,
       }),
-    });
+    }, POSITIVE_CONTROL_TIMEOUT_MS);
     expect(positiveResult.isError, `${tool.name} isolated positive control`).not.toBe(true);
     const positiveOutput = expectedPrimaryOutput(tool.name, {
       inputPath: validControlPath,
@@ -737,7 +743,7 @@ describe.each(RUNTIMES)("$name malformed PDF containment", ({ root }) => {
         profile_name: "fuzz-profile",
         field_data: {},
       },
-    });
+    }, POSITIVE_CONTROL_TIMEOUT_MS);
     expect(savedProfile.isError).not.toBe(true);
     const savedSignature = await callToolBounded(client, {
       name: "create_signature",
@@ -745,7 +751,7 @@ describe.each(RUNTIMES)("$name malformed PDF containment", ({ root }) => {
         name: "fuzz-signer",
         display_name: "Fuzz Signer",
       },
-    });
+    }, POSITIVE_CONTROL_TIMEOUT_MS);
     expect(savedSignature.isError).not.toBe(true);
 
     for (const tool of MUTATING_PDF_TOOLS) {
@@ -762,7 +768,7 @@ describe.each(RUNTIMES)("$name malformed PDF containment", ({ root }) => {
           csvPath,
           validControlPath,
         }),
-      });
+      }, POSITIVE_CONTROL_TIMEOUT_MS);
       expect(result.isError, `${tool.name} positive control`).not.toBe(true);
 
       const expectedOutput = expectedPrimaryOutput(tool.name, {
@@ -784,7 +790,7 @@ describe.each(RUNTIMES)("$name malformed PDF containment", ({ root }) => {
     const zeroPageResult = await callToolBounded(client, {
       name: "read_pdf_fields",
       arguments: { pdf_path: zeroPagePath },
-    });
+    }, POSITIVE_CONTROL_TIMEOUT_MS);
     expect(zeroPageResult.isError, "valid zero-page control").not.toBe(true);
 
     const validControlBytes = await fs.readFile(validControlPath);
@@ -814,7 +820,7 @@ describe.each(RUNTIMES)("$name malformed PDF containment", ({ root }) => {
           output_path: outputPath,
           field_data: {},
         },
-      });
+      }, POSITIVE_CONTROL_TIMEOUT_MS);
       expect(result.isError, `${control.name} recoverable control`).not.toBe(true);
       expect((await PDFDocument.load(await fs.readFile(outputPath))).getPageCount()).toBe(1);
     }
@@ -854,7 +860,7 @@ describe.each(RUNTIMES)("$name malformed PDF containment", ({ root }) => {
           output_path: outputPath,
           field_data: {},
         },
-      });
+      }, POSITIVE_CONTROL_TIMEOUT_MS);
       // fill_pdf decrypts now, and restores the document's protection before
       // saving, so the three cases no longer agree — they must each describe
       // what actually happened. test/encrypted-pdf-password-truth.test.js owns
@@ -880,7 +886,10 @@ describe.each(RUNTIMES)("$name malformed PDF containment", ({ root }) => {
     });
     expect(activeAfterControls.isError).not.toBe(true);
     controlActiveDocument = activeDocumentIdentity(activeAfterControls);
-  }, 30_000);
+    // Every mutating tool's positive control runs here, each allowed
+    // POSITIVE_CONTROL_TIMEOUT_MS, so the hook's own limit is sized for a
+    // slower host rather than for the sum of fast ones.
+  }, 180_000);
 
   afterAll(async () => {
     closingTransport = true;
@@ -902,7 +911,7 @@ describe.each(RUNTIMES)("$name malformed PDF containment", ({ root }) => {
 
   it.each(MUTATING_PDF_TOOLS)("isolates $name corpus in a fresh bounded server subprocess", async tool => {
     await runIsolatedToolCorpus({ root, tool, fixtures });
-  }, 60_000);
+  }, 120_000);
 
   describe.each(MALFORMED_FIXTURES)("$name mutation containment", fixture => {
     it.each(MUTATING_PDF_TOOLS)("rejects $name with absent and preexisting targets", async tool => {
