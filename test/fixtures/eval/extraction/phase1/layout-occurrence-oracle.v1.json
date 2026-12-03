@@ -92,13 +92,13 @@
       "role": "package_json",
       "path": "package.json",
       "bytes": 3264,
-      "sha256": "d4434d83b8bccfd67cca67182469638b46df88a5464dc548bcaaf80cf4ae10a3"
+      "sha256": "9d3387585ad8c7dcc54de812d0b0af94ca41a258b66f050121c08fe4d47e5a87"
     },
     {
       "role": "package_lock",
       "path": "package-lock.json",
       "bytes": 123798,
-      "sha256": "4cdda529609c95fab2f9b441a8fb941db19a38c95d955fff850d7f0c07e7e1c0"
+      "sha256": "8f87cd808f476f158b49e944252e49a3ad7f4b989d64851aa0121d491fe043f9"
     },
     {
       "role": "pdf_comparison_module",
@@ -131,7 +131,7 @@
       "sha256": "ef40501b2afbe4cd2adfa80480344783bbec1a00e8e9850086a5d044231d1f53"
     }
   ],
-  "validator_source_set_sha256": "32e4270dbfd2e3995f1f33fb600da060d73cbcb6aa9eaa735920424d2004e2d3",
+  "validator_source_set_sha256": "fbfe0358201774cbd246521bbf937e2f57d29ba925a27f8c19edaa2e76e0cc30",
   "pdfjs_version": "5.4.624",
   "generation_contract": {
     "source_path": "source.pdf",
