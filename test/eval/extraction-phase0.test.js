@@ -269,6 +269,7 @@ describe("structured extraction Phase 0", () => {
 
     // Both consumers inspect the same live eight-fixture run. Keeping setup in
     // this suite also runs it when either consumer is selected on its own.
+    // The run takes about 28 s on an Intel Mac, so its limit is 120 s.
     beforeAll(async () => {
       const directory = await fs.mkdtemp(path.join(os.tmpdir(), "pdf-tools-extraction-live-test-"));
       try {
@@ -281,7 +282,7 @@ describe("structured extraction Phase 0", () => {
       } finally {
         await fs.rm(directory, { recursive: true, force: true });
       }
-    }, 30_000);
+    }, 120_000);
 
     it("retains the full attempted denominator and counts unavailable required extraction as product failure", async () => {
       const report = structuredClone(liveReport);
