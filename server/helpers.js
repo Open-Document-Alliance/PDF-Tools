@@ -5,6 +5,7 @@ import { constants as fsConstants } from "fs";
 import path from "path";
 import { homedir } from "os";
 import { createHash, randomUUID } from "crypto";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { assertApprovedOutputs } from "./write-plan.js";
 import { isIP } from "node:net";
 import { fetchPdfDownloadResponse, isBlockedDownloadAddress } from "./download-transport.js";
@@ -2455,6 +2456,33 @@ async function removeExpectedArtifact(
     );
   }
 }
+// Errors that leave one transaction entry's outcome unknown: its files no
+// longer match what the journal recorded. Recovery resolves every other entry
+// and reports these together (see UNRESOLVED_ENTRIES).
+const UNRESOLVED_ENTRY_CODES = new Set([
+  "ATOMIC_OUTPUT_RECOVERY_CONFLICT",
+  "ATOMIC_OUTPUT_ARTIFACT_MODE_INVALID",
+  "ATOMIC_OUTPUT_ARTIFACT_OWNER_INVALID",
+  "ATOMIC_OUTPUT_ARTIFACT_INVALID",
+  "ATOMIC_OUTPUT_ARTIFACT_CHANGED",
+]);
+const UNRESOLVED_ENTRIES = Symbol("unresolvedEntries");
+
+// The staged file and the activated output are one file (a hard link) when
+// both have the device and inode recorded for the stage. Permissions or times
+// someone changed on the output then show on the stage too, so it is
+// identified by device and inode (its bytes are still checked where they
+// must be). Returns the stage's current full identity, or null.
+async function activatedStageLink(fsOps, entry) {
+  if (typeof entry.stage_identity !== "string") return null;
+  const recorded = entry.stage_identity.split(":").slice(0, 2).join(":");
+  const stage = await lstatIfPresent(fsOps, entry.stagePath);
+  const target = await lstatIfPresent(fsOps, entry.targetPath);
+  if (!stage?.isFile() || stage.isSymbolicLink() || !target?.isFile() || target.isSymbolicLink()) return null;
+  if (lockDirectoryIdentity(stage) !== recorded || lockDirectoryIdentity(target) !== recorded || stage.nlink < 2) return null;
+  return recoveryIdentity(stage);
+}
+
 async function recoverAtomicJournal(
   fsOps,
   journalPath,
@@ -2482,8 +2510,21 @@ async function recoverAtomicJournal(
     stagePath: path.join(directoryPath, entry.stage),
     rollbackPath: path.join(directoryPath, entry.rollback),
   }));
+  // Each entry is a different file: one whose outcome cannot be established
+  // exactly does not stop the others from being resolved.
+  const unresolved = [];
+  const eachEntry = async (list, recover) => {
+    for (const entry of list) {
+      try {
+        await recover(entry);
+      } catch (error) {
+        if (error?.[RECOVERY_DIRECTORY_GUARD_FAILURE] || !UNRESOLVED_ENTRY_CODES.has(error?.code)) throw error;
+        unresolved.push({ entry, error, state: payload.state });
+      }
+    }
+  };
   if (payload.state === "staging" || payload.state === "prepared") {
-    for (const entry of entries) {
+    await eachEntry(entries, async entry => {
       if (await lstatIfPresent(fsOps, entry.rollbackPath)) {
         throw atomicOutputError("ATOMIC_OUTPUT_RECOVERY_CONFLICT", `Rollback exists before activation: ${entry.rollbackPath}`);
       }
@@ -2491,21 +2532,24 @@ async function recoverAtomicJournal(
         if (await lstatIfPresent(fsOps, entry.stagePath)) {
           throw atomicOutputError("ATOMIC_OUTPUT_RECOVERY_CONFLICT", `Unrecorded staged output exists: ${entry.stagePath}`);
         }
-        continue;
+        return;
       }
       await removeExpectedArtifact(fsOps, entry.stagePath, {
         identity: payload.schema_version >= 3 ? entry.stage_identity : null,
         sha256: entry.new_sha256,
         privateMode: true,
       }, recoveryDirectoryGuard);
-    }
+    });
   } else if (payload.state === "activating") {
-    for (const entry of [...entries].reverse()) {
-      const stage = await assertExpectedArtifact(fsOps, entry.stagePath, {
-        identity: payload.schema_version >= 3 ? entry.stage_identity : null,
-        sha256: entry.new_sha256,
-        privateMode: true,
-      });
+    await eachEntry([...entries].reverse(), async entry => {
+      const linked = payload.schema_version >= 3 ? await activatedStageLink(fsOps, entry) : null;
+      const stage = await assertExpectedArtifact(fsOps, entry.stagePath, linked
+        ? { identity: linked, sha256: entry.new_sha256 }
+        : {
+          identity: payload.schema_version >= 3 ? entry.stage_identity : null,
+          sha256: entry.new_sha256,
+          privateMode: true,
+        });
       const rollback = await assertExpectedArtifact(fsOps, entry.rollbackPath, {
         identity: entry.initial_identity,
         sha256: entry.initial_sha256,
@@ -2528,7 +2572,7 @@ async function recoverAtomicJournal(
           && recoveryIdentity(target) === entry.initial_identity
           && await sha256RegularFile(fsOps, entry.targetPath) === entry.initial_sha256
         ) {
-          continue;
+          return;
         }
         if (payload.schema_version >= 2 && !stage) {
           throw atomicOutputError("ATOMIC_OUTPUT_RECOVERY_CONFLICT", `Staged output identity is missing: ${entry.stagePath}`);
@@ -2580,7 +2624,7 @@ async function recoverAtomicJournal(
         }
       } else {
         if (payload.schema_version >= 2 && !stage && !rollback && !target) {
-          continue;
+          return;
         }
         if (payload.schema_version >= 2 && !stage) {
           throw atomicOutputError("ATOMIC_OUTPUT_RECOVERY_CONFLICT", `Staged output identity is missing: ${entry.stagePath}`);
@@ -2595,25 +2639,30 @@ async function recoverAtomicJournal(
           }, recoveryDirectoryGuard);
         }
       }
-      await removeExpectedArtifact(fsOps, entry.stagePath, {
-        identity: payload.schema_version >= 3 ? entry.stage_identity : stageIdentity,
-        sha256: entry.new_sha256,
-        privateMode: true,
-      }, recoveryDirectoryGuard);
-    }
+      await removeExpectedArtifact(fsOps, entry.stagePath, linked
+        ? { identity: linked, sha256: entry.new_sha256 }
+        : {
+          identity: payload.schema_version >= 3 ? entry.stage_identity : stageIdentity,
+          sha256: entry.new_sha256,
+          privateMode: true,
+        }, recoveryDirectoryGuard);
+    });
   } else {
-    for (const entry of entries) {
+    await eachEntry(entries, async entry => {
+      const linked = payload.schema_version >= 3 ? await activatedStageLink(fsOps, entry) : null;
       if (!await assertExpectedArtifact(fsOps, entry.targetPath, {
-        identity: payload.schema_version >= 3 ? entry.stage_identity : null,
+        identity: linked ?? (payload.schema_version >= 3 ? entry.stage_identity : null),
         sha256: entry.new_sha256,
       })) {
         throw atomicOutputError("ATOMIC_OUTPUT_RECOVERY_CONFLICT", `Committed output is missing: ${entry.targetPath}`);
       }
-      await removeExpectedArtifact(fsOps, entry.stagePath, {
-        identity: payload.schema_version >= 3 ? entry.stage_identity : null,
-        sha256: entry.new_sha256,
-        privateMode: true,
-      }, recoveryDirectoryGuard);
+      await removeExpectedArtifact(fsOps, entry.stagePath, linked
+        ? { identity: linked, sha256: entry.new_sha256 }
+        : {
+          identity: payload.schema_version >= 3 ? entry.stage_identity : null,
+          sha256: entry.new_sha256,
+          privateMode: true,
+        }, recoveryDirectoryGuard);
       if (entry.initial_identity === null) {
         if (await lstatIfPresent(fsOps, entry.rollbackPath)) {
           throw atomicOutputError("ATOMIC_OUTPUT_RECOVERY_CONFLICT", `Unexpected rollback exists for a committed new output: ${entry.rollbackPath}`);
@@ -2624,7 +2673,13 @@ async function recoverAtomicJournal(
           sha256: entry.initial_sha256,
         }, recoveryDirectoryGuard);
       }
-    }
+    });
+  }
+  if (unresolved.length > 0) {
+    // The journal stays: the caller sets it aside or reports the first error.
+    const [{ error }] = unresolved;
+    error[UNRESOLVED_ENTRIES] = unresolved;
+    throw error;
   }
   await assertRecoveryDirectoryGuard(recoveryDirectoryGuard, "before_recovery_directory_sync");
   await syncAtomicOutputDirectory(fsOps, directoryPath, recoveryDirectoryGuard);
@@ -2642,10 +2697,133 @@ async function recoverAtomicJournal(
   await syncAtomicOutputDirectory(fsOps, directoryPath, recoveryDirectoryGuard);
   return { journal_path: journalPath, recovered_state: payload.state };
 }
+
+// A transaction with entries whose outcome cannot be established exactly
+// (for example, an original moved into rollback protection and then another
+// program wrote a new file under the target name, or the output's permissions
+// changed after a crash) must not stop every later write to the same folder.
+// Recovery has already resolved every other entry; the unresolved ones are set
+// aside. For each, only the transaction's own staged file is removed: when its
+// identity and digest verify, or when it is provably a second name for the
+// output itself (same device and inode as recorded and as the target), which
+// loses nothing. The target, the rollback (which may hold the only copy of the
+// original) and anything else are left as found, and the journal is renamed so
+// recovery no longer picks it up. The result names each affected file and
+// where its previous version is kept.
+const UNRESOLVED_JOURNAL_SUFFIX = "-unresolved.json";
+const UNRESOLVED_REASONS = {
+  ATOMIC_OUTPUT_ARTIFACT_MODE_INVALID: "its permissions changed while it was being written",
+  ATOMIC_OUTPUT_ARTIFACT_OWNER_INVALID: "its owner changed while it was being written",
+  ATOMIC_OUTPUT_ARTIFACT_INVALID: "it was replaced by something that is not a regular file while it was being written",
+  ATOMIC_OUTPUT_ARTIFACT_CHANGED: "it changed while PDF Tools was checking it",
+};
+async function setAsideUnresolvedJournal(fsOps, journalPath, recoveryDirectoryGuard, cause) {
+  const directoryPath = path.dirname(journalPath);
+  const unresolved = cause?.[UNRESOLVED_ENTRIES] ?? [];
+  const files = [];
+  for (const { entry, error, state } of unresolved) {
+    const linked = await activatedStageLink(fsOps, entry).catch(() => null);
+    if (entry.new_sha256 !== null) {
+      try {
+        await removeExpectedArtifact(fsOps, entry.stagePath, linked
+          ? { identity: linked }
+          : { identity: entry.stage_identity ?? null, sha256: entry.new_sha256, privateMode: true }, recoveryDirectoryGuard);
+      } catch (removalError) {
+        if (removalError?.[RECOVERY_DIRECTORY_GUARD_FAILURE]) throw removalError;
+      }
+    }
+    // Before the write committed, an original whose name is free and whose
+    // rollback is exactly the original is put back. Once it committed, the
+    // new version was what the person approved: a missing output was moved or
+    // removed afterwards, so the old version is never put back, only reported.
+    if (state !== "committed" && entry.initial_identity !== null
+        && !await lstatIfPresent(fsOps, entry.targetPath).catch(() => true)) {
+      try {
+        if (await assertExpectedArtifact(fsOps, entry.rollbackPath, {
+          identity: entry.initial_identity,
+          sha256: entry.initial_sha256,
+        }) && !await lstatIfPresent(fsOps, entry.targetPath)) {
+          await assertRecoveryDirectoryGuard(recoveryDirectoryGuard, "before_set_aside_rollback_restore");
+          await fsOps.rename(entry.rollbackPath, entry.targetPath);
+          files.push({ target_path: entry.targetPath, restored: true });
+          continue;
+        }
+      } catch (restoreError) {
+        if (restoreError?.[RECOVERY_DIRECTORY_GUARD_FAILURE]) throw restoreError;
+      }
+    }
+    const rollback = await lstatIfPresent(fsOps, entry.rollbackPath).catch(() => null);
+    files.push({
+      target_path: entry.targetPath,
+      kept_original_path: rollback ? entry.rollbackPath : null,
+      reason: state === "committed"
+        ? "it was moved, changed or removed after PDF Tools wrote it"
+        : UNRESOLVED_REASONS[error?.code] ?? "another program changed or replaced it while it was being written",
+      committed: state === "committed",
+    });
+  }
+  const asidePath = journalPath.replace(/-transaction\.json$/, UNRESOLVED_JOURNAL_SUFFIX);
+  await assertRecoveryDirectoryGuard(recoveryDirectoryGuard, "before_unresolved_journal_set_aside");
+  await fsOps.rename(journalPath, asidePath);
+  await syncAtomicOutputDirectory(fsOps, directoryPath, recoveryDirectoryGuard);
+  return {
+    journal_path: journalPath,
+    recovered_state: "set_aside",
+    set_aside_path: asidePath,
+    files,
+    reason: cause?.message ?? null,
+  };
+}
+
+// Plain words for a write that failed and could not be undone yet: which
+// files may hold the new version and where each previous version is kept.
+// The next write in the folder finishes undoing it.
+function describeUnfinishedTransaction(targets) {
+  const changed = targets.flatMap(entry => {
+    if (entry.originalMoved) return [`${entry.reportedTargetPath} may hold the new version; its previous version is kept in ${entry.rollbackPath}`];
+    if (entry.activated) return [`${entry.reportedTargetPath} may be present as a new file`];
+    return [];
+  });
+  return "The write failed and PDF Tools could not undo it yet; the next PDF Tools save in this folder finishes undoing it."
+    + (changed.length > 0 ? ` Until then, ${changed.join("; ")}.` : " No file was changed.");
+}
+
+// Plain words for a set-aside result: which file, what happened, where its
+// previous version is, and what to do.
+export function describeSetAside(record) {
+  return (record?.files ?? []).map(file => {
+    if (file.restored) {
+      return `PDF Tools put back the previous version of ${file.target_path}, because a write to it could not be finished.`;
+    }
+    if (file.committed) {
+      const kept = file.kept_original_path ? ` The version before that write is kept in ${file.kept_original_path}.` : "";
+      return `PDF Tools finished writing ${file.target_path}, but ${file.reason}, so it left things as they are now.${kept}`;
+    }
+    const kept = file.kept_original_path
+      ? ` Its previous version is kept in ${file.kept_original_path}; to go back to it, copy that file over ${file.target_path}.`
+      : "";
+    return `PDF Tools could not finish or undo a write to ${file.target_path} exactly, because ${file.reason}, so it left that file as it is now.${kept}`;
+  }).join(" ");
+}
+
+// Set-asides found while a later call recovers a folder are reported to that
+// call (server/index.js appends them to its result).
+const recoveryNotices = new AsyncLocalStorage();
+export async function traceRecoveryNotices(work) {
+  const notices = [];
+  const result = await recoveryNotices.run(notices, work);
+  return { result, notices };
+}
+function noteSetAside(record) {
+  const text = describeSetAside(record);
+  if (text) recoveryNotices.getStore()?.push(text);
+}
+
 async function recoverPdfOutputTransactionsUnlocked(directoryPath, {
   fsOps = fs,
   resolveDirectory = true,
   recoveryDirectoryGuard = null,
+  setAsideUnresolved = false,
 } = {}) {
   const resolvedDirectory = resolveDirectory ? path.resolve(directoryPath) : directoryPath;
   await assertRecoveryDirectoryGuard(recoveryDirectoryGuard, "before_unlocked_recovery_entry");
@@ -2658,11 +2836,15 @@ async function recoverPdfOutputTransactionsUnlocked(directoryPath, {
   const journals = names.filter(name => PDF_OUTPUT_JOURNAL_PATTERN.test(name)).sort();
   const recovered = [];
   for (const name of journals) {
-    recovered.push(await recoverAtomicJournal(
-      fsOps,
-      path.join(resolvedDirectory, name),
-      recoveryDirectoryGuard,
-    ));
+    const journalPath = path.join(resolvedDirectory, name);
+    try {
+      recovered.push(await recoverAtomicJournal(fsOps, journalPath, recoveryDirectoryGuard));
+    } catch (error) {
+      if (!setAsideUnresolved || !error?.[UNRESOLVED_ENTRIES]) throw error;
+      const record = await setAsideUnresolvedJournal(fsOps, journalPath, recoveryDirectoryGuard, error);
+      noteSetAside(record);
+      recovered.push(record);
+    }
   }
   for (const name of names.filter(name => PDF_OUTPUT_JOURNAL_CANDIDATE_PATTERN.test(name)).sort()) {
     await removeExpectedArtifact(
@@ -2695,6 +2877,10 @@ export async function recoverPdfOutputTransactions(directoryPath, {
   assertRecoveryDirectoryBinding = null,
   assertPathAllowed = async () => {},
   beforeDirectoryGuard = async () => {},
+  // Set aside a stale journal that cannot be resolved exactly instead of
+  // failing (see setAsideUnresolvedJournal). Off by default: a caller that
+  // only inspects a folder gets the conflict.
+  setAsideUnresolved = false,
 } = {}) {
   if (
     typeof assertPathAllowed !== "function"
@@ -2757,6 +2943,7 @@ export async function recoverPdfOutputTransactions(directoryPath, {
     return await recoverPdfOutputTransactionsUnlocked(resolvedDirectory, {
       fsOps,
       recoveryDirectoryGuard,
+      setAsideUnresolved,
     });
   } finally {
     await release();
@@ -3388,6 +3575,7 @@ export async function writePdfOutputsAtomic(entries, {
       fsOps,
       resolveDirectory: false,
       recoveryDirectoryGuard,
+      setAsideUnresolved: true,
     });
     await assertRecoveryDirectoryGuard(
       recoveryDirectoryGuard,
@@ -3400,6 +3588,7 @@ export async function writePdfOutputsAtomic(entries, {
     }
     const cleanupErrors = [];
     let journalCreated = false;
+    let setAsideRecord = null;
     let journalExpectation = null;
     let committed = false;
     const payload = {
@@ -3701,12 +3890,17 @@ export async function writePdfOutputsAtomic(entries, {
           }
         }
         if (journalCreated || partiallyPublishedJournal !== null) {
-          await recoverAtomicJournal(
-            fsOps,
-            journalPath,
-            recoveryDirectoryGuard,
-            recoveryJournalExpectation,
-          );
+          try {
+            await recoverAtomicJournal(
+              fsOps,
+              journalPath,
+              recoveryDirectoryGuard,
+              recoveryJournalExpectation,
+            );
+          } catch (recoveryError) {
+            if (!recoveryError?.[UNRESOLVED_ENTRIES]) throw recoveryError;
+            setAsideRecord = await setAsideUnresolvedJournal(fsOps, journalPath, recoveryDirectoryGuard, recoveryError);
+          }
         } else if (await lstatIfPresent(fsOps, journalPath)) {
           throw journalExpectationError(
             `Transaction journal appeared before this writer published it: ${journalPath}`,
@@ -3716,20 +3910,31 @@ export async function writePdfOutputsAtomic(entries, {
         cleanupErrors.push({ path: journalPath, error: recoveryError });
       }
       if (cleanupErrors.length > 0) {
-        throw atomicOutputError(
+        const error = atomicOutputError(
           "ATOMIC_OUTPUT_ROLLBACK_FAILED",
           committed
             ? "The PDF outputs committed, but transaction cleanup could not be completed."
-            : "The PDF output transaction failed and could not be fully recovered.",
+            : describeUnfinishedTransaction(targets),
           cause,
           cleanupErrors,
         );
+        // Whether the outputs are durably the new ones: only then may a
+        // caller report the write as done.
+        error.committed = committed;
+        throw error;
       }
       if (committed) {
+        if (setAsideRecord) noteSetAside(setAsideRecord);
         return targets.map(entry => ({
           targetPath: entry.reportedTargetPath,
           replacedExisting: entry.initial !== null,
         }));
+      }
+      if (setAsideRecord && setAsideRecord.files.length > 0) {
+        const error = atomicOutputError("ATOMIC_OUTPUT_SET_ASIDE", describeSetAside(setAsideRecord), cause);
+        error.setAside = setAsideRecord;
+        error.committed = false;
+        throw error;
       }
       throw cause;
     }

@@ -4,7 +4,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { recoverPdfOutputTransactions, writePdfOutputAtomic } from "../server/helpers.js";
+import { recoverPdfOutputTransactions, traceRecoveryNotices, writePdfOutputAtomic, writePdfOutputsAtomic } from "../server/helpers.js";
 import {
   assertCanonicalRecoveryDirectory,
   bindCanonicalRecoveryDirectory,
@@ -535,6 +535,130 @@ describe("durable PDF output transaction recovery", () => {
     await expect(fs.readFile(externalPath, "utf8")).resolves.toBe("external stage bytes");
     await expect(fs.readFile(path.join(directoryPath, "first.pdf"), "utf8")).resolves.toBe("first original");
     await expect(fs.readFile(path.join(directoryPath, "second.pdf"), "utf8")).resolves.toBe("second original");
+  });
+
+  // Another program writing the target after the original was moved into
+  // rollback protection leaves a transaction whose outcome is ambiguous. It is
+  // set aside, keeping that program's file and the original's rollback, so it
+  // never blocks the next write to the folder.
+  it("sets aside a transaction made ambiguous by another writer, and later writes proceed", async () => {
+    const directoryPath = await makeTransactionDirectory("ambiguous-in-flight");
+    const firstPath = path.join(directoryPath, "first.pdf");
+    await expect(writePdfOutputAtomic(firstPath, Buffer.from("first replacement"), {
+      overwrite: true,
+      expectedExistingIdentity: await expectedIdentityForBytes(firstPath, "first original"),
+      async onTransition(observed) {
+        if (observed === "rollback_0") await fs.writeFile(firstPath, "another program's bytes");
+      },
+    })).rejects.toThrow(/ATOMIC_OUTPUT_SET_ASIDE: .*first\.pdf exactly, because another program changed or replaced it while it was being written, so it left that file as it is now\. Its previous version is kept in .*-0-rollback; to go back to it, copy that file over .*first\.pdf\./);
+    await expect(fs.readFile(firstPath, "utf8")).resolves.toBe("another program's bytes");
+    const names = await fs.readdir(directoryPath);
+    expect(names.filter(name => name.endsWith("-transaction.json"))).toEqual([]);
+    expect(names.filter(name => name.endsWith("-unresolved.json"))).toHaveLength(1);
+    expect(names.filter(name => name.endsWith("-stage"))).toEqual([]);
+    const rollback = names.find(name => name.endsWith("-rollback"));
+    await expect(fs.readFile(path.join(directoryPath, rollback), "utf8")).resolves.toBe("first original");
+
+    await writePdfOutputAtomic(path.join(directoryPath, "third.pdf"), Buffer.from("third"));
+    await writePdfOutputAtomic(firstPath, Buffer.from("first replacement"), {
+      overwrite: true,
+      expectedExistingIdentity: await expectedIdentityForBytes(firstPath, "another program's bytes"),
+    });
+    await expect(fs.readFile(firstPath, "utf8")).resolves.toBe("first replacement");
+    await expect(recoverPdfOutputTransactions(directoryPath)).resolves.toEqual([]);
+  });
+
+  it("sets aside a stale ambiguous transaction on the next write, and leaves strict recovery strict", async () => {
+    const directoryPath = await makeTransactionDirectory("ambiguous-stale");
+    expect((await runCrashChild(directoryPath, "rollback_0")).code).toBe(86);
+    const firstPath = path.join(directoryPath, "first.pdf");
+    await fs.writeFile(firstPath, "another program's bytes");
+    await expect(recoverPdfOutputTransactions(directoryPath)).rejects.toMatchObject({
+      code: "ATOMIC_OUTPUT_RECOVERY_CONFLICT",
+    });
+
+    const { notices } = await traceRecoveryNotices(() => writePdfOutputAtomic(path.join(directoryPath, "third.pdf"), Buffer.from("third")));
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatch(/first\.pdf exactly, .* left that file as it is now\. Its previous version is kept in .*-0-rollback; to go back to it, copy that file over .*first\.pdf\./);
+    await expect(fs.readFile(firstPath, "utf8")).resolves.toBe("another program's bytes");
+    await expect(fs.readFile(path.join(directoryPath, "second.pdf"), "utf8")).resolves.toBe("second original");
+    const names = await fs.readdir(directoryPath);
+    expect(names.filter(name => name.endsWith("-transaction.json"))).toEqual([]);
+    expect(names.filter(name => name.endsWith("-unresolved.json"))).toHaveLength(1);
+    expect(names.filter(name => name.endsWith("-stage"))).toEqual([]);
+    const rollback = names.find(name => name.endsWith("-rollback"));
+    await expect(fs.readFile(path.join(directoryPath, rollback), "utf8")).resolves.toBe("first original");
+    await expect(recoverPdfOutputTransactions(directoryPath)).resolves.toEqual([]);
+  });
+
+  it("in a batch, puts back every target it can and names only the one it cannot", async () => {
+    const directoryPath = await makeTransactionDirectory("batch-partial");
+    const first = path.join(directoryPath, "first.pdf");
+    const second = path.join(directoryPath, "second.pdf");
+    await fs.chmod(second, 0o600);
+    const error = await writePdfOutputsAtomic([
+      { targetPath: first, bytes: Buffer.from("first replacement"), overwrite: true, expectedExistingIdentity: await expectedIdentityForBytes(first, "first original") },
+      { targetPath: second, bytes: Buffer.from("second replacement"), overwrite: true, expectedExistingIdentity: await expectedIdentityForBytes(second, "second original") },
+    ], {
+      async onTransition(observed) {
+        if (observed === "activate_0") await fs.chmod(second, 0o644);
+      },
+    }).catch(caught => caught);
+    expect(error.code).toBe("ATOMIC_OUTPUT_SET_ASIDE");
+    expect(error.message).toContain(`a write to ${second} exactly`);
+    expect(error.message).not.toContain(first);
+    await expect(fs.readFile(first, "utf8")).resolves.toBe("first original");
+    await expect(fs.readFile(second, "utf8")).resolves.toBe("second original");
+    await writePdfOutputAtomic(path.join(directoryPath, "third.pdf"), Buffer.from("third"));
+  });
+
+  it("puts back an output whose permissions changed after a crash during activation, and keeps saving", async () => {
+    const directoryPath = await makeTransactionDirectory("crash-chmod");
+    expect((await runCrashChild(directoryPath, "activate_0")).code).toBe(86);
+    const first = path.join(directoryPath, "first.pdf");
+    await expect(fs.readFile(first, "utf8")).resolves.toBe("first replacement");
+    await fs.chmod(first, 0o644);
+    const { notices } = await traceRecoveryNotices(() => writePdfOutputAtomic(path.join(directoryPath, "third.pdf"), Buffer.from("third")));
+    expect(notices).toEqual([]);
+    await expect(fs.readFile(first, "utf8")).resolves.toBe("first original");
+    await expect(fs.readFile(path.join(directoryPath, "second.pdf"), "utf8")).resolves.toBe("second original");
+    expect((await fs.readdir(directoryPath)).filter(name => name.startsWith(".pdf-tools-"))).toEqual([]);
+  });
+
+  it.each(["delete", "move"])("never puts an original back once its write committed (%s the output)", async mode => {
+    const directoryPath = await makeTransactionDirectory(`committed-${mode}`);
+    expect((await runCrashChild(directoryPath, "journal_committed")).code).toBe(86);
+    const first = path.join(directoryPath, "first.pdf");
+    await expect(fs.readFile(first, "utf8")).resolves.toBe("first replacement");
+    if (mode === "delete") await fs.unlink(first);
+    else await fs.rename(first, path.join(directoryPath, "moved.pdf"));
+    const { notices } = await traceRecoveryNotices(() => writePdfOutputAtomic(path.join(directoryPath, "third.pdf"), Buffer.from("third")));
+    await expect(fs.lstat(first)).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(fs.readFile(path.join(directoryPath, "second.pdf"), "utf8")).resolves.toBe("second replacement");
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatch(/PDF Tools finished writing .*first\.pdf, but it was moved, changed or removed after PDF Tools wrote it, so it left things as they are now\. The version before that write is kept in .*-0-rollback\./);
+    if (mode === "move") await expect(fs.readFile(path.join(directoryPath, "moved.pdf"), "utf8")).resolves.toBe("first replacement");
+  });
+
+  it("puts the original back when only the staged file is unusable and the name is free", async () => {
+    const directoryPath = await makeTransactionDirectory("unusable-stage");
+    expect((await runCrashChild(directoryPath, "rollback_0")).code).toBe(86);
+    const names = await fs.readdir(directoryPath);
+    await fs.chmod(path.join(directoryPath, names.find(name => name.endsWith("-0-stage"))), 0o644);
+    await writePdfOutputAtomic(path.join(directoryPath, "third.pdf"), Buffer.from("third"));
+    await expect(fs.readFile(path.join(directoryPath, "first.pdf"), "utf8")).resolves.toBe("first original");
+    await expect(fs.readFile(path.join(directoryPath, "second.pdf"), "utf8")).resolves.toBe("second original");
+    expect((await fs.readdir(directoryPath)).filter(name => name.endsWith("-transaction.json"))).toEqual([]);
+  });
+
+  it("sets aside a stale ambiguous transaction when asked to, through the exported recovery", async () => {
+    const directoryPath = await makeTransactionDirectory("ambiguous-exported");
+    expect((await runCrashChild(directoryPath, "rollback_0")).code).toBe(86);
+    await fs.writeFile(path.join(directoryPath, "first.pdf"), "another program's bytes");
+    const [result] = await recoverPdfOutputTransactions(directoryPath, { setAsideUnresolved: true });
+    expect(result).toMatchObject({ recovered_state: "set_aside" });
+    expect(result.reason).toContain("Activated output is ambiguous");
+    await expect(recoverPdfOutputTransactions(directoryPath)).resolves.toEqual([]);
   });
 
   it("rejects a symlinked rollback without following or deleting its target", async () => {

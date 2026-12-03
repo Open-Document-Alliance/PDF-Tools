@@ -61,6 +61,7 @@ const ALLOWED = [
   ["server/helpers.js", "writeAtomicJournal", "open", 1, PLAN_WRITER, "Creates the transaction's journal file (wx) beside the target."],
   ["server/helpers.js", "writeAtomicJournal", "rename", 1, PLAN_WRITER, "Publishes the transaction's journal over its own previous version."],
   ["server/helpers.js", "recoverAtomicJournal", "rename", 1, PLAN_WRITER, "Puts back the original that an interrupted transaction moved aside, as its journal records."],
+  ["server/helpers.js", "setAsideUnresolvedJournal", "rename", 2, PLAN_WRITER, "For a transaction whose outcome cannot be established exactly: puts an original back from its rollback when the target name is free and the rollback verifies exactly, and renames the transaction's own journal so it stops blocking later writes. A target that exists is left as found."],
   ["server/helpers.js", "removeAtomicArtifact", "unlink", 1, PLAN_WRITER, "Removes the transaction's own staging, rollback or journal file after verifying its identity."],
   ["server/helpers.js", "acquireAtomicOutputDirectoryLock", "open", 1, PLAN_WRITER, "Creates the transaction's lock-owner file (wx) inside its own lock directory."],
   ["server/helpers.js", "acquireAtomicOutputDirectoryLock", "rename", 2, PLAN_WRITER, "Publishes or reclaims the transaction's own lock directory."],

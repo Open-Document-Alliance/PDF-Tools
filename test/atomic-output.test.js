@@ -121,6 +121,17 @@ async function expectNoTransactionArtifacts() {
   expect(entries.filter(name => name.includes(".pdf-tools-")).sort()).toEqual([]);
 }
 
+// A transaction another writer made ambiguous is set aside: no live journal
+// is left to block the next write in the folder, and a later write proceeds.
+async function expectSetAside() {
+  const entries = await fs.readdir(tempDir);
+  expect(entries.filter(name => name.endsWith("-transaction.json"))).toEqual([]);
+  expect(entries.filter(name => name.endsWith("-unresolved.json"))).toHaveLength(1);
+  const next = path.join(tempDir, `after-set-aside-${entries.length}.pdf`);
+  await writePdfOutputAtomic(next, Buffer.from("later write"));
+  await expect(fs.readFile(next, "utf8")).resolves.toBe("later write");
+}
+
 async function expectedExistingIdentity(targetPath) {
   const [canonicalPath, bytes, stats] = await Promise.all([
     fs.realpath(targetPath),
@@ -670,11 +681,12 @@ describe("atomic PDF output commits", () => {
         const stats = await fs.lstat(target);
         substitutedIdentity = { dev: stats.dev, ino: stats.ino };
       },
-    })).rejects.toMatchObject({ code: "ATOMIC_OUTPUT_ROLLBACK_FAILED" });
+    })).rejects.toMatchObject({ code: "ATOMIC_OUTPUT_SET_ASIDE" });
 
     await expect(fs.readFile(target, "utf8")).resolves.toBe("replacement bytes");
     const retained = await fs.lstat(target);
     expect({ dev: retained.dev, ino: retained.ino }).toEqual(substitutedIdentity);
+    await expectSetAside();
   });
 
   it("preserves a same-byte different-inode journal substituted before committed cleanup", async () => {
@@ -781,11 +793,11 @@ describe("atomic PDF output commits", () => {
           }
         },
       }),
-    })).rejects.toMatchObject({ code: "ATOMIC_OUTPUT_ROLLBACK_FAILED" });
+    })).rejects.toMatchObject({ code: "ATOMIC_OUTPUT_SET_ASIDE" });
 
     expect(injected).toBe(true);
     await expect(fs.readFile(target, "utf8")).resolves.toBe("late external bytes");
-    expect((await fs.readdir(tempDir)).some(name => name.endsWith("-transaction.json"))).toBe(true);
+    await expectSetAside();
   });
 
   it("does not accept an approved digest from a different inode while verifying rollback", async () => {
@@ -822,12 +834,12 @@ describe("atomic PDF output commits", () => {
           return await openPath(approvedSpare);
         },
       }),
-    })).rejects.toMatchObject({ code: "ATOMIC_OUTPUT_ROLLBACK_FAILED" });
+    })).rejects.toMatchObject({ code: "ATOMIC_OUTPUT_SET_ASIDE" });
 
     expect(substituted).toBe(true);
     await expect(fs.readFile(target)).resolves.toEqual(unapprovedBytes);
     await expect(fs.readFile(approvedSpare)).resolves.toEqual(approvedBytes);
-    expect((await fs.readdir(tempDir)).some(name => name.endsWith("-transaction.json"))).toBe(true);
+    await expectSetAside();
   });
 
   it("preserves an existing output when staging is denied", async () => {
@@ -1025,10 +1037,10 @@ describe("atomic PDF output commits", () => {
           await fs.rename(externalPath, target);
         }
       },
-    })).rejects.toMatchObject({ code: "ATOMIC_OUTPUT_ROLLBACK_FAILED" });
+    })).rejects.toMatchObject({ code: "ATOMIC_OUTPUT_SET_ASIDE" });
 
     await expect(fs.readFile(target, "utf8")).resolves.toBe("external replacement");
-    expect((await fs.readdir(tempDir)).some(name => name.endsWith("-transaction.json"))).toBe(true);
+    await expectSetAside();
   });
 
   it("preserves a second target replaced between batch activations", async () => {
@@ -1049,10 +1061,12 @@ describe("atomic PDF output commits", () => {
           await fs.rename(externalPath, second);
         }
       },
-    })).rejects.toMatchObject({ code: "ATOMIC_OUTPUT_ROLLBACK_FAILED" });
+    })).rejects.toMatchObject({ code: "ATOMIC_OUTPUT_SET_ASIDE" });
 
     await expect(fs.readFile(second, "utf8")).resolves.toBe("external second");
-    expect((await fs.readdir(tempDir)).some(name => name.endsWith("-transaction.json"))).toBe(true);
+    // The first target was activated before the conflict: it is put back.
+    await expect(fs.readFile(first, "utf8")).resolves.toBe("first original");
+    await expectSetAside();
   });
 
   it("commits a complete batch and removes rollback artifacts", async () => {
