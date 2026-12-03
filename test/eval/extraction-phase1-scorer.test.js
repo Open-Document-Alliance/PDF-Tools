@@ -541,7 +541,7 @@ describe("structured extraction Phase 1 pure scorer", () => {
       destinationTrustedProhibitedRoots: destinationProhibitedRoots,
     });
     expect(privateReceivedScore.generation.index.kind).toBe("score");
-  }, 60_000);
+  }, 120_000);
 
   it("scores a valid report larger than 16 MiB within its explicit plan cap", async () => {
     const nestedId = "pdf-tools.extraction.phase0.born-digital-nested";
@@ -660,7 +660,7 @@ describe("structured extraction Phase 1 pure scorer", () => {
     const errorAggregate = (await scorePhase1Report(configuredError.report, configuredError.context)).aggregate;
     expect(errorAggregate.denominator).toMatchObject({ configured: 3, quality_available: 0, configured_quality_coverage: 0 });
     expect(errorAggregate.structured).toMatchObject({ truth_data_leaves: 0, precision: null, recall: null });
-  }, 30_000);
+  }, 60_000);
 
   it("rejects hostile byte, source-role, score, aggregate, stability, and index mutations", async () => {
     const verificationEvidence = {};

@@ -63,6 +63,7 @@ export const NON_EXECUTABLE_SOURCE_IDENTITY_REFERENCES = Object.freeze([
 export const CHECKOUT_LOCAL_MUTATING_TEST_SUITES = Object.freeze([
   "test/allowed-directories.test.js",
   "test/apply-page-plan.test.js",
+  "test/atomic-output-committed-flag.test.js",
   "test/atomic-output-lock-recovery.test.js",
   "test/atomic-output-recovery.test.js",
   "test/atomic-output.test.js",

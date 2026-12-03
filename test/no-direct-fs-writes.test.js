@@ -55,8 +55,8 @@ const IN_MEMORY_FS = "IN-MEMORY FS";
 // [file, function[case], call, count, kind, why]
 const ALLOWED = [
   // helpers.js: the atomic output transaction (plan writer) and its sidecars.
-  ["server/helpers.js", "writePdfOutputsAtomic", "rename", 1, PLAN_WRITER, "Moves an approved target aside to its rollback name; runs after assertApprovedOutputs."],
-  ["server/helpers.js", "writePdfOutputsAtomic", "link", 2, PLAN_WRITER, "Publishes a staged output under its target name without overwriting; runs after assertApprovedOutputs."],
+  ["server/helpers.js", "writePdfOutputsAtomicUnmarked", "rename", 1, PLAN_WRITER, "Moves an approved target aside to its rollback name; runs after assertApprovedOutputs."],
+  ["server/helpers.js", "writePdfOutputsAtomicUnmarked", "link", 2, PLAN_WRITER, "Publishes a staged output under its target name without overwriting; runs after assertApprovedOutputs."],
   ["server/helpers.js", "stageAtomicOutput", "open", 1, PLAN_WRITER, "Creates the transaction's own staging file (wx) beside the target."],
   ["server/helpers.js", "writeAtomicJournal", "open", 1, PLAN_WRITER, "Creates the transaction's journal file (wx) beside the target."],
   ["server/helpers.js", "writeAtomicJournal", "rename", 1, PLAN_WRITER, "Publishes the transaction's journal over its own previous version."],

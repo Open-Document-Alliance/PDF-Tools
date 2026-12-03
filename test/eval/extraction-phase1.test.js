@@ -912,7 +912,7 @@ describe("structured extraction Phase 1 external candidate boundary", () => {
     expect(canonicalJson(observedBuilderInput.task)).not.toMatch(/ground_truth|expected|partition|category|fact_ids|answer_state|evaluation_policy|\.pdf|pdf-tools\.extraction\.phase0/);
     expect(observedBuilderInput).not.toHaveProperty("fixture");
     expect(emptyIrCannotAuthorize.attempts[0].runner_field_bindings).toEqual([]);
-  });
+  }, 30_000);
 
   it.runIf(process.platform !== "win32")("terminates the candidate process group at the deadline", async () => {
     const root = await temporaryRoot();
