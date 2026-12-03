@@ -23,3 +23,19 @@ if (file && Number.isInteger(nth)) {
     return unlink(target, ...rest);
   };
 }
+
+// PDF_TOOLS_TEST_FAULT_COMMITTED_RENAME=1: the first time the writer renames
+// a committed journal into place, the rename happens and then reports EIO,
+// as a disk error after the fact would.
+if (process.env.PDF_TOOLS_TEST_FAULT_COMMITTED_RENAME === "1") {
+  let faulted = false;
+  const { rename, readFile } = fs;
+  fs.rename = async (from, to, ...rest) => {
+    const result = await rename(from, to, ...rest);
+    if (!faulted && /-transaction\.json$/.test(String(to)) && (await readFile(to, "utf8")).includes('"state":"committed"')) {
+      faulted = true;
+      throw Object.assign(new Error("EIO: injected after the rename"), { code: "EIO" });
+    }
+    return result;
+  };
+}

@@ -24,6 +24,7 @@ export const MEASURED_SECONDS = new Map([
   ["test/convert-pdf-to-markdown.test.js", 26],
   ["test/qpdf-reprotect-write-paths.test.js", 20],
   ["test/eval/extraction-phase1.test.js", 20],
+  ["test/atomic-output-committed-flag.test.js", 18],
   ["test/home-config-location.test.js", 16],
   ["test/verified-vision-verifier.test.js", 15],
   ["test/eval/extraction-phase1-generation-verifiers.test.js", 14],
