@@ -6,6 +6,7 @@ import path from "path";
 import { homedir } from "os";
 import { createHash, randomUUID } from "crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { threadId } from "node:worker_threads";
 import { assertApprovedOutputs } from "./write-plan.js";
 import { isIP } from "node:net";
 import { fetchPdfDownloadResponse, isBlockedDownloadAddress } from "./download-transport.js";
@@ -1834,6 +1835,25 @@ const PDF_OUTPUT_LOCK_NAME = ".pdf-tools-output-transaction.lock";
 const PDF_OUTPUT_LOCK_CANDIDATE_PATTERN = /^\.pdf-tools-output-transaction\.lock\.candidate-(\d+)-[a-f0-9-]+$/;
 const PDF_OUTPUT_STALE_LOCK_PATTERN = /^\.pdf-tools-output-transaction\.lock\.stale-[a-f0-9-]+$/;
 const PDF_OUTPUT_LOCK_OWNER_NAME = "owner.json";
+// Output locks this module holds right now, by owner token. A lock that names
+// this process and a token this module issued but no longer holds was left by
+// a lock step that failed (publishing or releasing it): nothing will release
+// it, so the next writer reclaims it instead of waiting for a restart. Tokens
+// start with the thread id and this module instance's own id, so no other
+// thread, and no other copy of this module, ever has its lock reclaimed here.
+const HELD_OUTPUT_LOCK_TOKENS = new Set();
+// Lock folders this module emptied and then failed to remove, by identity.
+const ABANDONED_EMPTY_OUTPUT_LOCKS = new Set();
+// An empty lock folder is a release in progress; one that stays empty this
+// long was abandoned by a release that failed, in this process or an earlier one.
+const EMPTY_OUTPUT_LOCK_STALE_MS = 10_000;
+const OUTPUT_LOCK_TOKEN_PREFIX = `t${threadId}.${randomUUID()}.`;
+const EMPTY_OUTPUT_LOCK = Symbol("emptyOutputLock");
+function abandonedHere(lock) {
+  return lock.pid === process.pid
+    && lock.token.startsWith(OUTPUT_LOCK_TOKEN_PREFIX)
+    && !HELD_OUTPUT_LOCK_TOKENS.has(lock.token);
+}
 const NOFOLLOW_READ_FLAGS = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0);
 
 // Open a canonical path for reading and prove the descriptor is the same
@@ -3097,6 +3117,7 @@ async function readOutputLockDirectory(fsOps, lockPath) {
   if (names.length === 0) {
     const error = new Error(`Output transaction lock is being released: ${lockPath}`);
     error.code = "ENOENT";
+    error[EMPTY_OUTPUT_LOCK] = before;
     throw error;
   }
   if (names.length !== 1 || names[0] !== PDF_OUTPUT_LOCK_OWNER_NAME) {
@@ -3178,7 +3199,7 @@ async function acquireAtomicOutputDirectoryLock(fsOps, directoryPath, {
 } = {}) {
   const lockPath = path.join(directoryPath, PDF_OUTPUT_LOCK_NAME);
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const token = randomUUID();
+    const token = `${OUTPUT_LOCK_TOKEN_PREFIX}${randomUUID()}`;
     const candidatePath = `${lockPath}.candidate-${process.pid}-${token}`;
     const candidateOwnerPath = path.join(candidatePath, PDF_OUTPUT_LOCK_OWNER_NAME);
     let handle = null;
@@ -3267,6 +3288,7 @@ async function acquireAtomicOutputDirectoryLock(fsOps, directoryPath, {
         error.code = "EEXIST";
         throw error;
       }
+      HELD_OUTPUT_LOCK_TOKENS.add(token);
       await fsOps.rename(candidatePath, lockPath);
       published = true;
       const lockArtifact = await readOutputLockDirectory(fsOps, lockPath);
@@ -3281,18 +3303,29 @@ async function acquireAtomicOutputDirectoryLock(fsOps, directoryPath, {
       publishedArtifact = lockArtifact;
       await syncAtomicOutputDirectory(fsOps, directoryPath, recoveryDirectoryGuard);
       return async () => {
-        await assertRecoveryDirectoryGuard(recoveryDirectoryGuard, "before_lock_release");
-        await removeOutputLockDirectory(fsOps, lockPath, {
-          identity: lockArtifact.identity,
-          ownerIdentity: lockArtifact.ownerIdentity,
-          ownerSha256: lockArtifact.ownerSha256,
-          recoveryDirectoryGuard,
-        });
-        await assertRecoveryDirectoryGuard(recoveryDirectoryGuard, "before_lock_release_sync");
-        await syncAtomicOutputDirectory(fsOps, directoryPath, recoveryDirectoryGuard);
+        try {
+          await assertRecoveryDirectoryGuard(recoveryDirectoryGuard, "before_lock_release");
+          await removeOutputLockDirectory(fsOps, lockPath, {
+            identity: lockArtifact.identity,
+            ownerIdentity: lockArtifact.ownerIdentity,
+            ownerSha256: lockArtifact.ownerSha256,
+            recoveryDirectoryGuard,
+          });
+          await assertRecoveryDirectoryGuard(recoveryDirectoryGuard, "before_lock_release_sync");
+          await syncAtomicOutputDirectory(fsOps, directoryPath, recoveryDirectoryGuard);
+        } catch (error) {
+          // Whatever is left (the lock, or its emptied folder) is abandoned:
+          // the next writer here reclaims it.
+          ABANDONED_EMPTY_OUTPUT_LOCKS.add(lockArtifact.identity);
+          throw error;
+        } finally {
+          HELD_OUTPUT_LOCK_TOKENS.delete(token);
+        }
       };
     } catch (error) {
       try { await handle?.close(); } catch {}
+      HELD_OUTPUT_LOCK_TOKENS.delete(token);
+      if (published) ABANDONED_EMPTY_OUTPUT_LOCKS.add(publishedArtifact?.identity ?? candidateIdentity);
       if (error?.[RECOVERY_DIRECTORY_GUARD_FAILURE]) throw error;
       if (candidateCreated) {
         try {
@@ -3334,6 +3367,24 @@ async function acquireAtomicOutputDirectoryLock(fsOps, directoryPath, {
       try {
         lockArtifact = await readOutputLockDirectory(fsOps, lockPath);
       } catch (readError) {
+        const emptyLock = readError?.[EMPTY_OUTPUT_LOCK] ?? null;
+        if (emptyLock) {
+          // An empty lock folder is a release in progress, unless this thread
+          // abandoned it or it has stayed empty longer than any release takes.
+          const emptyIdentity = lockDirectoryIdentity(emptyLock);
+          if (
+            ABANDONED_EMPTY_OUTPUT_LOCKS.has(emptyIdentity)
+            || Date.now() - Number(emptyLock.mtimeMs) >= EMPTY_OUTPUT_LOCK_STALE_MS
+          ) {
+            await reclaimStaleOutputLock(fsOps, lockPath, directoryPath, {
+              identity: emptyIdentity,
+              allowPartial: true,
+              recoveryDirectoryGuard,
+            });
+            ABANDONED_EMPTY_OUTPUT_LOCKS.delete(emptyIdentity);
+            continue;
+          }
+        }
         if (readError?.code === "ENOENT") {
           await new Promise(resolve => setTimeout(resolve, 1));
           continue;
@@ -3353,35 +3404,54 @@ async function acquireAtomicOutputDirectoryLock(fsOps, directoryPath, {
       ) {
         throw atomicOutputError("ATOMIC_OUTPUT_LOCK_INVALID", `Output transaction lock is invalid: ${lockPath}`);
       }
-      if (processAppearsAlive(lock.pid)) {
+      if (!abandonedHere(lock) && processAppearsAlive(lock.pid)) {
         throw atomicOutputError("ATOMIC_OUTPUT_CONCURRENT", `Another process is committing PDF outputs in: ${directoryPath}`);
       }
-      const stalePath = `${lockPath}.stale-${randomUUID()}`;
-      try {
-        await assertRecoveryDirectoryGuard(recoveryDirectoryGuard, "before_stale_lock_rename");
-        const lockBeforeRename = await lstatIfPresent(fsOps, lockPath);
-        if (lockDirectoryIdentity(lockBeforeRename) !== lockArtifact.identity) {
-          throw atomicOutputError(
-            "ATOMIC_OUTPUT_LOCK_CHANGED",
-            `Output transaction lock changed before stale rename: ${lockPath}`,
-          );
-        }
-        await assertRecoveryDirectoryGuard(recoveryDirectoryGuard, "before_stale_lock_rename_commit");
-        await fsOps.rename(lockPath, stalePath);
-      } catch (renameError) {
-        if (renameError?.code === "ENOENT") continue;
-        throw renameError;
-      }
-      await removeOutputLockDirectory(fsOps, stalePath, {
+      await reclaimStaleOutputLock(fsOps, lockPath, directoryPath, {
         identity: lockArtifact.identity,
         ownerIdentity: lockArtifact.ownerIdentity,
         ownerSha256: lockArtifact.ownerSha256,
         recoveryDirectoryGuard,
       });
-      await syncAtomicOutputDirectory(fsOps, directoryPath, recoveryDirectoryGuard);
+      ABANDONED_EMPTY_OUTPUT_LOCKS.delete(lockArtifact.identity);
     }
   }
   throw atomicOutputError("ATOMIC_OUTPUT_LOCK_FAILED", `Could not establish output transaction lock: ${directoryPath}`);
+}
+
+// Moves a stale lock (its owner is gone, or it was abandoned) aside under a
+// unique name, only while it is still that same folder, and removes it.
+async function reclaimStaleOutputLock(fsOps, lockPath, directoryPath, {
+  identity,
+  ownerIdentity = null,
+  ownerSha256 = null,
+  allowPartial = false,
+  recoveryDirectoryGuard = null,
+}) {
+  const stalePath = `${lockPath}.stale-${randomUUID()}`;
+  try {
+    await assertRecoveryDirectoryGuard(recoveryDirectoryGuard, "before_stale_lock_rename");
+    const lockBeforeRename = await lstatIfPresent(fsOps, lockPath);
+    if (lockDirectoryIdentity(lockBeforeRename) !== identity) {
+      throw atomicOutputError(
+        "ATOMIC_OUTPUT_LOCK_CHANGED",
+        `Output transaction lock changed before stale rename: ${lockPath}`,
+      );
+    }
+    await assertRecoveryDirectoryGuard(recoveryDirectoryGuard, "before_stale_lock_rename_commit");
+    await fsOps.rename(lockPath, stalePath);
+  } catch (renameError) {
+    if (renameError?.code === "ENOENT") return;
+    throw renameError;
+  }
+  await removeOutputLockDirectory(fsOps, stalePath, {
+    identity,
+    ownerIdentity,
+    ownerSha256,
+    allowPartial,
+    recoveryDirectoryGuard,
+  });
+  await syncAtomicOutputDirectory(fsOps, directoryPath, recoveryDirectoryGuard);
 }
 
 function assertAtomicOutputTarget(targetPath, stat) {
