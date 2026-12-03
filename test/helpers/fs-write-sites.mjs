@@ -1,23 +1,33 @@
 // Finds every call in a module that can change something on disk through
 // Node's fs: writing, appending, renaming, copying, removing, truncating,
-// linking or changing permissions, ownership or times, plus open() unless its
-// flag is a literal read flag. Creating a directory (mkdir, mkdtemp) is not
+// linking or changing permissions, ownership or times; open() unless its flag
+// is a read flag; and readFile, readFileSync, createReadStream and ReadStream
+// given a flag that writes. Creating a directory (mkdir, mkdtemp) is not
 // listed: it cannot change an existing file. Each site is named by file,
 // enclosing function and, inside a tool's switch, its case, so the allowlist
 // survives line moves.
 //
 // The scanner follows fs as a value. Every place a module can get hold of fs
-// (an import, a dynamic import, require(), a createRequire require, an alias,
-// a destructured method) is tracked, and every use of it must be one the
-// scanner can classify: a call of a named fs method, a read of a property
-// that cannot write, or an alias it then follows the same way. Any other use
-// (fs or one of its write methods passed on as a value, stored in an object or
-// array, spread, reached by a computed name, .call/.apply/.bind, a promise
-// .then on an fs import, a dynamic import or require of a module named at run
-// time, process.binding, getBuiltinModule, another fs library) is reported as
-// an escape, which the guard fails on unless it is listed with a reason.
-// Names are tracked by name, not by scope, so a shadowing local makes the
-// scanner stricter, never looser.
+// (an import, a re-export, a dynamic import, require(), a createRequire
+// require, an alias, a destructured method, a class field) is tracked, and
+// every use of it must be one the scanner can classify: a call of a named fs
+// method, a read of a property that cannot write, or an alias, a local
+// function's parameter or an imported function's fsOps/fileSystem parameter
+// that it then follows. Any other use (fs or a write method passed on, stored,
+// spread, reached by a computed name, .call/.apply/.bind, a promise .then on
+// an fs import, a dynamic import or require of a module named at run time, a
+// computed member of process, process.binding, getBuiltinModule, eval,
+// Function, another fs library) is reported as an escape, which the guard
+// fails on unless it is listed with a reason. A read-only open flag counts
+// only when it is a literal or built from fs.constants.
+//
+// What it does not cover, by design: builtins other than fs that can write a
+// file (process.report, v8.writeHeapSnapshot, node:sqlite), code run in a
+// worker or child process from a string, metadata changed through a
+// FileHandle method reached other than by name, CommonJS module.require (the
+// server is ES modules), native addons and third-party packages. Names are
+// tracked by name, not by scope, so a shadowing local makes the scanner
+// stricter, never looser.
 import { parseAst } from "vite";
 
 export const WRITE_METHODS = new Set([
@@ -28,7 +38,11 @@ export const WRITE_METHODS = new Set([
   "lchmod", "lchmodSync", "chown", "chownSync", "lchown", "lchownSync", "fchown", "fchownSync",
   "utimes", "utimesSync", "lutimes", "lutimesSync", "futimes", "futimesSync",
   "write", "writeSync", "writev", "writevSync", "open", "openSync",
+  "FileWriteStream", "Utf8Stream",
 ]);
+// Read methods that write when given a write flag in their options.
+const FLAG_METHODS = new Set(["readFile", "readFileSync", "createReadStream", "ReadStream"]);
+const TRACKED_METHODS = new Set([...WRITE_METHODS, ...FLAG_METHODS]);
 // A FileHandle opened for reading still changes metadata through these.
 const HANDLE_METADATA_METHODS = new Set(["chmod", "chown", "utimes"]);
 const FS_MODULES = new Set(["fs", "node:fs", "fs/promises", "node:fs/promises"]);
@@ -73,27 +87,41 @@ function rootName(expression) {
 
 const READ_ONLY_CONSTANTS = new Set(["O_RDONLY", "O_NOFOLLOW", "O_NONBLOCK", "O_DIRECTORY", "O_CLOEXEC", "O_NOATIME", "O_NOCTTY"]);
 
-// A flag is read-only when it is a literal read flag, or built with | only
-// from O_* constants that cannot open for writing. Anything else (a variable,
-// a write constant) counts as a write.
-// Module-level constants and single-return helper functions are followed, so
-// `const READ = O_RDONLY | O_NOFOLLOW` and `flags(constants)` resolve too.
-function isReadOnlyFlag(flag, known, depth = 0) {
+// A flag is read-only when it is a literal read flag, or built with |, ?: and
+// ?? only from read-only O_* constants of fs.constants. Anything else (a
+// variable, a write constant, an O_ name that is not fs's) counts as a write.
+// Consts declared once in the module and single-return helper functions are
+// followed, with the helper's parameters bound to the call's arguments, so
+// `const READ = fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW` and
+// `flags(constants)` resolve too.
+function isReadOnlyFlag(flag, ctx, env = new Map(), depth = 0) {
   if (!flag) return true; // open(path) defaults to "r"
-  if (depth > 8) return false;
-  const next = expression => isReadOnlyFlag(expression, known, depth + 1);
+  if (depth > 12) return false;
+  const next = (expression, scope = env) => isReadOnlyFlag(expression, ctx, scope, depth + 1);
   if (flag.type === "Literal") return typeof flag.value === "string" ? READ_FLAGS.has(flag.value) : flag.value === 0;
   if (flag.type === "BinaryExpression" && flag.operator === "|") return next(flag.left) && next(flag.right);
   if (flag.type === "ConditionalExpression") return next(flag.consequent) && next(flag.alternate);
   if (flag.type === "LogicalExpression") return next(flag.left) && next(flag.right);
-  if (flag.type === "Identifier" && known.constants.has(flag.name)) return next(known.constants.get(flag.name));
-  if (flag.type === "CallExpression" && flag.callee.type === "Identifier" && known.returns.has(flag.callee.name)) {
-    const helper = known.returns.get(flag.callee.name);
-    const scoped = { ...known, constants: new Map([...known.constants, ...helper.locals]) };
-    return isReadOnlyFlag(helper.expression, scoped, depth + 1);
+  if (flag.type === "Identifier") {
+    if (env.has(flag.name)) { const bound = env.get(flag.name); return next(bound.expression, bound.env); }
+    if (ctx.constantFlag(flag.name) !== null) return READ_ONLY_CONSTANTS.has(ctx.constantFlag(flag.name));
+    if (ctx.known.uniqueConsts.has(flag.name)) return next(ctx.known.uniqueConsts.get(flag.name), new Map());
+    return false;
   }
-  const name = flag.type === "MemberExpression" && !flag.computed ? flag.property.name : flag.type === "Identifier" ? flag.name : null;
-  return name !== null && READ_ONLY_CONSTANTS.has(name);
+  if (flag.type === "MemberExpression" && !flag.computed) {
+    return READ_ONLY_CONSTANTS.has(flag.property.name) && ctx.isConstants(flag.object, env, depth + 1);
+  }
+  if (flag.type === "CallExpression" && flag.callee.type === "Identifier" && !env.has(flag.callee.name)
+      && ctx.known.returns.has(flag.callee.name)) {
+    const helper = ctx.known.returns.get(flag.callee.name);
+    const scope = new Map();
+    helper.params.forEach((param, index) => {
+      if (param.type === "Identifier") scope.set(param.name, { expression: flag.arguments[index], env });
+    });
+    for (const [name, expression] of helper.locals) scope.set(name, { expression, env: scope });
+    return next(helper.expression, scope);
+  }
+  return false;
 }
 
 function moduleKnowledge(ast) {
@@ -119,7 +147,7 @@ function moduleKnowledge(ast) {
         }
         return true;
       });
-      if (simple) returns.set(declaration.id.name, { expression: last.argument, locals });
+      if (simple) returns.set(declaration.id.name, { expression: last.argument, locals, params: declaration.params });
     }
   }
   // const names declared exactly once anywhere in the module, for resolving
@@ -171,7 +199,7 @@ function isReference(node, parent, key) {
     case "MemberExpression": return key !== "property" || parent.computed;
     case "Property": return parent.shorthand || (parent.computed && key === "key") || key === "value";
     case "AssignmentExpression": return key !== "left" || parent.left.type !== "Identifier";
-    case "MethodDefinition": case "PropertyDefinition": return parent.computed && key === "key";
+    case "MethodDefinition": case "PropertyDefinition": return key === "value" || (parent.computed && key === "key");
     case "ImportSpecifier": case "ImportDefaultSpecifier": case "ImportNamespaceSpecifier": return false;
     case "ExportSpecifier": return key === "local";
     case "VariableDeclarator": return key === "init";
@@ -231,6 +259,19 @@ export function analyzeFsUse(source, file) {
       if (specifier.type === "ImportSpecifier") imports.set(specifier.local.name, { from: statement.source.value, name: specifier.imported.name ?? specifier.imported.value });
     }
   }
+  // Every identifier that declares a name, by name, so a name bound to
+  // fs.constants is trusted only when no other declaration shares it.
+  const declarations = new Map();
+  walk(ast, (node, ancestors) => {
+    if (node.type !== "Identifier") return;
+    const { parent, key } = parents.get(node);
+    const declares = (parent?.type === "VariableDeclarator" && key === "id")
+      || (["ImportSpecifier", "ImportDefaultSpecifier", "ImportNamespaceSpecifier"].includes(parent?.type) && key === "local")
+      || (inPattern(ancestors, node) && !(parent?.type === "Property" && key === "key"));
+    if (!declares) return;
+    if (!declarations.has(node.name)) declarations.set(node.name, new Set());
+    declarations.get(node.name).add(node);
+  });
   const recorded = new Set();
   const scopeOf = node => {
     const { ancestors } = parents.get(node);
@@ -256,10 +297,13 @@ export function analyzeFsUse(source, file) {
   };
 
   // Names bound to each kind of value, discovered as aliases are followed.
-  const names = { fs: new Set(), module: new Set(), createRequire: new Set(), require: new Set() };
+  const names = { fs: new Set(), module: new Set(), createRequire: new Set(), require: new Set(), constants: new Set() };
   const methods = new Map(); // local name -> fs method it is bound to
+  const constantFlags = new Map(); // local name -> O_* name destructured from fs.constants
+  const boundDeclarations = new Set(); // declaring identifiers bound from fs.constants
   const pending = [];
-  const bind = (kind, name, method) => {
+  const bind = (kind, name, method, declaration) => {
+    if (kind === "constants" && declaration) boundDeclarations.add(declaration);
     if (kind === "method") {
       if (methods.get(name) === method) return;
       methods.set(name, method);
@@ -269,6 +313,30 @@ export function analyzeFsUse(source, file) {
     }
     pending.push(name);
   };
+  const trusted = name => [...(declarations.get(name) ?? [])].every(node => boundDeclarations.has(node));
+  const flagContext = {
+    known,
+    constantFlag: name => (constantFlags.has(name) && trusted(name) ? constantFlags.get(name) : null),
+    isConstants: (expression, env, depth) => {
+      if (depth > 12 || !expression) return false;
+      if (expression.type === "Identifier") {
+        if (env.has(expression.name)) {
+          const bound = env.get(expression.name);
+          return flagContext.isConstants(bound.expression, bound.env, depth + 1);
+        }
+        return names.constants.has(expression.name) && trusted(expression.name);
+      }
+      if (expression.type === "MemberExpression" && !expression.computed && expression.property.name === "constants") {
+        const object = expression.object;
+        return (object.type === "Identifier" && names.fs.has(object.name))
+          || (object.type === "MemberExpression" && !object.computed && object.property.name === "promises"
+            && object.object.type === "Identifier" && names.fs.has(object.object.name));
+      }
+      return false;
+    },
+  };
+  // Flags are judged once every name is bound.
+  const flagChecks = [];
 
   const outerOf = node => {
     let current = node;
@@ -284,20 +352,26 @@ export function analyzeFsUse(source, file) {
   // `kind`. Anything it cannot follow is an escape.
   const bindPattern = (pattern, kind, at) => {
     if (!pattern) return;
-    if (pattern.type === "Identifier") return bind(kind, pattern.name);
+    if (pattern.type === "Identifier") return bind(kind, pattern.name, undefined, pattern);
     if (pattern.type === "AssignmentPattern") return bindPattern(pattern.left, kind, at);
-    if (pattern.type !== "ObjectPattern") return escape(at, `${kind} destructured into an array pattern`);
+    if (pattern.type !== "ObjectPattern") {
+      if (kind === "constants") return;
+      return escape(at, `${kind} destructured into an array pattern`);
+    }
     for (const property of pattern.properties) {
-      if (property.type === "RestElement") { escape(at, `rest of ${kind} kept as a value`); continue; }
+      if (property.type === "RestElement") { if (kind !== "constants") escape(at, `rest of ${kind} kept as a value`); continue; }
       const keyName = property.computed ? staticSpecifier(property.key, known) : property.key.name ?? property.key.value;
-      if (keyName === null || keyName === undefined) { escape(at, `${kind} destructured by a computed name`); continue; }
+      if (keyName === null || keyName === undefined) { if (kind !== "constants") escape(at, `${kind} destructured by a computed name`); continue; }
+      const local = property.value.type === "AssignmentPattern" ? property.value.left : property.value;
       if (kind === "fs") {
         if (keyName === "promises" || keyName === "default") bindPattern(property.value, "fs", at);
-        else if (WRITE_METHODS.has(keyName)) {
-          const local = property.value.type === "AssignmentPattern" ? property.value.left : property.value;
+        else if (keyName === "constants") bindPattern(property.value, "constants", at);
+        else if (TRACKED_METHODS.has(keyName)) {
           if (local.type === "Identifier") bind("method", local.name, keyName);
           else escape(at, `fs.${keyName} destructured into a pattern`);
         }
+      } else if (kind === "constants") {
+        if (local.type === "Identifier") { constantFlags.set(local.name, keyName); boundDeclarations.add(local); }
       } else if (kind === "module") {
         if (keyName === "createRequire") bindPattern(property.value, "createRequire", at);
         else if (!SAFE_MODULE_PROPERTIES.has(keyName)) escape(at, `node:module ${keyName}`);
@@ -305,6 +379,32 @@ export function analyzeFsUse(source, file) {
         escape(at, `${kind} destructured`);
       }
     }
+  };
+
+  // fs (or fs.constants) handed to a function call as argument `index`, or
+  // as property `property` of an object literal argument: follow it into a
+  // local function's parameter, or hand it to the imported function's module.
+  const handTo = (call, index, property, kind, at) => {
+    if (call.callee.type !== "Identifier") return false;
+    const callee = call.callee.name;
+    const local = functions.get(callee);
+    if (local && local !== AMBIGUOUS) {
+      let param = local[index];
+      if (!param || param.type === "RestElement") return false;
+      if (property === null) { bindPattern(param, kind, at); return true; }
+      if (param.type === "AssignmentPattern") param = param.left;
+      if (param.type !== "ObjectPattern") return false;
+      const target = param.properties.find(entry => entry.type === "Property" && !entry.computed
+        && (entry.key.name ?? entry.key.value) === property);
+      if (!target) return kind === "constants";
+      bindPattern(target.value, kind, at);
+      return true;
+    }
+    if (imports.has(callee)) {
+      if (kind === "fs") handoffs.push({ file, scope: scopeOf(at), from: imports.get(callee).from, name: imports.get(callee).name, index, property });
+      return true;
+    }
+    return false;
   };
 
   // Classifies one use of an expression whose value is `kind`.
@@ -326,18 +426,35 @@ export function analyzeFsUse(source, file) {
     }
     if (parent.type === "AssignmentExpression" && key === "right") {
       if (parent.left.type === "Identifier") return kind === "method" ? bind("method", parent.left.name, method) : bind(kind, parent.left.name);
+      if (kind === "constants") return;
       return escape(node, `${kind === "method" ? `fs.${method}` : kind} stored in ${parent.left.type === "MemberExpression" ? "a property" : "a pattern"}`);
     }
     if (parent.type === "AssignmentPattern" && key === "right") {
       if (parent.left.type === "Identifier" && kind === "fs" && FS_PARAMETERS.has(parent.left.name)) return;
       return bindPattern(parent.left, kind, node);
     }
-    if (parent.type === "Property" && (key === "value" || parent.shorthand) && kind === "fs" && !parent.computed
-        && FS_PARAMETERS.has(parent.key.name ?? parent.key.value) && parents.get(parent)?.parent?.type === "ObjectExpression") return;
+    if (parent.type === "CallExpression" && key === "arguments" && (kind === "fs" || kind === "constants")) {
+      const index = parent.arguments.indexOf(node);
+      if (handTo(parent, index, null, kind, node) || kind === "constants") return;
+      return escape(node, `fs passed to ${parent.callee.type === "Identifier" ? parent.callee.name : "a function"}() argument ${index}`);
+    }
+    // { fsOps: fs } as an argument: followed like an argument of its own.
+    if (parent.type === "Property" && (key === "value" || parent.shorthand) && !parent.computed && (kind === "fs" || kind === "constants")) {
+      const object = parents.get(parent)?.parent;
+      const holder = object?.type === "ObjectExpression" ? outerOf(object) : null;
+      if (holder?.parent?.type === "CallExpression" && holder.key === "arguments") {
+        const index = holder.parent.arguments.indexOf(holder.node);
+        if (handTo(holder.parent, index, parent.key.name ?? parent.key.value, kind, node)) return;
+      }
+      if (kind === "constants") return;
+      return escape(node, "fs stored in an object");
+    }
+    if (kind === "constants") return; // read, compared or passed around: only numbers
 
     if (kind === "method") {
       if (!call) return escape(node, `fs.${method} used as a value`);
-      if ((method === "open" || method === "openSync") && isReadOnlyFlag(parent.arguments[1], known)) return;
+      if (method === "open" || method === "openSync") return flagChecks.push({ at: parent, call: method, flag: parent.arguments[1] });
+      if (FLAG_METHODS.has(method)) return flagChecks.push({ at: parent, call: method, options: parent.arguments[1] });
       return site(parent, method);
     }
     if (kind === "require") {
@@ -367,31 +484,21 @@ export function analyzeFsUse(source, file) {
       }
       // kind === "fs"
       if (property === "promises" || property === "default") return classify(parent, "fs");
-      if (WRITE_METHODS.has(property)) return classify(parent, "method", property);
+      if (property === "constants") return classify(parent, "constants");
+      if (TRACKED_METHODS.has(property)) return classify(parent, "method", property);
       return;
-    }
-    // Handed to a function: follow it into that function's parameter, here
-    // or (for an imported function) in the module it comes from.
-    if (parent.type === "CallExpression" && key === "arguments" && kind === "fs" && parent.callee.type === "Identifier") {
-      const index = parent.arguments.indexOf(node);
-      const callee = parent.callee.name;
-      const local = functions.get(callee);
-      if (local && local !== AMBIGUOUS) {
-        const param = local[index];
-        if (param && param.type !== "RestElement") return bindPattern(param, "fs", node);
-      } else if (imports.has(callee)) {
-        handoffs.push({ file, scope: scopeOf(node), from: imports.get(callee).from, name: imports.get(callee).name, index });
-        return;
-      }
-      return escape(node, `fs passed to ${callee}() argument ${index}`);
     }
     return escape(node, `${kind} passed on as a value`);
   };
 
-  // Seed: injected fs parameters, the CommonJS require, and imports.
+  // Seed: injected fs parameters, the CommonJS require, imports and re-exports.
   for (const name of FS_PARAMETERS) bind("fs", name);
   bind("require", "require");
   for (const statement of ast.body) {
+    if ((statement.type === "ExportNamedDeclaration" || statement.type === "ExportAllDeclaration") && statement.source) {
+      const from = statement.source.value;
+      if (FS_MODULES.has(from) || MODULE_MODULES.has(from) || OTHER_FS_LIBRARIES.has(from)) escape(statement, `re-exports ${from}`);
+    }
     if (statement.type !== "ImportDeclaration") continue;
     const from = statement.source.value;
     if (OTHER_FS_LIBRARIES.has(from)) escape(statement, `imports ${from}`);
@@ -400,7 +507,8 @@ export function analyzeFsUse(source, file) {
         if (specifier.type !== "ImportSpecifier") { bind("fs", specifier.local.name); continue; }
         const imported = specifier.imported.name ?? specifier.imported.value;
         if (imported === "promises" || imported === "default") bind("fs", specifier.local.name);
-        else if (WRITE_METHODS.has(imported)) bind("method", specifier.local.name, imported);
+        else if (imported === "constants") bind("constants", specifier.local.name, undefined, specifier.local);
+        else if (TRACKED_METHODS.has(imported)) bind("method", specifier.local.name, imported);
       }
     }
     if (MODULE_MODULES.has(from)) {
@@ -412,11 +520,8 @@ export function analyzeFsUse(source, file) {
       }
     }
   }
-  if (ast.body.some(statement => statement.type === "ExportAllDeclaration" && FS_MODULES.has(statement.source?.value))) {
-    escape(ast, "re-exports fs");
-  }
 
-  // Seed: dynamic imports, process.binding and getBuiltinModule anywhere.
+  // Seed: dynamic imports, process members, eval and Function anywhere.
   walk(ast, node => {
     if (node.type === "ImportExpression") {
       const target = staticSpecifier(node.source, known);
@@ -429,13 +534,19 @@ export function analyzeFsUse(source, file) {
       const property = node.computed ? staticSpecifier(node.property, known) : node.property.name;
       // options.fsOps: an injected fs reached through an object.
       if (FS_PARAMETERS.has(property)) classify(node, "fs");
-      if (property === "getBuiltinModule") escape(node, "getBuiltinModule");
+      if (property === "getBuiltinModule" || property === "eval") escape(node, property);
       const onProcess = rootName(node.object) === "process" || (node.object.type === "MemberExpression" && !node.object.computed && node.object.property.name === "process");
       if (["binding", "_linkedBinding"].includes(property) && onProcess) escape(node, `process.${property}`);
+      const processItself = (node.object.type === "Identifier" && ["process", "globalThis"].includes(node.object.name))
+        || (node.object.type === "MemberExpression" && !node.object.computed && node.object.property.name === "process");
+      if (property === null && processItself) escape(node, `computed member on ${node.object.type === "Identifier" ? node.object.name : "process"}`);
     }
-    // Destructured from process, or named any other way.
-    if (node.type === "Identifier" && node.name === "getBuiltinModule" && parents.get(node).parent?.type !== "MemberExpression") {
-      escape(node, "getBuiltinModule");
+    if (node.type === "Identifier") {
+      const { parent, key } = parents.get(node);
+      // Destructured from process, or named any other way.
+      if (node.name === "getBuiltinModule" && parent?.type !== "MemberExpression") escape(node, "getBuiltinModule");
+      if (node.name === "eval" && isReference(node, parent, key)) escape(node, "eval");
+      if (node.name === "Function" && (parent?.type === "CallExpression" || parent?.type === "NewExpression") && key === "callee") escape(node, "Function constructor");
     }
   });
 
@@ -452,13 +563,35 @@ export function analyzeFsUse(source, file) {
   while (pending.length > 0) {
     const name = pending.shift();
     for (const reference of references.get(name) ?? []) {
-      for (const kind of ["fs", "module", "createRequire", "require"]) {
+      for (const kind of ["fs", "module", "createRequire", "require", "constants"]) {
         const tag = `${kind}:${reference.start}`;
         if (names[kind].has(name) && !classified.has(tag)) { classified.add(tag); classify(reference, kind); }
       }
       const tag = `method:${methods.get(name)}:${reference.start}`;
       if (methods.has(name) && !classified.has(tag)) { classified.add(tag); classify(reference, "method", methods.get(name)); }
     }
+  }
+  // open() and the flag-taking read methods, now that every name is bound.
+  for (const check of flagChecks) {
+    if (check.call === "open" || check.call === "openSync") {
+      if (!isReadOnlyFlag(check.flag, flagContext)) site(check.at, check.call);
+      continue;
+    }
+    const options = check.options;
+    let writes = false;
+    const absent = !options || (options.type === "Identifier" && options.name === "undefined")
+      || (options.type === "UnaryExpression" && options.operator === "void");
+    if (!absent && !(options.type === "Literal" && typeof options.value === "string")) {
+      if (options.type !== "ObjectExpression") writes = true;
+      else {
+        for (const property of options.properties) {
+          if (property.type !== "Property" || property.computed) { writes = true; continue; }
+          const name = property.key.name ?? property.key.value;
+          if ((name === "flag" || name === "flags") && !isReadOnlyFlag(property.value, flagContext)) writes = true;
+        }
+      }
+    }
+    if (writes) site(check.at, check.call);
   }
   // A FileHandle opened for reading can still change metadata, wherever the
   // handle went. Calls on fs itself were classified above.
@@ -472,22 +605,54 @@ export function analyzeFsUse(source, file) {
   return { sites, escapes, handoffs };
 }
 
-// Whether the function `name` exported by this module takes parameter `index`
-// under a name the scanner tracks as fs (fsOps, fileSystem), so that what it
-// does with it is scanned in this module.
-export function takesFsParameter(source, name, index) {
+// Whether the function this module exports as `name` takes parameter `index`
+// (or, with `property`, that property of an object parameter) under a name
+// the scanner tracks as fs (fsOps, fileSystem), so that what it does with it
+// is scanned in this module. Only the exported binding counts: a nested or
+// unexported function of the same name does not.
+export function takesFsParameter(source, name, index, property = null) {
   const ast = parseAst(source);
-  let params = null;
-  let count = 0;
-  walk(ast, node => {
-    if (node.type === "FunctionDeclaration" && node.id?.name === name) { params = node.params; count += 1; }
-    if (node.type === "VariableDeclarator" && node.id.type === "Identifier" && node.id.name === name
-        && (node.init?.type === "FunctionExpression" || node.init?.type === "ArrowFunctionExpression")) { params = node.init.params; count += 1; }
-  });
-  if (count !== 1) return false;
-  const param = params[index];
-  const local = param?.type === "AssignmentPattern" ? param.left : param;
-  return local?.type === "Identifier" && FS_PARAMETERS.has(local.name);
+  const topLevel = (local, depth = 0) => {
+    if (depth > 4) return null;
+    const found = [];
+    for (const statement of ast.body) {
+      const declaration = statement.type === "ExportNamedDeclaration" ? statement.declaration : statement;
+      if (declaration?.type === "FunctionDeclaration" && declaration.id?.name === local) found.push(declaration.params);
+      if (declaration?.type === "VariableDeclaration") {
+        for (const declarator of declaration.declarations) {
+          if (declarator.id.type === "Identifier" && declarator.id.name === local
+              && (declarator.init?.type === "FunctionExpression" || declarator.init?.type === "ArrowFunctionExpression")) found.push(declarator.init.params);
+          // export const writeOutputAtomic = writePdfOutputAtomic;
+          if (declarator.id.type === "Identifier" && declarator.id.name === local && declaration.kind === "const"
+              && declarator.init?.type === "Identifier") found.push(topLevel(declarator.init.name, depth + 1));
+        }
+      }
+    }
+    return found.length === 1 ? found[0] : null;
+  };
+  let local = null;
+  for (const statement of ast.body) {
+    if (statement.type !== "ExportNamedDeclaration") continue;
+    const declaration = statement.declaration;
+    if (declaration?.type === "FunctionDeclaration" && declaration.id?.name === name) local = name;
+    if (declaration?.type === "VariableDeclaration" && declaration.declarations.some(entry => entry.id.type === "Identifier" && entry.id.name === name)) local = name;
+    if (!statement.source) {
+      for (const specifier of statement.specifiers ?? []) {
+        if ((specifier.exported.name ?? specifier.exported.value) === name) local = specifier.local.name ?? specifier.local.value;
+      }
+    }
+  }
+  const params = local === null ? null : topLevel(local);
+  if (!params) return false;
+  let param = params[index];
+  if (param?.type === "AssignmentPattern") param = param.left;
+  if (property !== null) {
+    if (param?.type !== "ObjectPattern") return false;
+    const entry = param.properties.find(candidate => candidate.type === "Property" && !candidate.computed
+      && (candidate.key.name ?? candidate.key.value) === property);
+    param = entry?.value?.type === "AssignmentPattern" ? entry.value.left : entry?.value;
+  }
+  return param?.type === "Identifier" && FS_PARAMETERS.has(param.name);
 }
 
 export function fsWriteSites(source, file) {

@@ -655,6 +655,7 @@ import {
   applyMergeDescriptiveMetadataConsensus,
   recoverPdfOutputTransactions,
   writePdfOutputAtomic,
+  writeOutputAtomic,
   createTrackedOutputDirectory,
   writePdfOutputsAtomic,
   MIN_TEXT_CHARS_WITH_IMAGES,
@@ -7773,19 +7774,26 @@ async function handleToolCall(request) {
 
         signatureRecord = await normalizeStoredSignatureRecord(signatureRecord);
         const existingRecord = await fs.readFile(sigPath).catch(error => (error?.code === "ENOENT" ? null : Promise.reject(error)));
-        if (existingRecord !== null) {
-          if (!overwrite) throw new Error(`Signature "${cleanName}" already exists. Use overwrite=true to replace it.`);
-          assertApprovedOutputs([{ targetPath: sigPath, overwrite: true, expectedExistingIdentity: {
-            canonical_path: await fs.realpath(sigPath), size_bytes: existingRecord.length, sha256: sha256Bytes(existingRecord),
-          } }]);
+        if (existingRecord !== null && !overwrite) {
+          throw new Error(`Signature "${cleanName}" already exists. Use overwrite=true to replace it.`);
         }
-        // A new record is created exclusively, so one saved by something else
-        // after the read above is never replaced unchecked.
-        const writeOptions = existingRecord === null ? { flag: "wx" } : {};
-        await fs.writeFile(sigPath, JSON.stringify(signatureRecord, null, 2), writeOptions).catch(error => {
-          if (error?.code !== "EEXIST") throw error;
+        // The record goes through the atomic output writer, like every other
+        // output: a new one is published without overwriting, and a
+        // replacement must be the approved plan's and still have the identity
+        // read above when it commits. A record saved or changed by something
+        // else in between is never replaced.
+        const recordTarget = existingRecord === null ? sigPath : await fs.realpath(sigPath);
+        try {
+          await writeOutputAtomic(recordTarget, Buffer.from(JSON.stringify(signatureRecord, null, 2), "utf8"), {
+            overwrite: existingRecord !== null,
+            expectedExistingIdentity: existingRecord === null ? null : {
+              canonicalPath: recordTarget, sizeBytes: existingRecord.length, sha256: sha256Bytes(existingRecord),
+            },
+          });
+        } catch (error) {
+          if (!SIGNATURE_RECORD_RACE_CODES.has(error?.code)) throw error;
           throw new Error(`Signature "${cleanName}" was saved by something else while this call ran. Nothing was replaced; call create_signature again to replace it.`);
-        });
+        }
         const bytesOnDisk = (await fs.stat(sigPath)).size;
         return {
           content: [{
@@ -7855,7 +7863,8 @@ async function handleToolCall(request) {
         const unreadable = [];
         const malformed = [];
         for (const file of files) {
-          if (!file.endsWith(".json")) continue;
+          // .pdf-tools-* are the atomic writer's own transaction files.
+          if (!file.endsWith(".json") || file.startsWith(".pdf-tools-")) continue;
           let raw;
           try {
             raw = await fs.readFile(path.join(SIGNATURES_DIR, file), "utf8");
@@ -8681,6 +8690,15 @@ function signatureRecordPath(cleanName) {
 // The saved signature record a name refers to: its file, name, shown name
 // (null when the record cannot be parsed) and identity, or null when there is
 // no readable file.
+// The atomic writer's refusals when the saved-signature record appeared,
+// changed or went away after create_signature read it.
+const SIGNATURE_RECORD_RACE_CODES = new Set([
+  "ATOMIC_OUTPUT_TARGET_EXISTS",
+  "ATOMIC_OUTPUT_CONFLICT",
+  "ATOMIC_OUTPUT_EXPECTED_IDENTITY_CHANGED",
+  "ATOMIC_OUTPUT_EXPECTED_TARGET_MISSING",
+]);
+
 async function savedSignature(signatureName) {
   let clean;
   try { clean = validateSignatureName(signatureName); } catch { return null; }

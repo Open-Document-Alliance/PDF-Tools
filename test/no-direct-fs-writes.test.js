@@ -11,17 +11,24 @@
 // The scanner follows fs as a value (test/helpers/fs-write-sites.mjs). Any use
 // of fs it cannot classify (passed on, stored, spread, reached by a computed
 // name, .call/.apply/.bind, a dynamic import or require of a module named at
-// run time, process.binding, getBuiltinModule, another fs library) is an
-// escape, and fails unless ESCAPES lists it with a reason. fs handed to an
-// imported function counts only when that function takes it as fsOps or
-// fileSystem, names the scanner tracks. It reads syntax: child processes,
-// native addons and third-party packages in node_modules are outside it.
+// run time, a computed member of process, process.binding, getBuiltinModule,
+// eval, Function, another fs library, a re-export of fs) is an escape, and
+// fails unless ESCAPES lists it with a reason. fs handed to an imported
+// function counts only when the function that module exports under that name
+// takes it as fsOps or fileSystem, names the scanner tracks.
+//
+// It catches direct fs calls; it is not a proof that nothing else can write.
+// Out of its scope: builtins other than fs that can write a file
+// (process.report, v8.writeHeapSnapshot, node:sqlite), code run from a string
+// in a worker or child process, FileHandle metadata methods reached other
+// than by name, CommonJS module.require, native addons and third-party
+// packages in node_modules.
 //
 // Every site falls in one of four kinds:
 // - PLAN WRITER: the atomic output transaction in helpers.js, which every
 //   user-visible PDF, download, CSV and Markdown output passes through, and
-//   which checks assertApprovedOutputs before it changes anything; and the
-//   saved-signature write, which checks it itself.
+//   which checks assertApprovedOutputs before it changes anything. Saved
+//   signature records go through it too.
 // - PRIVATE STATE: PDF Tools' own folders (profiles, signatures, backups,
 //   plugin data, OCR jobs, Lumin operations) and temporary directories it
 //   creates for one operation. None of these is a document a person asked
@@ -60,7 +67,6 @@ const ALLOWED = [
   ["server/helpers.js", "removeOutputLockDirectory", "rmdir", 1, PLAN_WRITER, "Removes the transaction's own empty lock directory."],
 
   // index.js
-  ["server/index.js", "handleToolCall[create_signature]", "writeFile", 1, PLAN_WRITER, "Writes the saved-signature record in the private signatures folder: a new one is created exclusively (wx), and replacing an existing one is checked against the approved plan first."],
   ["server/index.js", "handleToolCall[save_profile]", "writeFile", 1, PRIVATE_STATE, "Writes a form profile in the private profiles folder (documented: replaces a profile of the same name without asking)."],
   ["server/helpers.js", "removeCreated", "rmdir", 1, OWN_EMPTY_FOLDER, "A cancelled bulk fill removes an output folder it created, only while it and every folder up to the existing one it was created in still show the device, inode and birth time recorded at creation, its real path is the one recorded then and inside the allowed folders, and it is empty"],
   ["server/index.js", "main", "chmod", 1, PRIVATE_STATE, "Restricts the private profiles, signatures and backups folders to the owner."],
@@ -193,8 +199,9 @@ async function sitesIn(tree) {
     for (const entry of result.escapes) count(escapes, escapeKeyOf(entry));
     for (const handoff of result.handoffs) {
       const target = path.join(root, path.dirname(module), handoff.from);
-      const takes = await fs.readFile(target, "utf8").then(text => takesFsParameter(text, handoff.name, handoff.index), () => false);
-      if (!takes) count(escapes, escapeKeyOf({ ...handoff, what: `fs passed to ${handoff.name}() argument ${handoff.index}, which does not take it as fsOps or fileSystem` }));
+      const takes = await fs.readFile(target, "utf8").then(text => takesFsParameter(text, handoff.name, handoff.index, handoff.property), () => false);
+      const where = handoff.property ? `${handoff.property} of argument ${handoff.index}` : `argument ${handoff.index}`;
+      if (!takes) count(escapes, escapeKeyOf({ ...handoff, what: `fs passed to ${handoff.name}() ${where}, which does not take it as fsOps or fileSystem` }));
     }
   }
   return { counts, escapes, modules };
@@ -296,6 +303,25 @@ describe("no direct fs write outside the plan writers and private state", () => 
     ["object spread", `import fs from "node:fs/promises"; const o = { ...fs }; export async function f(){ await o.writeFile("x","y"); }`],
     ["array holder", `import fs from "node:fs/promises"; const ops = [fs.writeFile]; export async function f(){ await ops[0]("x","y"); }`],
     ["export", `import fs from "node:fs"; export { fs };`],
+    ["named re-export", `export { writeFileSync as w, promises as p } from "node:fs";`],
+    ["default re-export", `export { default as fsx } from "node:fs/promises";`],
+    ["class field", `import fs from "node:fs"; class Store { static io = fs; } export function go(){ Store.io.writeFileSync("/x", "y"); }`],
+    ["readFile with a write flag", `import fs from "node:fs/promises"; export async function f(){ await fs.readFile("x", { flag: "w" }); }`],
+    ["readFileSync with a write flag", `import { readFileSync } from "node:fs"; export function f(){ readFileSync("x", { flag: "w+" }); }`],
+    ["createReadStream with a write flag", `import fs from "node:fs"; export function f(){ fs.createReadStream("x", { flags: "w" }); }`],
+    ["FileWriteStream", `import fs from "node:fs"; export function f(){ new fs.FileWriteStream("x"); }`],
+    ["Utf8Stream", `import fs from "node:fs"; export function f(){ new fs.Utf8Stream({ dest: "x" }); }`],
+    ["local const named O_RDONLY", `import fs from "node:fs"; export function f(){ const O_RDONLY = fs.constants.O_WRONLY | fs.constants.O_TRUNC; fs.openSync("x", O_RDONLY); }`],
+    ["object property named O_RDONLY", `import fs from "node:fs/promises"; const F = { O_RDONLY: "w" }; export async function f(){ await fs.open("x", F.O_RDONLY); }`],
+    ["helper parameter named O_RDONLY", `import fs from "node:fs/promises"; function flags(O_RDONLY){ return O_RDONLY; } export async function f(){ await fs.open("x", flags("w")); }`],
+    ["let named O_NOFOLLOW", `import fs from "node:fs/promises"; let O_NOFOLLOW = "a"; export async function f(){ await fs.open("x", O_NOFOLLOW); }`],
+    ["constants shadowed by a local", `import fs, { constants } from "node:fs"; function g(){ const constants = { O_RDONLY: "w" }; return constants; } export function f(){ fs.openSync("x", constants.O_RDONLY); }`],
+    ["fsOps through Object.values", `import fs from "node:fs"; const o = { fsOps: fs }; export function f(){ for (const v of Object.values(o)) v.writeFileSync("x","y"); }`],
+    ["fsOps to a third party", `import fs from "node:fs"; import lib from "some-lib"; export function f(){ lib({ fsOps: fs }); }`],
+    ["fsOps renamed by a local receiver", `import fs from "node:fs"; function save(p, { fsOps: ops }){ ops.writeFileSync(p, "y"); } export function f(){ save("x", { fsOps: fs }); }`],
+    ["computed member of process", `export function f(){ process["getBuiltin"+"Module"]("node:fs").writeFileSync("x","y"); }`],
+    ["eval", `export async function f(){ const m = await eval("import('node:fs')"); m.writeFileSync("x","y"); }`],
+    ["Function", `export async function f(){ const m = await new Function("return import('node:fs')")(); m.writeFileSync("x","y"); }`],
   ])("%s ends as a site or an escape", (_label, source) => {
     const { sites, escapes, handoffs } = analyzeFsUse(source, "case.js");
     expect(sites.length + escapes.length + handoffs.length).toBeGreaterThan(0);
@@ -305,9 +331,29 @@ describe("no direct fs write outside the plan writers and private state", () => 
     const local = analyzeFsUse(`import fs from "node:fs/promises"; async function g(x){ await x.rm("y"); } export const f = () => g(fs);`, "local.js");
     expect(local.sites.map(site => `${site.scope} ${site.call}`)).toEqual(["g rm"]);
     const imported = analyzeFsUse(`import fs from "node:fs/promises"; import { helper } from "./helper.js"; export const f = () => helper(1, fs);`, "imported.js");
-    expect(imported.handoffs).toEqual([{ file: "imported.js", scope: "f", from: "./helper.js", name: "helper", index: 1 }]);
+    expect(imported.handoffs).toEqual([{ file: "imported.js", scope: "f", from: "./helper.js", name: "helper", index: 1, property: null }]);
     expect(takesFsParameter("export async function helper(path, fsOps = fs) {}", "helper", 1)).toBe(true);
     expect(takesFsParameter("export async function helper(path, ops) { await ops.rm(path); }", "helper", 1)).toBe(false);
+    // Only the exported binding counts, not a nested function of the same name.
+    expect(takesFsParameter(`function inner(path, ops) { ops.writeFileSync(path, "y"); }
+      export { inner as helper };
+      export function unrelated() { function helper(path, fsOps) {} return helper; }`, "helper", 1)).toBe(false);
+    expect(takesFsParameter("function inner(path, fsOps) {} export { inner as helper };", "helper", 1)).toBe(true);
+    // { fsOps: fs } counts only when the receiver keeps the name.
+    expect(takesFsParameter("export function save(path, { fsOps = fs } = {}) {}", "save", 1, "fsOps")).toBe(true);
+    expect(takesFsParameter("const fake = {}; export function save(path, { fsOps: ops = fake } = {}) { ops.writeFileSync(path, 'y'); }", "save", 1, "fsOps")).toBe(false);
+  });
+
+  it("trusts a read-only open flag only from literals and fs.constants", () => {
+    const sites = analyzeFsUse(`
+      import fs, { constants } from "node:fs";
+      import { constants as fsConstants } from "node:fs";
+      const READ = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0);
+      function readOnly(c) { const noFollow = Number.isInteger(c.O_NOFOLLOW) ? c.O_NOFOLLOW : 0; return c.O_RDONLY | noFollow; }
+      export function ok() { fs.openSync("a", "r"); fs.openSync("b", constants.O_RDONLY); fs.openSync("c", READ); fs.openSync("d", readOnly(constants)); fs.openSync("e", fs.constants.O_RDONLY); fs.readFileSync("f", "utf8"); fs.readFileSync("g", { encoding: "utf8", flag: "r" }); }
+      export function writes() { fs.openSync("h", readOnly({ O_RDONLY: "w" })); fs.openSync("i", constants.O_WRONLY); }
+    `, "flags.js").sites.map(site => `${site.scope} ${site.call}`);
+    expect(sites).toEqual(["writes openSync", "writes openSync"]);
   });
 
   it("follows import(new URL(spec, import.meta.url).href) into the module graph", async () => {

@@ -3877,7 +3877,8 @@ export async function createTrackedOutputDirectory(outputDirectory, { isAllowed,
         // it was created in, and require its real path to be the one recorded
         // at creation, so a swapped parent cannot redirect the rmdir. Node has
         // no rmdirat; what remains is the moment between this check and rmdir,
-        // and rmdir only removes an empty folder.
+        // in which a parent, or the symlink the existing folder was reached
+        // through, could be swapped. rmdir only removes an empty folder.
         let removable = true;
         for (const link of [...created.slice(index), anchor]) {
           if (!(await unchanged(link))) { removable = false; break; }

@@ -622,6 +622,29 @@ describe("signature consent fails closed when the client can ask", () => {
     }
   });
 
+  it("never replaces a saved signature that changed after the person approved replacing it", async () => {
+    await prepare();
+    const concurrent = JSON.stringify({ name: "Test Signer", style: "typed", display_name: "Someone Else" });
+    await server.close();
+    await start({
+      NODE_OPTIONS: `--import=${pathToFileURL(path.join(ROOT, "test", "helpers", "signature-race-preload.mjs")).href}`,
+      PDF_TOOLS_TEST_RACE_FILE: SIGNATURE_FILE(),
+      PDF_TOOLS_TEST_RACE_CONTENT: concurrent,
+      PDF_TOOLS_TEST_RACE_WHEN: "before-first-write",
+    });
+    await discover(BOTH);
+    const asked = [];
+    const { result } = await callModernTool(server, {
+      name: "create_signature", capabilities: BOTH,
+      args: { name: "Test Signer", display_name: "Approved Replacement", overwrite: true },
+      answer: key => { asked.push(key); return { action: "accept", content: { confirm: true } }; },
+    });
+    expect(asked).toEqual(["replace_signature"]);
+    expect(result.isError).toBe(true);
+    expect(resultText(result)).toContain("was saved by something else while this call ran");
+    expect(await fs.readFile(SIGNATURE_FILE(), "utf8")).toBe(concurrent);
+  });
+
   it("shows a saved signature record that is not an object as unreadable when asking to replace it", async () => {
     await prepare();
     for (const unusable of ["[]", "\"Test Signer\"", "42"]) {
