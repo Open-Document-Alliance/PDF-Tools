@@ -548,6 +548,7 @@ async function readPdfInputWithRecovery(inputPath, {
       await recoverPdfOutputTransactions(recoveryDirectory.canonicalPath, {
         recoveryDirectoryBinding: recoveryDirectory,
         assertRecoveryDirectoryBinding: assertRecoveryBinding,
+        setAsideUnresolved: true,
       });
       await assertRecoveryBinding(recoveryDirectory);
       break;
@@ -3314,6 +3315,7 @@ async function persistPdfMutation({
       assertRecoveryDirectoryBinding: async () => {
         await assertPdfInputRecoveryBinding(inputRecoveryBinding);
       },
+      setAsideUnresolved: true,
     });
     await assertPdfInputRecoveryBinding(inputRecoveryBinding);
     const recoveredInputSha256 = sha256Bytes(await readCurrentPdfMutationBytes(inputCanonical));
@@ -7721,6 +7723,10 @@ async function handleToolCall(request) {
 
         const slug = cleanName.replace(/\s+/g, "-");
         const sigPath = path.join(SIGNATURES_DIR, `${slug}.json`);
+        // The atomic writer reserves .pdf-tools-* names for its own files.
+        if (slug.normalize("NFC").toLowerCase().startsWith(".pdf-tools-")) {
+          throw new Error("Signature names may not start with \".pdf-tools-\": PDF Tools reserves that prefix for its own files.");
+        }
 
         if (!overwrite) {
           let alreadyExists = false;
@@ -7783,8 +7789,9 @@ async function handleToolCall(request) {
         // read above when it commits. A record saved or changed by something
         // else in between is never replaced.
         const recordTarget = existingRecord === null ? sigPath : await fs.realpath(sigPath);
+        const recordBytes = Buffer.from(JSON.stringify(signatureRecord, null, 2), "utf8");
         try {
-          await writeOutputAtomic(recordTarget, Buffer.from(JSON.stringify(signatureRecord, null, 2), "utf8"), {
+          await writeOutputAtomic(recordTarget, recordBytes, {
             overwrite: existingRecord !== null,
             expectedExistingIdentity: existingRecord === null ? null : {
               canonicalPath: recordTarget, sizeBytes: existingRecord.length, sha256: sha256Bytes(existingRecord),
@@ -7792,7 +7799,12 @@ async function handleToolCall(request) {
           });
         } catch (error) {
           if (!SIGNATURE_RECORD_RACE_CODES.has(error?.code)) throw error;
-          throw new Error(`Signature "${cleanName}" was saved by something else while this call ran. Nothing was replaced; call create_signature again to replace it.`);
+          // The record committed and only the writer's tidying failed (the
+          // next save finishes it): the signature is saved.
+          const onDisk = await fs.readFile(sigPath).catch(() => null);
+          if (onDisk === null || sha256Bytes(onDisk) !== sha256Bytes(recordBytes)) {
+            throw new Error(`Signature "${cleanName}" was saved, changed or removed by something else while this call ran. Nothing was replaced; call create_signature again to save it.`);
+          }
         }
         const bytesOnDisk = (await fs.stat(sigPath)).size;
         return {
@@ -7863,8 +7875,7 @@ async function handleToolCall(request) {
         const unreadable = [];
         const malformed = [];
         for (const file of files) {
-          // .pdf-tools-* are the atomic writer's own transaction files.
-          if (!file.endsWith(".json") || file.startsWith(".pdf-tools-")) continue;
+          if (!file.endsWith(".json") || ATOMIC_WRITER_FILE_PATTERN.test(file)) continue;
           let raw;
           try {
             raw = await fs.readFile(path.join(SIGNATURES_DIR, file), "utf8");
@@ -8691,13 +8702,20 @@ function signatureRecordPath(cleanName) {
 // (null when the record cannot be parsed) and identity, or null when there is
 // no readable file.
 // The atomic writer's refusals when the saved-signature record appeared,
-// changed or went away after create_signature read it.
+// changed or went away after create_signature read it, or while the writer
+// was moving it, and its errors when it could not tidy up after one.
 const SIGNATURE_RECORD_RACE_CODES = new Set([
   "ATOMIC_OUTPUT_TARGET_EXISTS",
   "ATOMIC_OUTPUT_CONFLICT",
   "ATOMIC_OUTPUT_EXPECTED_IDENTITY_CHANGED",
   "ATOMIC_OUTPUT_EXPECTED_TARGET_MISSING",
+  "ATOMIC_OUTPUT_ARTIFACT_CHANGED",
+  "ATOMIC_OUTPUT_ROLLBACK_FAILED",
+  "ATOMIC_OUTPUT_COMMITTED_CLEANUP_FAILED",
+  "ATOMIC_OUTPUT_RECOVERY_CONFLICT",
 ]);
+// The atomic writer's own files in the signatures folder (token-named).
+const ATOMIC_WRITER_FILE_PATTERN = /^\.pdf-tools-[a-f0-9]{64}-/;
 
 async function savedSignature(signatureName) {
   let clean;

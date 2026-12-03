@@ -6,6 +6,9 @@
 // - PDF_TOOLS_TEST_RACE_WHEN=before-first-write: just before the server first
 //   writes, renames, links or opens for writing anything in that file's
 //   folder, which is after every read it made to decide what to do.
+// - PDF_TOOLS_TEST_RACE_WHEN=after-move-aside: right after the server renames
+//   that file away (the atomic writer moving the original into rollback
+//   protection), so the new file takes the name before the writer can.
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -28,6 +31,12 @@ if (file && content !== undefined) {
       } finally {
         if (target === file) await race();
       }
+    };
+  } else if (when === "after-move-aside") {
+    fs.rename = async (from, to, ...rest) => {
+      const result = await original.rename(from, to, ...rest);
+      if (typeof from === "string" && path.resolve(from) === path.resolve(file)) await race();
+      return result;
     };
   } else if (when === "before-first-write") {
     const inFolder = target => typeof target === "string" && path.resolve(target).startsWith(`${folder}${path.sep}`);

@@ -2642,10 +2642,53 @@ async function recoverAtomicJournal(
   await syncAtomicOutputDirectory(fsOps, directoryPath, recoveryDirectoryGuard);
   return { journal_path: journalPath, recovered_state: payload.state };
 }
+// A stale transaction whose outcome cannot be established exactly (for
+// example, its original was moved into rollback protection and then another
+// program wrote a new file under the target name) must not stop every later
+// write to the same folder. It is set aside: only its own staged output is
+// removed, and only after its identity and digest verify; the target, the
+// rollback (which may hold the only copy of the original) and anything else
+// are left as found, and the journal is renamed so recovery no longer picks it
+// up. Nothing that is not proven to be the transaction's own is removed or
+// overwritten.
+const UNRESOLVED_JOURNAL_SUFFIX = "-unresolved.json";
+async function setAsideUnresolvedJournal(fsOps, journalPath, recoveryDirectoryGuard, cause) {
+  const directoryPath = path.dirname(journalPath);
+  let journal = null;
+  try {
+    journal = await readAtomicJournal(fsOps, journalPath);
+  } catch (error) {
+    if (error?.[RECOVERY_DIRECTORY_GUARD_FAILURE]) throw error;
+  }
+  for (const entry of journal?.payload?.entries ?? []) {
+    if (entry.new_sha256 === null || typeof entry.stage !== "string") continue;
+    try {
+      await removeExpectedArtifact(fsOps, path.join(directoryPath, entry.stage), {
+        identity: journal.payload.schema_version >= 3 ? entry.stage_identity : null,
+        sha256: entry.new_sha256,
+        privateMode: true,
+      }, recoveryDirectoryGuard);
+    } catch (error) {
+      if (error?.[RECOVERY_DIRECTORY_GUARD_FAILURE]) throw error;
+    }
+  }
+  const asidePath = journalPath.replace(/-transaction\.json$/, UNRESOLVED_JOURNAL_SUFFIX);
+  await assertRecoveryDirectoryGuard(recoveryDirectoryGuard, "before_unresolved_journal_set_aside");
+  await fsOps.rename(journalPath, asidePath);
+  await syncAtomicOutputDirectory(fsOps, directoryPath, recoveryDirectoryGuard);
+  return {
+    journal_path: journalPath,
+    recovered_state: "set_aside",
+    set_aside_path: asidePath,
+    reason: cause?.message ?? null,
+  };
+}
+
 async function recoverPdfOutputTransactionsUnlocked(directoryPath, {
   fsOps = fs,
   resolveDirectory = true,
   recoveryDirectoryGuard = null,
+  setAsideUnresolved = false,
 } = {}) {
   const resolvedDirectory = resolveDirectory ? path.resolve(directoryPath) : directoryPath;
   await assertRecoveryDirectoryGuard(recoveryDirectoryGuard, "before_unlocked_recovery_entry");
@@ -2658,11 +2701,13 @@ async function recoverPdfOutputTransactionsUnlocked(directoryPath, {
   const journals = names.filter(name => PDF_OUTPUT_JOURNAL_PATTERN.test(name)).sort();
   const recovered = [];
   for (const name of journals) {
-    recovered.push(await recoverAtomicJournal(
-      fsOps,
-      path.join(resolvedDirectory, name),
-      recoveryDirectoryGuard,
-    ));
+    const journalPath = path.join(resolvedDirectory, name);
+    try {
+      recovered.push(await recoverAtomicJournal(fsOps, journalPath, recoveryDirectoryGuard));
+    } catch (error) {
+      if (!setAsideUnresolved || error?.code !== "ATOMIC_OUTPUT_RECOVERY_CONFLICT") throw error;
+      recovered.push(await setAsideUnresolvedJournal(fsOps, journalPath, recoveryDirectoryGuard, error));
+    }
   }
   for (const name of names.filter(name => PDF_OUTPUT_JOURNAL_CANDIDATE_PATTERN.test(name)).sort()) {
     await removeExpectedArtifact(
@@ -2695,6 +2740,10 @@ export async function recoverPdfOutputTransactions(directoryPath, {
   assertRecoveryDirectoryBinding = null,
   assertPathAllowed = async () => {},
   beforeDirectoryGuard = async () => {},
+  // Set aside a stale journal that cannot be resolved exactly instead of
+  // failing (see setAsideUnresolvedJournal). Off by default: a caller that
+  // only inspects a folder gets the conflict.
+  setAsideUnresolved = false,
 } = {}) {
   if (
     typeof assertPathAllowed !== "function"
@@ -2757,6 +2806,7 @@ export async function recoverPdfOutputTransactions(directoryPath, {
     return await recoverPdfOutputTransactionsUnlocked(resolvedDirectory, {
       fsOps,
       recoveryDirectoryGuard,
+      setAsideUnresolved,
     });
   } finally {
     await release();
@@ -3388,6 +3438,7 @@ export async function writePdfOutputsAtomic(entries, {
       fsOps,
       resolveDirectory: false,
       recoveryDirectoryGuard,
+      setAsideUnresolved: true,
     });
     await assertRecoveryDirectoryGuard(
       recoveryDirectoryGuard,
@@ -3701,12 +3752,17 @@ export async function writePdfOutputsAtomic(entries, {
           }
         }
         if (journalCreated || partiallyPublishedJournal !== null) {
-          await recoverAtomicJournal(
-            fsOps,
-            journalPath,
-            recoveryDirectoryGuard,
-            recoveryJournalExpectation,
-          );
+          try {
+            await recoverAtomicJournal(
+              fsOps,
+              journalPath,
+              recoveryDirectoryGuard,
+              recoveryJournalExpectation,
+            );
+          } catch (recoveryError) {
+            if (recoveryError?.code !== "ATOMIC_OUTPUT_RECOVERY_CONFLICT") throw recoveryError;
+            await setAsideUnresolvedJournal(fsOps, journalPath, recoveryDirectoryGuard, recoveryError);
+          }
         } else if (await lstatIfPresent(fsOps, journalPath)) {
           throw journalExpectationError(
             `Transaction journal appeared before this writer published it: ${journalPath}`,

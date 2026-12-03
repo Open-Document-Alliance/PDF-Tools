@@ -537,6 +537,68 @@ describe("durable PDF output transaction recovery", () => {
     await expect(fs.readFile(path.join(directoryPath, "second.pdf"), "utf8")).resolves.toBe("second original");
   });
 
+  // Another program writing the target after the original was moved into
+  // rollback protection leaves a transaction whose outcome is ambiguous. It is
+  // set aside, keeping that program's file and the original's rollback, so it
+  // never blocks the next write to the folder.
+  it("sets aside a transaction made ambiguous by another writer, and later writes proceed", async () => {
+    const directoryPath = await makeTransactionDirectory("ambiguous-in-flight");
+    const firstPath = path.join(directoryPath, "first.pdf");
+    await expect(writePdfOutputAtomic(firstPath, Buffer.from("first replacement"), {
+      overwrite: true,
+      expectedExistingIdentity: await expectedIdentityForBytes(firstPath, "first original"),
+      async onTransition(observed) {
+        if (observed === "rollback_0") await fs.writeFile(firstPath, "another program's bytes");
+      },
+    })).rejects.toMatchObject({ code: "ATOMIC_OUTPUT_CONFLICT" });
+    await expect(fs.readFile(firstPath, "utf8")).resolves.toBe("another program's bytes");
+    const names = await fs.readdir(directoryPath);
+    expect(names.filter(name => name.endsWith("-transaction.json"))).toEqual([]);
+    expect(names.filter(name => name.endsWith("-unresolved.json"))).toHaveLength(1);
+    expect(names.filter(name => name.endsWith("-stage"))).toEqual([]);
+    const rollback = names.find(name => name.endsWith("-rollback"));
+    await expect(fs.readFile(path.join(directoryPath, rollback), "utf8")).resolves.toBe("first original");
+
+    await writePdfOutputAtomic(path.join(directoryPath, "third.pdf"), Buffer.from("third"));
+    await writePdfOutputAtomic(firstPath, Buffer.from("first replacement"), {
+      overwrite: true,
+      expectedExistingIdentity: await expectedIdentityForBytes(firstPath, "another program's bytes"),
+    });
+    await expect(fs.readFile(firstPath, "utf8")).resolves.toBe("first replacement");
+    await expect(recoverPdfOutputTransactions(directoryPath)).resolves.toEqual([]);
+  });
+
+  it("sets aside a stale ambiguous transaction on the next write, and leaves strict recovery strict", async () => {
+    const directoryPath = await makeTransactionDirectory("ambiguous-stale");
+    expect((await runCrashChild(directoryPath, "rollback_0")).code).toBe(86);
+    const firstPath = path.join(directoryPath, "first.pdf");
+    await fs.writeFile(firstPath, "another program's bytes");
+    await expect(recoverPdfOutputTransactions(directoryPath)).rejects.toMatchObject({
+      code: "ATOMIC_OUTPUT_RECOVERY_CONFLICT",
+    });
+
+    await writePdfOutputAtomic(path.join(directoryPath, "third.pdf"), Buffer.from("third"));
+    await expect(fs.readFile(firstPath, "utf8")).resolves.toBe("another program's bytes");
+    await expect(fs.readFile(path.join(directoryPath, "second.pdf"), "utf8")).resolves.toBe("second original");
+    const names = await fs.readdir(directoryPath);
+    expect(names.filter(name => name.endsWith("-transaction.json"))).toEqual([]);
+    expect(names.filter(name => name.endsWith("-unresolved.json"))).toHaveLength(1);
+    expect(names.filter(name => name.endsWith("-stage"))).toEqual([]);
+    const rollback = names.find(name => name.endsWith("-rollback"));
+    await expect(fs.readFile(path.join(directoryPath, rollback), "utf8")).resolves.toBe("first original");
+    await expect(recoverPdfOutputTransactions(directoryPath)).resolves.toEqual([]);
+  });
+
+  it("sets aside a stale ambiguous transaction when asked to, through the exported recovery", async () => {
+    const directoryPath = await makeTransactionDirectory("ambiguous-exported");
+    expect((await runCrashChild(directoryPath, "rollback_0")).code).toBe(86);
+    await fs.writeFile(path.join(directoryPath, "first.pdf"), "another program's bytes");
+    const [result] = await recoverPdfOutputTransactions(directoryPath, { setAsideUnresolved: true });
+    expect(result).toMatchObject({ recovered_state: "set_aside" });
+    expect(result.reason).toContain("Activated output is ambiguous");
+    await expect(recoverPdfOutputTransactions(directoryPath)).resolves.toEqual([]);
+  });
+
   it("rejects a symlinked rollback without following or deleting its target", async () => {
     const directoryPath = await makeTransactionDirectory("symlink-rollback");
     expect((await runCrashChild(directoryPath, "rollback_0")).code).toBe(86);

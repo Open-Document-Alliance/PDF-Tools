@@ -617,7 +617,7 @@ describe("signature consent fails closed when the client can ask", () => {
         answer: () => { throw new Error("nothing existed to ask about"); },
       });
       expect(result.isError, String(overwrite)).toBe(true);
-      expect(resultText(result), String(overwrite)).toContain("was saved by something else while this call ran");
+      expect(resultText(result), String(overwrite)).toContain("by something else while this call ran");
       expect(await fs.readFile(SIGNATURE_FILE(), "utf8"), String(overwrite)).toBe(concurrent);
     }
   });
@@ -641,8 +641,60 @@ describe("signature consent fails closed when the client can ask", () => {
     });
     expect(asked).toEqual(["replace_signature"]);
     expect(result.isError).toBe(true);
-    expect(resultText(result)).toContain("was saved by something else while this call ran");
+    expect(resultText(result)).toContain("by something else while this call ran");
     expect(await fs.readFile(SIGNATURE_FILE(), "utf8")).toBe(concurrent);
+  });
+
+  it("recovers on its own when another program saves the record while it is being replaced", async () => {
+    await prepare();
+    const concurrent = JSON.stringify({ name: "Test Signer", style: "typed", display_name: "Someone Else" });
+    await server.close();
+    await start({
+      NODE_OPTIONS: `--import=${pathToFileURL(path.join(ROOT, "test", "helpers", "signature-race-preload.mjs")).href}`,
+      PDF_TOOLS_TEST_RACE_FILE: SIGNATURE_FILE(),
+      PDF_TOOLS_TEST_RACE_CONTENT: concurrent,
+      PDF_TOOLS_TEST_RACE_WHEN: "after-move-aside",
+    });
+    await discover(BOTH);
+    const replace = displayName => callModernTool(server, {
+      name: "create_signature", capabilities: BOTH,
+      args: { name: "Test Signer", display_name: displayName, overwrite: true },
+      answer: () => ({ action: "accept", content: { confirm: true } }),
+    });
+    const first = await replace("Approved Replacement");
+    expect(first.result.isError).toBe(true);
+    expect(resultText(first.result)).toContain("by something else while this call ran");
+    expect(resultText(first.result)).not.toContain("ATOMIC_OUTPUT");
+    expect(await fs.readFile(SIGNATURE_FILE(), "utf8")).toBe(concurrent);
+    // Nothing left behind blocks the next save, of this record or another.
+    const other = await callModernTool(server, {
+      name: "create_signature", capabilities: BOTH, args: { name: "Other Signer", display_name: "Other Signer" },
+      answer: () => { throw new Error("nothing existed to ask about"); },
+    });
+    expect(other.result.isError).not.toBe(true);
+    const again = await replace("Second Replacement");
+    expect(again.result.isError).not.toBe(true);
+    expect(JSON.parse(await fs.readFile(SIGNATURE_FILE(), "utf8")).display_name).toBe("Second Replacement");
+    const listed = await callModernTool(server, { name: "list_signatures", capabilities: BOTH, args: {}, answer: () => ({ action: "cancel" }) });
+    expect(listed.result.structuredContent.signatures.map(entry => entry.name).sort()).toEqual(["Other Signer", "Test Signer"]);
+    expect(listed.result.structuredContent.malformed).toEqual([]);
+  });
+
+  it("refuses a new signature name with the writer's reserved prefix, and still lists an older one", async () => {
+    await start();
+    await discover(BOTH);
+    const refused = await callModernTool(server, {
+      name: "create_signature", capabilities: BOTH, args: { name: ".pdf-tools-mine", display_name: "Mine" },
+      answer: () => { throw new Error("must not ask"); },
+    });
+    expect(refused.result.isError).toBe(true);
+    expect(resultText(refused.result)).toContain("may not start with \".pdf-tools-\"");
+    expect(resultText(refused.result)).not.toContain("ATOMIC_OUTPUT");
+    const legacy = path.join(stateRoot, "profiles", "signatures", ".pdf-tools-legacy.json");
+    await fs.mkdir(path.dirname(legacy), { recursive: true, mode: 0o700 });
+    await fs.writeFile(legacy, JSON.stringify({ name: ".pdf-tools-legacy", style: "typed", display_name: "Legacy" }));
+    const listed = await callModernTool(server, { name: "list_signatures", capabilities: BOTH, args: {}, answer: () => ({ action: "cancel" }) });
+    expect(listed.result.structuredContent.signatures.map(entry => entry.name)).toContain(".pdf-tools-legacy");
   });
 
   it("shows a saved signature record that is not an object as unreadable when asking to replace it", async () => {
