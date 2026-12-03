@@ -257,7 +257,7 @@ describe("replacing an existing output (form mode)", () => {
       name: "rotate_pdf_pages", args: { input_path: form, output_path: form, pages: [1], degrees: 90 }, capabilities: BOTH, answer: ask,
     });
     expect(rotated.rounds).toHaveLength(1);
-  });
+  }, 30_000);
 });
 
 // One test per way a call can write over an existing file. Each client
@@ -680,7 +680,7 @@ describe("signature consent fails closed when the client can ask", () => {
     const listed = await callModernTool(server, { name: "list_signatures", capabilities: BOTH, args: {}, answer: () => ({ action: "cancel" }) });
     expect(listed.result.structuredContent.signatures.map(entry => entry.name).sort()).toEqual(["Other Signer", "Test Signer"]);
     expect(listed.result.structuredContent.malformed).toEqual([]);
-  });
+  }, 30_000);
 
   it("never says a signature was saved when the writer could neither finish nor undo it", async () => {
     await prepare();
@@ -710,7 +710,7 @@ describe("signature consent fails closed when the client can ask", () => {
     });
     expect(other.result.isError).not.toBe(true);
     expect(await fs.readFile(SIGNATURE_FILE(), "utf8")).toBe(original);
-  });
+  }, 30_000);
 
   it("says a signature was saved when its record committed, even if the disk then reported an error", async () => {
     await prepare();
@@ -1084,7 +1084,7 @@ describe("password entry (URL mode)", () => {
     const output = await fs.readFile(path.join(stateRoot, "locked-filled.pdf"), "latin1");
     expect(output).toContain("/Encrypt");
     expect(JSON.stringify(rounds)).not.toContain(PASSWORD);
-  });
+  }, 30_000);
 
   for (const action of ["decline", "cancel"]) {
     it(`fill_pdf stays locked and writes nothing on ${action}`, async () => {

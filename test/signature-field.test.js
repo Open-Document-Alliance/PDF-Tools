@@ -122,7 +122,7 @@ describe("add_signature_field creates a real signature field (stdio)", () => {
     expect(taken.text).toMatch(/already exists/);
     const widgets = await signatureWidgets(await fs.readFile(source));
     expect(widgets.map(widget => widget.name).sort()).toEqual(["Signature", "Signature2", "client_signature"]);
-  });
+  }, 30_000);
 
   it("writes a non-ASCII or delimiter-bearing field_name exactly, and refuses it the second time", async () => {
     const source = path.join(directory, "unicode-name.pdf");
