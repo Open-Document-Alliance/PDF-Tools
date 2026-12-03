@@ -2202,6 +2202,7 @@ async function writeAtomicJournal(
   let candidateStableIdentity = null;
   let candidateComplete = false;
   let publishedExpectation = null;
+  let renameAttempted = false;
   try {
     await assertRecoveryDirectoryGuard(
       recoveryDirectoryGuard,
@@ -2245,6 +2246,7 @@ async function writeAtomicJournal(
     ) {
       throw journalExpectationError(`Transaction journal bytes changed before publication: ${journalPath}`);
     }
+    renameAttempted = true;
     await fsOps.rename(candidatePath, journalPath);
     await assertExpectedArtifact(fsOps, journalPath, {
       identity: candidateIdentity,
@@ -2263,6 +2265,16 @@ async function writeAtomicJournal(
     return publishedExpectation;
   } catch (error) {
     try { await handle?.close(); } catch {}
+    // Once the candidate holds the journal's name, the new state is what the
+    // disk says, even if a check or sync after the rename failed (or the
+    // rename reported an error after it happened). Hand on what was published
+    // so the caller reports and recovers from that state, never the old one.
+    if (publishedExpectation === null && renameAttempted && candidateIdentity) {
+      const atJournal = await lstatIfPresent(fsOps, journalPath).catch(() => null);
+      if (recoveryIdentity(atJournal) === candidateIdentity) {
+        publishedExpectation = { identity: candidateIdentity, sha256: envelopeSha256 };
+      }
+    }
     if (publishedExpectation !== null) {
       error[JOURNAL_PUBLISHED_EXPECTATION] = publishedExpectation;
     }
@@ -3460,7 +3472,17 @@ export const writeOutputAtomic = writePdfOutputAtomic;
  * bytes are staged before any target changes. A versioned journal restores an
  * interrupted pre-commit set or finishes cleanup for a durably committed set.
  */
-export async function writePdfOutputsAtomic(entries, {
+export async function writePdfOutputsAtomic(entries, { fsOps = fs, ...options } = {}) {
+  try {
+    return await writePdfOutputsAtomicUnmarked(entries, { fsOps, ...options });
+  } catch (error) {
+    // Failures before the transaction began never committed anything.
+    markCommitted(error, false);
+    throw error;
+  }
+}
+
+async function writePdfOutputsAtomicUnmarked(entries, {
   fsOps = fs,
   token = atomicOutputToken(),
   onTransition = async () => {},
@@ -3569,6 +3591,9 @@ export async function writePdfOutputsAtomic(entries, {
     directoryPath,
     { recoveryDirectoryGuard },
   );
+  // True once the committed journal is on disk: from then on the outputs are
+  // the new ones, whatever fails afterwards, and every error says so.
+  let outputsCommitted = false;
   try {
     await onTransition("lock_acquired");
     await recoverPdfOutputTransactionsUnlocked(directoryPath, {
@@ -3872,11 +3897,18 @@ export async function writePdfOutputsAtomic(entries, {
         journalExpectation,
       );
       committed = true;
+      outputsCommitted = true;
       await onTransition("journal_committed");
     } catch (cause) {
+      const partiallyPublishedJournal = cause?.[JOURNAL_PUBLISHED_EXPECTATION] ?? null;
+      // The committed journal reached the disk even though writing it
+      // reported an error: recovery keeps the new outputs, so they committed.
+      if (payload.state === "committed" && partiallyPublishedJournal !== null) {
+        committed = true;
+        outputsCommitted = true;
+      }
       if (cause?.[RECOVERY_DIRECTORY_GUARD_FAILURE]) throw cause;
       if (cause?.[JOURNAL_EXPECTATION_FAILURE]) throw cause;
-      const partiallyPublishedJournal = cause?.[JOURNAL_PUBLISHED_EXPECTATION] ?? null;
       const recoveryJournalExpectation = partiallyPublishedJournal ?? journalExpectation;
       try {
         if (payload.state === "staging") {
@@ -4014,9 +4046,25 @@ export async function writePdfOutputsAtomic(entries, {
       targetPath: entry.reportedTargetPath,
       replacedExisting: entry.initial !== null,
     }));
+  } catch (error) {
+    markCommitted(error, outputsCommitted);
+    throw error;
   } finally {
-    await releaseDirectoryLock();
+    try {
+      await releaseDirectoryLock();
+    } catch (lockError) {
+      markCommitted(lockError, outputsCommitted);
+      throw lockError;
+    }
   }
+}
+
+// Every writer error says whether the outputs committed (`error.committed`),
+// so a caller can report a save that holds and never one that does not.
+function markCommitted(error, outputsCommitted) {
+  if (error === null || typeof error !== "object") return;
+  if (outputsCommitted) error.committed = true;
+  else if (error.committed === undefined) error.committed = false;
 }
 
 // Find an unused filesystem path by appending " (2)", " (3)", etc.
