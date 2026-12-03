@@ -97,8 +97,18 @@ jobs:
       # skipped rather than filtered out, so the run states plainly that 120
       # tests did not execute. They remain maintainer-hardware evidence, the
       # same claim boundary the Windows workflows draw.
+      #
+      # Several shards have stopped reporting after about 55 minutes, on a
+      # step that normally takes 12 to 15, with "hosted runner lost
+      # communication" and no log (bead kgiv). The step limit ends such a run
+      # while the runner is still up, so its log survives, and the progress
+      # reporter prints each test file's start and end, memory every 30 s
+      # with the running file and the largest processes, and the slowest
+      # files at the end. Raise the limit if the suite legitimately grows
+      # past it; do not remove it.
       - name: Test suite (shard ${{ matrix.shard }}/3)
-        run: npm test -- --shard=${{ matrix.shard }}/3
+        timeout-minutes: 25
+        run: npm test -- --shard=${{ matrix.shard }}/3 --reporter=default --reporter=./scripts/ci-shard-progress-reporter.mjs
         env:
           PDF_TOOLS_TIMING_CALIBRATED: skip
 
