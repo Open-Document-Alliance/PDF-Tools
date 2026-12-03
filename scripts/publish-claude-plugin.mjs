@@ -22,11 +22,14 @@
 // Build first with
 //   node scripts/build-claude-plugin.mjs --committed-ui --marketplace Open-Document-Alliance/pdf-tools-plugin#claude-directory
 //
-// It commits only when something the plugin ships has changed. The plugin
-// version names the source commit, so every source commit changes plugin.json;
-// a commit that changes nothing else would hand the directory a new version to
-// scan with nothing new in it. Without --push it reports what would change and
-// leaves the checkout as it found it.
+// It commits when something the plugin ships has changed, or when a build made
+// exactly at a release tag carries a version the branch doesn't say yet. Between
+// releases the plugin version names the source commit, so every source commit
+// changes plugin.json; a commit that changes nothing else would hand the
+// directory a new version to scan with nothing new in it. A release is
+// different: the branch should say 0.17.0 once 0.17.0 is out, even when the
+// shipped files match the build before it. Without --push it reports what would
+// change and leaves the checkout as it found it.
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -115,6 +118,25 @@ export function shippedFingerprint(root) {
   return hash.digest("hex");
 }
 
+// Whether a publish has anything to give users. `shape` is the build's
+// derivePluginVersion shape: only an exact release ("tagged-exact") republishes
+// on a version change alone.
+export function publishReason({ shippedBefore, shippedAfter, publishedVersion, builtVersion, shape }) {
+  if (shippedBefore !== shippedAfter) return "shipped files changed";
+  if (shape === "tagged-exact" && publishedVersion !== builtVersion) {
+    return `release ${builtVersion} replaces ${publishedVersion ?? "nothing"}`;
+  }
+  return null;
+}
+
+function publishedVersion(checkout) {
+  try {
+    return JSON.parse(readFileSync(path.join(checkout, PLUGIN_PATH, ".claude-plugin", "plugin.json"), "utf8")).version ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function treeBytes(root) {
   return walk(root).reduce((sum, rel) => sum + statSync(path.join(root, rel)).size, 0);
 }
@@ -167,6 +189,7 @@ function main() {
   }
 
   const before = shippedFingerprint(checkout);
+  const published = publishedVersion(checkout);
   rmSync(path.join(checkout, PLUGIN_PATH), { recursive: true, force: true });
   mkdirSync(path.dirname(path.join(checkout, PLUGIN_PATH)), { recursive: true });
   cpSync(plugin, path.join(checkout, PLUGIN_PATH), { recursive: true });
@@ -181,7 +204,7 @@ function main() {
       `| Plugin version | \`${manifest.version}\` |\n` +
       `| Built from | [\`${sourceCommit}\`](https://github.com/Open-Document-Alliance/PDF-Tools/commit/${sourceCommit}) |\n` +
       `| Source describes as | \`${expected.described}\` |\n\n` +
-      `This file is rewritten only when something the plugin ships changes. The commit above is the source master the build ran from, which can be a few commits after the change itself.\n`,
+      `This file is rewritten only when something the plugin ships changes, or when a new release replaces the version above. The commit above is the source commit the build ran from: the release tag's commit for a release build, otherwise a commit that can be a few commits after the change itself.\n`,
   );
 
   const restore = () => {
@@ -193,7 +216,14 @@ function main() {
     restore();
     throw new Error(`the branch would hold ${bytes} bytes, over the ${MAX_TREE_BYTES}-byte guard below the directory's 50 MiB limit`);
   }
-  if (shippedFingerprint(checkout) === before) {
+  const reason = publishReason({
+    shippedBefore: before,
+    shippedAfter: shippedFingerprint(checkout),
+    publishedVersion: published,
+    builtVersion: manifest.version,
+    shape: expected.shape,
+  });
+  if (!reason) {
     restore();
     console.error(`[publish-claude] ${DIRECTORY_BRANCH} already ships what ${manifest.version} ships; nothing to publish.`);
     return;
@@ -201,7 +231,7 @@ function main() {
 
   git(["add", "-A"]);
   const changed = git(["diff", "--cached", "--name-only"]).split("\n").filter(Boolean);
-  console.error(`[publish-claude] ${changed.length} file(s) changed for ${manifest.version}`);
+  console.error(`[publish-claude] ${changed.length} file(s) changed for ${manifest.version} (${reason})`);
   if (!push) {
     restore();
     console.error("[publish-claude] dry run: checkout restored. Re-run with --push to publish.");

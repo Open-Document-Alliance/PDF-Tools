@@ -31,6 +31,7 @@ import {
   distributionReadme,
   marketplaceManifest,
   parsePublishArgs,
+  publishReason,
   shippedFingerprint,
 } from "../scripts/publish-claude-plugin.mjs";
 import { REVIEWED_CANVAS, acquireLock, hostCanvasPackage, npmCli, releaseLock, takeOverStaleLock, unreviewedCanvas } from "../scripts/claude-plugin/runtime/start.mjs";
@@ -210,6 +211,15 @@ describe("Claude plugin publishing", () => {
     }
     write("plugins/pdf-tools/server/index.js", "two");
     expect(shippedFingerprint(root)).not.toBe(first);
+  });
+
+  it("republishes a release whose files match the build before it, and nothing else on a version change alone", () => {
+    const same = { shippedBefore: "a", shippedAfter: "a" };
+    expect(publishReason({ ...same, publishedVersion: "0.16.1+63.g8052ad4", builtVersion: "0.17.0", shape: "tagged-exact" })).toMatch(/release 0\.17\.0 replaces 0\.16\.1\+63/);
+    expect(publishReason({ ...same, publishedVersion: null, builtVersion: "0.17.0", shape: "tagged-exact" })).toMatch(/replaces nothing/);
+    expect(publishReason({ ...same, publishedVersion: "0.17.0", builtVersion: "0.17.0", shape: "tagged-exact" })).toBeNull();
+    expect(publishReason({ ...same, publishedVersion: "0.17.0+1.gaaaaaaa", builtVersion: "0.17.0+2.gbbbbbbb", shape: "post-tag" })).toBeNull();
+    expect(publishReason({ shippedBefore: "a", shippedAfter: "b", publishedVersion: "0.17.0", builtVersion: "0.17.0", shape: "tagged-exact" })).toBe("shipped files changed");
   });
 
   it("reads the checkout, --push and --plugin", () => {
