@@ -48,6 +48,11 @@ describe("createTrackedOutputDirectory", () => {
     const { allowed, isAllowed } = await setup();
     const recreated = await createTrackedOutputDirectory(path.join(allowed, "a", "sub"), { isAllowed });
     await fs.rm(path.join(allowed, "a"), { recursive: true });
+    // A folder recreated within the same tick of the file system's clock can
+    // reuse the inode and get the same birth time, and then cannot be told
+    // apart from the one this call created (a documented limit, bead de2v).
+    // Recreate it after the tick, as another program would in practice.
+    await new Promise(resolve => setTimeout(resolve, 50));
     await fs.mkdir(path.join(allowed, "a", "sub"), { recursive: true });
     expect(await recreated.removeCreated()).toEqual([path.join(allowed, "a", "sub"), path.join(allowed, "a")]);
     expect(await state(path.join(allowed, "a", "sub"))).toBe("dir");
