@@ -76,6 +76,7 @@ export const CHECKOUT_LOCAL_MUTATING_TEST_SUITES = Object.freeze([
   "test/encrypted-pdf-password-truth.test.js",
   "test/eval/codex-comparison-controller.test.js",
   "test/fetch-pdf-from-url.test.js",
+  "test/fill-flat-form.test.js",
   "test/fuzz-malformed-pdfs.test.js",
   "test/get-page-analysis.test.js",
   "test/get-allowed-directories.test.js",

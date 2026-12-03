@@ -1112,6 +1112,7 @@ export const XFA_GUARDED_MUTATION_OPERATIONS = new Set([
   "apply_signature",
   "apply_text",
   "bulk_fill_from_csv",
+  "fill_flat_form",
   "fill_pdf",
   "prepare_signing_packet",
 ]);

@@ -2135,6 +2135,29 @@ export const TOOL_SUCCESS_OUTPUT_SCHEMAS = Object.freeze({
     save_mode: enumString(["incremental", "rewrite"]),
     audit_in_keywords: boolean,
   }),
+  fill_flat_form: activeDocument({
+    pdf_path: string,
+    save_mode: enumString(["incremental", "rewrite"]),
+    placed: arrayOf({
+      anyOf: [
+        object({
+          index: integer,
+          kind: enumString(["text", "date"]),
+          page: integer,
+          text: string,
+          font_size: number,
+          lines: integer,
+          fit: enumString(["as_requested", "shrunk"]),
+        }),
+        object({
+          index: integer,
+          kind: { const: "mark" },
+          page: integer,
+          mark: enumString(["tick", "cross", "fill", "circle"]),
+        }),
+      ],
+    }),
+  }),
   detect_signature_zones: object({
     detection_status: enumString(["complete", "partial"]),
     zones: arrayOf(signatureZone),
@@ -2201,6 +2224,7 @@ for (const toolName of [
   "apply_signature",
   "apply_text",
   "bulk_fill_from_csv",
+  "fill_flat_form",
   "fill_pdf",
   "fill_with_profile",
   "merge_pdfs",

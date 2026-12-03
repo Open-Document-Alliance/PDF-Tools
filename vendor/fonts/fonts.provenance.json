@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "font": {
+    "name": "Noto Sans Regular",
+    "version": "2.015",
+    "build": "hinted TrueType",
+    "copyright": "Copyright 2022 The Noto Project Authors",
+    "license": "OFL-1.1-no-RFN",
+    "use": "fill_flat_form embeds a subset of this font into each PDF it writes"
+  },
+  "source": {
+    "url": "https://github.com/notofonts/latin-greek-cyrillic/releases/download/NotoSans-v2.015/NotoSans-v2.015.zip",
+    "sha256": "0c34df072a3fa7efbb7cbf34950e1f971a4447cffe365d3a359e2d4089b958f5"
+  },
+  "files": [
+    {
+      "path": "vendor/fonts/NOTICE.md",
+      "role": "notice",
+      "sha256": "ab9ad9c2ab08db6c717df4d7f4dcab05fed0fb0b1ebc65c65f8bba0a3a4c4c65",
+      "size_bytes": 1182
+    },
+    {
+      "path": "vendor/fonts/NotoSans-Regular.ttf",
+      "role": "font",
+      "source_member": "NotoSans/hinted/ttf/NotoSans-Regular.ttf",
+      "sha256": "478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823",
+      "size_bytes": 621572
+    },
+    {
+      "path": "vendor/fonts/OFL.txt",
+      "role": "license",
+      "source_member": "OFL.txt",
+      "sha256": "cee9892f9f0cc8fe882c9e9537ee6a89621d86ee7ceaf70b02e2b2b1c25c061a",
+      "size_bytes": 4396
+    }
+  ]
+}

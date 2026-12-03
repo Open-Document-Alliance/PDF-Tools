@@ -213,6 +213,14 @@ const OPERATIONS = [
   ["add_signature_field", {
     allow_resign: false, field_name: null, placement: { ...PLACEMENT, label: "Sign here" },
   }, "incremental"],
+  ["fill_flat_form", {
+    allow_resign: false,
+    items: [
+      { kind: "text", ...PLACEMENT, value: "Alice Example" },
+      { kind: "mark", ...PLACEMENT, y: PLACEMENT.y + 60, mark: "cross" },
+    ],
+    modification_at: "2026-11-28T08:00:00.000Z",
+  }, "incremental"],
 ];
 
 async function run(bytes, operation, options, copies = 1) {

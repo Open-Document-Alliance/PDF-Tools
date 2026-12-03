@@ -154,6 +154,14 @@ const MUTATING_PDF_TOOLS = [
       text: "resource limit fixture",
     }),
   },
+  {
+    name: "fill_flat_form",
+    argumentsFor: ({ inputPath, outputPath }) => ({
+      pdf_path: inputPath,
+      output_path: outputPath,
+      items: [{ kind: "text", page: 1, x: 72, y: 72, width: 160, height: 24, value: "resource limit fixture" }],
+    }),
+  },
 ];
 
 const SAME_PATH_MUTATING_TOOLS = new Set([
@@ -163,6 +171,7 @@ const SAME_PATH_MUTATING_TOOLS = new Set([
   "apply_signature",
   "prepare_signing_packet",
   "apply_text",
+  "fill_flat_form",
 ]);
 
 function callToolBounded(client, request) {

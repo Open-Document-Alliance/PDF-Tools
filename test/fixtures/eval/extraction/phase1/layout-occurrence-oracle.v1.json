@@ -85,20 +85,20 @@
     {
       "role": "output_schemas_module",
       "path": "server/output-schemas.js",
-      "bytes": 88457,
-      "sha256": "718da5781819f098fcfdf0dcb2ffaeccd4935a34258fba4842308c2f82e2bb44"
+      "bytes": 89089,
+      "sha256": "2dd214d50b19317735399b746a45829c930dac61697a0bcfaf861ed032557858"
     },
     {
       "role": "package_json",
       "path": "package.json",
-      "bytes": 3264,
-      "sha256": "d4434d83b8bccfd67cca67182469638b46df88a5464dc548bcaaf80cf4ae10a3"
+      "bytes": 3297,
+      "sha256": "1d5b3c40ae8f6ffedc5f00dd8d33ef8be7119331527c45e43352757603ac1594"
     },
     {
       "role": "package_lock",
       "path": "package-lock.json",
-      "bytes": 123798,
-      "sha256": "4cdda529609c95fab2f9b441a8fb941db19a38c95d955fff850d7f0c07e7e1c0"
+      "bytes": 124191,
+      "sha256": "c046f067cb63bbf0a611cc7eac971a6d6d15563f3a0e664d8863c84e63e33695"
     },
     {
       "role": "pdf_comparison_module",
@@ -131,7 +131,7 @@
       "sha256": "ef40501b2afbe4cd2adfa80480344783bbec1a00e8e9850086a5d044231d1f53"
     }
   ],
-  "validator_source_set_sha256": "32e4270dbfd2e3995f1f33fb600da060d73cbcb6aa9eaa735920424d2004e2d3",
+  "validator_source_set_sha256": "80809806973ad790e8a1c2022b25096dec51e6e6caf5372b657305faef1089ac",
   "pdfjs_version": "5.4.624",
   "generation_contract": {
     "source_path": "source.pdf",

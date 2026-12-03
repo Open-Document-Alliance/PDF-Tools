@@ -225,6 +225,27 @@ describe("encrypted write paths restore the document's own protection", () => {
     }, 120_000);
   }
 
+  it("fills a flat form on an encrypted document, embedding its font, and keeps the protection", async () => {
+    // fill_flat_form adds a subset font program and new content streams,
+    // all of which must come out encrypted under the source's own keys.
+    const source = fixtures.aes256;
+    const [output] = await mutate(
+      "fill_flat_form",
+      [await bindSource(source)],
+      USER_PASSWORD,
+      {
+        items: [
+          { kind: "text", page: 1, x: 72, y: 72, width: 200, height: 20, value: "Nguyễn Thị Minh Khai" },
+          { kind: "mark", page: 1, x: 72, y: 110, width: 10, height: 10, mark: "tick" },
+        ],
+        modification_at: "2026-12-03T12:00:00.000Z",
+        allow_resign: false,
+      },
+    );
+    await expectProtectionPreserved(source, output, USER_PASSWORD, "fill_flat_form aes256");
+    expect(Buffer.from(output).includes(Buffer.from("Nguy"))).toBe(false);
+  }, 120_000);
+
   it("keeps protection through a rebuild-style operation, which carries a fresh /ID", async () => {
     // split_pdf, reorder_pdf_pages, apply_page_plan and merge_pdfs build a new
     // document with pdf-lib rather than saving the loaded one, so the bytes
@@ -469,7 +490,7 @@ describe("the rules, without a worker", () => {
     // Stamping draws into the page content stream, so it is /P bit 4 and not
     // the annotation bit: a document that permits only commenting must not be
     // content-stamped.
-    for (const name of ["apply_signature", "apply_text", "add_signature_field"]) {
+    for (const name of ["apply_signature", "apply_text", "add_signature_field", "fill_flat_form"]) {
       expect(ENCRYPTED_WRITE_OPERATIONS[name].capabilities, name).toEqual(["modify"]);
     }
     for (const name of ["fill_pdf", "fill_with_profile", "bulk_fill_from_csv"]) {

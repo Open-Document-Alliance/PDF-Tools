@@ -368,6 +368,10 @@ export const ENCRYPTED_WRITE_OPERATIONS = Object.freeze({
     capabilities: Object.freeze(["modify"]),
     activity: "stamp text onto a page",
   }),
+  fill_flat_form: Object.freeze({
+    capabilities: Object.freeze(["modify"]),
+    activity: "draw text and marks onto its pages",
+  }),
   set_pdf_metadata: Object.freeze({
     capabilities: Object.freeze(["modify"]),
     activity: "change its title, author, subject or keywords",

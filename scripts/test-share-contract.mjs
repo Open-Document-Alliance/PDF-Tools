@@ -56,6 +56,7 @@ const EXPECTED_SHARE_EXECUTABLES = new Set([
 ]);
 const ISOLATED_PACKAGER_SCRIPT_SOURCES = Object.freeze([
   "scripts/eval-strict-json.mjs",
+  "scripts/flat-form-font.mjs",
   "scripts/npm-license-provenance.mjs",
   "scripts/qpdf-wasm-runtime.mjs",
   "scripts/qpdf-wasm-sbom.mjs",
@@ -148,6 +149,53 @@ function expectedNativeSbomShape(packageRoot) {
     // for the runtime artifact they are all compiled into.
     componentCount: sources.length + toolchain.length + 1,
   };
+}
+
+/*
+ * The font half of the bill, read the same independent way: from the font
+ * files and the licence text that shipped inside the archive, not from
+ * `vendor/fonts/fonts.provenance.json`, which is what the generator reads.
+ * Every font file under `vendor/fonts/` owes one component, hashed against
+ * the shipped bytes and licensed under the OFL text that travels with it.
+ */
+function expectedFontSbomShape(packageRoot) {
+  const fontDirectory = path.join(packageRoot, "vendor", "fonts");
+  const fonts = readdirSync(fontDirectory)
+    .filter(name => /\.(ttf|otf)$/i.test(name))
+    .sort()
+    .map(name => ({
+      path: `vendor/fonts/${name}`,
+      sha256: sha256(readFileSync(path.join(fontDirectory, name))),
+    }));
+  if (fonts.length === 0) throw new Error("Share archive carries no vendored font, which cannot be right");
+  const licenceBytes = readFileSync(path.join(fontDirectory, "OFL.txt"));
+  if (!/SIL Open Font License, Version 1\.1/.test(licenceBytes.toString("utf8"))) {
+    throw new Error("Shipped vendor/fonts/OFL.txt is not the SIL Open Font License 1.1");
+  }
+  return { fonts, spdx: "OFL-1.1-no-RFN", licence: { path: "vendor/fonts/OFL.txt", sha256: sha256(licenceBytes) } };
+}
+
+function assertFontSbomCoverage(sbom, expectation) {
+  const rootRef = sbom.metadata.component["bom-ref"];
+  const rootEdges = sbom.dependencies.find(entry => entry.ref === rootRef)?.dependsOn || [];
+  for (const font of expectation.fonts) {
+    const component = sbom.components.find(candidate =>
+      candidate.hashes?.some(hash => hash.alg === "SHA-256" && hash.content === font.sha256));
+    if (!component) throw new Error(`SBOM omits the shipped font ${font.path}`);
+    assertEqual(
+      component.licenses?.[0]?.license?.id,
+      expectation.spdx,
+      `SBOM licence for ${font.path} disagrees with the licence that shipped with it`,
+    );
+    const licenceReference = component.externalReferences?.find(reference => reference.type === "license");
+    if (licenceReference?.url !== expectation.licence.path
+      || licenceReference.hashes?.[0]?.content !== expectation.licence.sha256) {
+      throw new Error(`SBOM component for ${font.path} does not point at the shipped licence text`);
+    }
+    if (!rootEdges.includes(component["bom-ref"])) {
+      throw new Error(`SBOM does not attach the font ${font.path} to the application it ships inside`);
+    }
+  }
 }
 
 function assertNativeSbomCoverage(sbom, expectation) {
@@ -378,6 +426,13 @@ function populatePackageBuildRoot(buildRoot) {
   cpSync(
     path.join(REPO_ROOT, "vendor", "qpdf-wasm", "runtime"),
     path.join(buildRoot, "vendor", "qpdf-wasm", "runtime"),
+    { recursive: true },
+  );
+  // The vendored font, its licence and notice, and the provenance record the
+  // packager derives the font's file list and SBOM component from.
+  cpSync(
+    path.join(REPO_ROOT, "vendor", "fonts"),
+    path.join(buildRoot, "vendor", "fonts"),
     { recursive: true },
   );
   for (const directory of ["server", "dist-ui", "pdf-toolkit-mcp-share"]) {
@@ -967,10 +1022,13 @@ async function main() {
      * agrees with itself.
      */
     const nativeExpectation = expectedNativeSbomShape(sourcePackageRoot);
-    const expectedComponents = Object.keys(shareLock.packages).length - 1 + nativeExpectation.componentCount;
+    const fontExpectation = expectedFontSbomShape(sourcePackageRoot);
+    const expectedComponents = Object.keys(shareLock.packages).length - 1 + nativeExpectation.componentCount
+      + fontExpectation.fonts.length;
     assertEqual(sbom.components.length, expectedComponents, "SBOM component coverage drifted");
     assertEqual(sbom.dependencies.length, expectedComponents + 1, "SBOM dependency coverage drifted");
     assertNativeSbomCoverage(sbom, nativeExpectation);
+    assertFontSbomCoverage(sbom, fontExpectation);
     /*
      * Every component says something about its terms. Two thirds of them used
      * to say nothing at all, because the generator only emitted a licence when

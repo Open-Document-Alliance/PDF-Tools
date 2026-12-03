@@ -35,6 +35,7 @@ const STRUCTURED_TOOLS = [
   "download_lumin_artifact",
   "extract_to_csv",
   "fetch_pdf_from_url",
+  "fill_flat_form",
   "fill_pdf",
   "fill_with_profile",
   "finish_lumin_authorization",
@@ -134,6 +135,7 @@ describe("output schema definitions", () => {
       "convert_pdf_to_markdown",
       "verify_table_proposal",
       "detect_signature_zones",
+      "fill_flat_form",
       "fill_pdf",
       "fill_with_profile",
       "get_page_analysis",
@@ -173,11 +175,11 @@ describe("output schema definitions", () => {
     expect(rejected.structuredContent.error.code).toBe("internal_validation_error");
   });
 
-  it("covers the exact 62 structured schemas including optional OCR", () => {
+  it("covers the exact 63 structured schemas including optional OCR", () => {
     expect(Object.keys(TOOL_OUTPUT_SCHEMAS).sort()).toEqual(STRUCTURED_TOOLS);
     expect(Object.keys(TOOL_ERROR_OUTPUT_SCHEMAS).sort()).toEqual(STRUCTURED_TOOLS);
     expect(Object.keys(TOOL_SUCCESS_OUTPUT_SCHEMAS).sort()).toEqual(STRUCTURED_TOOLS);
-    expect(STRUCTURED_TOOLS).toHaveLength(62);
+    expect(STRUCTURED_TOOLS).toHaveLength(63);
     expect(TEXT_ONLY_TOOLS).toHaveLength(7);
   });
 
