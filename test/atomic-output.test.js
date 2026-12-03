@@ -681,7 +681,7 @@ describe("atomic PDF output commits", () => {
         const stats = await fs.lstat(target);
         substitutedIdentity = { dev: stats.dev, ino: stats.ino };
       },
-    })).rejects.toMatchObject({ code: "ATOMIC_OUTPUT_RECOVERY_CONFLICT" });
+    })).rejects.toMatchObject({ code: "ATOMIC_OUTPUT_SET_ASIDE" });
 
     await expect(fs.readFile(target, "utf8")).resolves.toBe("replacement bytes");
     const retained = await fs.lstat(target);
@@ -793,7 +793,7 @@ describe("atomic PDF output commits", () => {
           }
         },
       }),
-    })).rejects.toMatchObject({ code: "ATOMIC_OUTPUT_CONFLICT" });
+    })).rejects.toMatchObject({ code: "ATOMIC_OUTPUT_SET_ASIDE" });
 
     expect(injected).toBe(true);
     await expect(fs.readFile(target, "utf8")).resolves.toBe("late external bytes");
@@ -834,7 +834,7 @@ describe("atomic PDF output commits", () => {
           return await openPath(approvedSpare);
         },
       }),
-    })).rejects.toMatchObject({ code: "ATOMIC_OUTPUT_CONFLICT" });
+    })).rejects.toMatchObject({ code: "ATOMIC_OUTPUT_SET_ASIDE" });
 
     expect(substituted).toBe(true);
     await expect(fs.readFile(target)).resolves.toEqual(unapprovedBytes);
@@ -1037,7 +1037,7 @@ describe("atomic PDF output commits", () => {
           await fs.rename(externalPath, target);
         }
       },
-    })).rejects.toMatchObject({ code: "ATOMIC_OUTPUT_CONFLICT" });
+    })).rejects.toMatchObject({ code: "ATOMIC_OUTPUT_SET_ASIDE" });
 
     await expect(fs.readFile(target, "utf8")).resolves.toBe("external replacement");
     await expectSetAside();
@@ -1061,9 +1061,11 @@ describe("atomic PDF output commits", () => {
           await fs.rename(externalPath, second);
         }
       },
-    })).rejects.toMatchObject({ code: "ATOMIC_OUTPUT_CONFLICT" });
+    })).rejects.toMatchObject({ code: "ATOMIC_OUTPUT_SET_ASIDE" });
 
     await expect(fs.readFile(second, "utf8")).resolves.toBe("external second");
+    // The first target was activated before the conflict: it is put back.
+    await expect(fs.readFile(first, "utf8")).resolves.toBe("first original");
     await expectSetAside();
   });
 

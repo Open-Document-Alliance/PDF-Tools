@@ -663,7 +663,9 @@ describe("signature consent fails closed when the client can ask", () => {
     });
     const first = await replace("Approved Replacement");
     expect(first.result.isError).toBe(true);
-    expect(resultText(first.result)).toContain("by something else while this call ran");
+    expect(resultText(first.result)).toContain('Signature "Test Signer" was not saved.');
+    expect(resultText(first.result)).toContain("another program changed or replaced it while it was being written");
+    expect(resultText(first.result)).toMatch(/Its previous version is kept in .*-0-rollback; to go back to it, copy that file over .*Test-Signer\.json\./);
     expect(resultText(first.result)).not.toContain("ATOMIC_OUTPUT");
     expect(await fs.readFile(SIGNATURE_FILE(), "utf8")).toBe(concurrent);
     // Nothing left behind blocks the next save, of this record or another.
@@ -678,6 +680,36 @@ describe("signature consent fails closed when the client can ask", () => {
     const listed = await callModernTool(server, { name: "list_signatures", capabilities: BOTH, args: {}, answer: () => ({ action: "cancel" }) });
     expect(listed.result.structuredContent.signatures.map(entry => entry.name).sort()).toEqual(["Other Signer", "Test Signer"]);
     expect(listed.result.structuredContent.malformed).toEqual([]);
+  });
+
+  it("never says a signature was saved when the writer could neither finish nor undo it", async () => {
+    await prepare();
+    const original = await fs.readFile(SIGNATURE_FILE(), "utf8");
+    await server.close();
+    await start({
+      NODE_OPTIONS: `--import=${pathToFileURL(path.join(ROOT, "test", "helpers", "atomic-fault-preload.mjs")).href}`,
+      PDF_TOOLS_TEST_FAULT_FILE: SIGNATURE_FILE(),
+      PDF_TOOLS_TEST_FAULT_JOURNAL_RENAME: "5",
+    });
+    await discover(BOTH);
+    const { result } = await callModernTool(server, {
+      name: "create_signature", capabilities: BOTH,
+      args: { name: "Test Signer", display_name: "Approved Replacement", overwrite: true },
+      answer: () => ({ action: "accept", content: { confirm: true } }),
+    });
+    expect(result.isError).toBe(true);
+    expect(resultText(result)).toContain('Signature "Test Signer" was not saved');
+    expect(resultText(result)).not.toContain("Signature saved");
+    // The next save in the folder, without the fault, puts the previous record back.
+    await server.close();
+    await start();
+    await discover(BOTH);
+    const other = await callModernTool(server, {
+      name: "create_signature", capabilities: BOTH, args: { name: "Other Signer", display_name: "Other Signer" },
+      answer: () => { throw new Error("nothing existed to ask about"); },
+    });
+    expect(other.result.isError).not.toBe(true);
+    expect(await fs.readFile(SIGNATURE_FILE(), "utf8")).toBe(original);
   });
 
   it("refuses a new signature name with the writer's reserved prefix, and still lists an older one", async () => {
