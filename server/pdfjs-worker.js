@@ -48,6 +48,7 @@ import {
   rasterRules,
   suggestedPlacement,
   viewportBoxToMediaBox,
+  FORM_BOX_EVIDENCE_LIMITS,
 } from "./form-boxes.js";
 import {
   PDF_OBSERVATION_LIMITS,
@@ -2297,7 +2298,7 @@ async function formBoxes(bytes, password, options) {
           };
         });
         const words = text.filter(item => !item.rotated);
-        const evidence = deriveOperatorEvidence(pdfjs, await page.getOperatorList(), viewport.transform);
+        const evidence = deriveOperatorEvidence(pdfjs, await page.getOperatorList(), viewport.transform, FORM_BOX_EVIDENCE_LIMITS);
         const truncated = evidence.ruled_rects.status === "truncated" || evidence.ruling_segments.truncated === true;
         const vectorRules = evidence.ruling_segments.items.length + evidence.ruled_rects.items.length;
         let pageEvidence = "text_and_rules";
