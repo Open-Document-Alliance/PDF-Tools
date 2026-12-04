@@ -232,6 +232,39 @@ describe("several blanks in one run of text", () => {
     expect(labelled("____ I can lift 45 pounds ____ I cannot")).toEqual([["text", "I can lift 45 pounds"], ["text", "I cannot"]]);
   });
 
+  it("types a box by the keyword that comes first, so a combined signature and date stays a signature", () => {
+    expect(labelled("Signature and date ____________")).toEqual([["signature", "Signature and date"]]);
+    expect(labelled("Applicant's signature and date ____________")).toEqual([["signature", "Applicant's signature and date"]]);
+    expect(labelled("Signature/Date ____________")).toEqual([["signature", "Signature/Date"]]);
+    expect(labelled("Firma y fecha ____________")).toEqual([["signature", "Firma y fecha"]]);
+    expect(labelled("Date signed ____________")).toEqual([["date", "Date signed"]]);
+    // The same rule types ruled cells and answer lines.
+    const cell = detectPageAnswerBoxes({ text: [word("Signature and date", 50, 90, 70)], rects: [rect(50, 100, 200, 18)] });
+    expect(cell.map(box => box.kind)).toEqual(["signature"]);
+  });
+
+  it("lets a blank whose own words are only punctuation continue the blank before it", () => {
+    expect(labelled("Date of birth ___/___/______")).toEqual([["date", "Date of birth"], ["date", "Date of birth"], ["date", "Date of birth"]]);
+    expect(labelled("Phone ( ____ ) ____ - ____")).toEqual([["text", "Phone"], ["text", "Phone"], ["text", "Phone"]]);
+  });
+
+  it("takes the words after blanks only when the run opens with a blank and ends with words", () => {
+    // "Page" printed as its own item, then "___ of ___".
+    const page = detectPageAnswerBoxes({ text: [word("Page", 30, 100, 18, 8), run("___ of ___", 52)] });
+    expect(page.map(box => [box.kind, box.label])).toEqual([["text", "Page"], ["text", "of"]]);
+    // A tick blank, then a signature line, in one run.
+    expect(labelled("____ I agree to the terms. Signature ____")).toEqual([["text", ""], ["signature", "I agree to the terms. Signature"]]);
+  });
+
+  it("names a blank with no words of its own from the nearest label", () => {
+    const boxes = detectPageAnswerBoxes({ text: [word("Name", 30, 100, 20, 8), run("____________", 54)] });
+    expect(boxes.map(box => [box.kind, box.label])).toEqual([["text", "Name"]]);
+  });
+
+  it("splits a run at blanks of three or more underscores only, as it finds them", () => {
+    expect(labelled("Code A__B ____ Date ____")).toEqual([["text", "Code A__B"], ["date", "Date"]]);
+  });
+
   it("keeps a single blank's label as before", () => {
     expect(labelled("Employee's signature ________________")).toEqual([["signature", "Employee's signature"]]);
   });
