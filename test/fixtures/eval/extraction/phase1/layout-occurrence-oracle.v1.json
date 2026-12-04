@@ -85,8 +85,8 @@
     {
       "role": "output_schemas_module",
       "path": "server/output-schemas.js",
-      "bytes": 90322,
-      "sha256": "29fadd359d2d35d066c480235394ca056f22ff1ef67b72aa6e633a7884412642"
+      "bytes": 90488,
+      "sha256": "99e0508059e267ac9b43bd763b22a05e929a934b820a38f2ff65d8a15f8049a8"
     },
     {
       "role": "package_json",
@@ -131,7 +131,7 @@
       "sha256": "ef40501b2afbe4cd2adfa80480344783bbec1a00e8e9850086a5d044231d1f53"
     }
   ],
-  "validator_source_set_sha256": "6b0caa1d928858ddf5783cabeaa050b348838b334e5749cdc792bef714fd104d",
+  "validator_source_set_sha256": "0c10e27b2bd62b2a34997379b5efaacd05c2be9e74a75ab9e01bcabce7fc3a82",
   "pdfjs_version": "5.4.624",
   "generation_contract": {
     "source_path": "source.pdf",

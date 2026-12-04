@@ -305,7 +305,11 @@ const EXAMPLE_PDF = path.join(REPO_ROOT, "example-fw9.pdf");
 // on a flat form for fill_flat_form, and fill_flat_form's description points
 // to it. Other tools unchanged.
 // Replaces 26281b1ca526ef9c25153568d8a9b13161edb5dfc9225ecbd3d7d4ce4ec4ea84.
-const TOOL_CONTRACT_SHA256 = "d9184c233c33a4ba5c4be92aa39b0de5982a8ee5c4eafdf28bd82f1bc18f4a3b";
+// 2026-12-04: after review, fill_flat_form items take rotate (0/90/180/270),
+// and detect_form_boxes states what its confidence measures and suggests
+// rotate. Other tools unchanged.
+// Replaces d9184c233c33a4ba5c4be92aa39b0de5982a8ee5c4eafdf28bd82f1bc18f4a3b.
+const TOOL_CONTRACT_SHA256 = "b6680c780a8246915d7cb667e9e69b20eb290cf5e80c1584c6da5d7e892b9d29";
 
 const CLOSED_READ = Object.freeze({
   readOnlyHint: true,

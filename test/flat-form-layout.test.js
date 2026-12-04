@@ -252,8 +252,8 @@ describe("fill_flat_form review fixes", () => {
       .rejects.toThrow(/items\[0\]: the box falls outside the visible part of page 1/);
   });
 
-  it("fits one line in a box as short as its ascent, and says why a shorter one is refused", async () => {
-    const { placed } = await fill([{ kind: "text", page: 1, x: 100, y: 100, width: 200, height: 7, value: "Short box", valign: "baseline" }]);
+  it("fits one line in a box as short as its ascent plus the baseline lift, and says why a shorter one is refused", async () => {
+    const { placed } = await fill([{ kind: "text", page: 1, x: 100, y: 100, width: 200, height: 7.5, value: "Short box", valign: "baseline" }]);
     expect(placed[0].font_size).toBeGreaterThanOrEqual(6);
     const error = await fill([{ kind: "text", page: 1, x: 100, y: 100, width: 200, height: 5, value: "Too short" }]).catch(caught => caught);
     expect(error.message).toMatch(/the box is 5 pt tall, too short for text even at 6 pt; use a taller box/);
@@ -312,7 +312,44 @@ describe("fill_flat_form review fixes", () => {
   it("cuts the preview between whole characters, and refuses a soft hyphen", async () => {
     const value = `${"a".repeat(116)}x\u0301yz${"b".repeat(10)}`;
     const { placed } = await fill([{ kind: "text", page: 1, x: 20, y: 20, width: 560, height: 200, fit: "wrap", value }]);
-    expect(placed[0].text).toBe(`${"a".repeat(116)}x\u0301...`);
+    // 117 code points at most: x and its combining mark would make 118, so the
+    // cut falls before the letter rather than between it and its mark.
+    expect(placed[0].text).toBe(`${"a".repeat(116)}...`);
     expect(() => normalizeFlatFormItems([{ kind: "text", ...box, value: "co\u00ADoperate" }])).toThrow(/invisible formatting character/);
+  });
+
+  it("counts text in code points everywhere a limit applies", () => {
+    const heavy = `x${"\u0301".repeat(9)}`.repeat(101);
+    expect(() => normalizeFlatFormItems([{ kind: "text", ...box, value: heavy }])).toThrow(/longer than 1000 characters/);
+    const items = Array.from({ length: 61 }, () => ({ kind: "text", ...box, value: "x".repeat(1000) }));
+    expect(() => normalizeFlatFormItems(items)).toThrow(/carry 61000 characters/);
+  });
+
+  it("keeps tall stacked marks inside the box with valign baseline", async () => {
+    const fontkitModule = await import("@pdf-lib/fontkit");
+    const metrics = fontkitModule.default.create(await loadFlatFormFontBytes());
+    const value = "ẪẬỄỖỘỮ Ấ Ầ";
+    const run = metrics.layout(value, { ccmp: false });
+    const top = Math.max(...run.glyphs.map(glyph => glyph.bbox.maxY)) / metrics.unitsPerEm;
+    for (const height of [9, 12, 16]) {
+      const { placed, bytes } = await fill([{ kind: "text", page: 1, x: 100, y: 100, width: 300, height, value, valign: "baseline" }]);
+      const [item] = await textItems(bytes);
+      expect(item.baseline + top * placed[0].font_size, `height ${height}`).toBeLessThanOrEqual(792 - 100 + 0.01);
+    }
+  });
+
+  it("never lets a wrapped line run past the box by the font's real layout", async () => {
+    const embedded = await font();
+    let seed = 3;
+    const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const letters = "AVAWTo.,ilmwWẶỖбΩ ";
+    for (let trial = 0; trial < 40; trial += 1) {
+      const value = Array.from({ length: 200 }, () => letters[Math.floor(random() * letters.length)]).join("").trim() || "A";
+      const width = 60 + Math.floor(random() * 300);
+      const [item] = normalizeFlatFormItems([{ kind: "text", page: 1, x: 0, y: 0, width, height: 400, fit: "wrap", value }]);
+      const layout = layoutFlatFormText(embedded, item);
+      const inner = width - 2 * Math.min(2, width * 0.1);
+      for (const line of layout.lines) expect(embedded.widthOfTextAtSize(line, layout.size)).toBeLessThanOrEqual(inner + 1e-6);
+    }
   });
 });

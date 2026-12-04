@@ -137,6 +137,19 @@ describe("fill_flat_form (stdio)", () => {
     expect(Date.now() - started).toBeLessThan(12_000);
   }, 60_000);
 
+  it("returns a reply larger than a pipe's buffer whole (300 items with long three-byte previews)", async () => {
+    const input = path.join(directory, "wide-reply.pdf");
+    const output = path.join(directory, "wide-reply-out.pdf");
+    await fs.writeFile(input, await flatForm());
+    const items = Array.from({ length: 300 }, (_, index) => ({
+      kind: "text", page: 1, x: 10, y: 10 + (index % 40) * 18, width: 590, height: 16, value: `${index} ${"ỗ".repeat(150)}`,
+    }));
+    const result = await call({ pdf_path: input, output_path: output, items });
+    expect(result.isError, text(result)).toBeFalsy();
+    expect(result.structuredContent.placed).toHaveLength(300);
+    expect(Buffer.byteLength(JSON.stringify(result.structuredContent))).toBeGreaterThan(100_000);
+  }, 60_000);
+
   it("edits a document in place, keeping a backup", async () => {
     const input = path.join(directory, "in-place.pdf");
     await fs.writeFile(input, await flatForm());

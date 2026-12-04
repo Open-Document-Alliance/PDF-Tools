@@ -270,6 +270,17 @@ export const REVIEWED_COMPUTED_MODULE_LOADS = Object.freeze([
       + "synchronous, so it has to be loaded somewhere that can be destroyed on a deadline.",
   }),
   Object.freeze({
+    file: "test/detect-form-boxes-pages.test.js",
+    count: 1,
+    kinds: Object.freeze(["dynamic-import"]),
+    fingerprints: Object.freeze([
+      "948c7080973dbfd1901b9e7904f3a2abcc2c968427f868cd50096046ad532df5",
+    ]),
+    reason: "Loads the committed QPDF runtime to make its own owner-locked encrypted fixture, so "
+      + "detect_form_boxes is checked on a real encrypted page with a CropBox without committing "
+      + "binaries.",
+  }),
+  Object.freeze({
     file: "test/eval/extraction-docling-handoff.js",
     count: 1,
     kinds: Object.freeze(["dynamic-import"]),

@@ -5,7 +5,7 @@
     "name": "pdf-tools",
     "version": "0.17.0"
   },
-  "tools_sha256": "513dc1b1f252dd724ebc6f89752586eb94b4cbbb99c03b90854999ff13fdae6f",
+  "tools_sha256": "b36ab03008e0e2b0c44dd9f0c9567e020b97fdbcba46a8ce52e6767c22d0dee8",
   "tools": [
     {
       "name": "add_signature_field",
@@ -998,6 +998,16 @@
                     "circle"
                   ],
                   "description": "mark only: tick (default), cross, a filled square, or an ellipse around the box for 'circle one' answers."
+                },
+                "rotate": {
+                  "type": "integer",
+                  "enum": [
+                    0,
+                    90,
+                    180,
+                    270
+                  ],
+                  "description": "Turn the content to read upright on a page displayed rotated this far (its /Rotate) when the form's own print reads upright as displayed. Default 0. detect_form_boxes suggests it."
                 }
               },
               "required": [

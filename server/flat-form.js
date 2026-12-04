@@ -144,7 +144,7 @@ export function normalizeFlatFormItems(items, { pageSizes = null } = {}) {
     throw error;
   }
   const normalized = items.map((raw, index) => normalizeItem(raw, index, pageSizes));
-  const total = normalized.reduce((sum, item) => sum + (item.value ? graphemes(item.value).length : 0), 0);
+  const total = normalized.reduce((sum, item) => sum + (item.value ? codePoints(item.value) : 0), 0);
   if (total > FLAT_FORM_MAX_TOTAL_TEXT) {
     const error = new Error(
       `The items carry ${total} characters of text in all; one call places at most ${FLAT_FORM_MAX_TOTAL_TEXT}. Split the fill into several calls.`,
@@ -199,7 +199,7 @@ function normalizeItem(raw, index, pageSizes) {
     } else {
       if (typeof raw.value !== "string" || raw.value.length < 1) throw itemError(index, "'value' must be a non-empty string.");
       value = raw.value.normalize("NFC");
-      if (value.length > FLAT_FORM_MAX_TEXT_LENGTH) {
+      if (codePoints(value) > FLAT_FORM_MAX_TEXT_LENGTH) {
         throw itemError(index, `'value' is longer than ${FLAT_FORM_MAX_TEXT_LENGTH} characters.`);
       }
     }
@@ -260,6 +260,9 @@ function describeCharacter(character) {
   return `"${character}" (U+${character.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")})`;
 }
 
+// Text is counted in Unicode code points everywhere a limit applies, so a
+// letter carrying many combining marks counts for all of them.
+const codePoints = value => [...value].length;
 const graphemes = value => [...new Intl.Segmenter("und", { granularity: "grapheme" }).segment(value)].map(part => part.segment);
 
 // Widths at 1 pt, measured once per string: a font's advance widths scale
@@ -336,11 +339,29 @@ function wordsOf(measure, value) {
   }));
 }
 
-function verticalMetrics(font, size) {
-  const ascent = font.heightAtSize(size, { descender: false });
-  const descent = Math.max(0, font.heightAtSize(size) - ascent);
-  return { ascent, descent, lineHeight: size * 1.2 };
+// How far a value's ink reaches above and below its baseline, per point of
+// size: the font's ascent and descent, or further where the text's own glyphs
+// reach (stacked Vietnamese marks rise above the ascent).
+function inkExtent(font, value) {
+  const ascent = font.heightAtSize(1, { descender: false });
+  const descent = Math.max(0, font.heightAtSize(1) - ascent);
+  const fontkitFont = font.embedder.font;
+  let top = ascent;
+  let bottom = descent;
+  for (const glyph of fontkitFont.layout(value.replace(/\n/g, " "), font.embedder.fontFeatures).glyphs) {
+    const box = glyph.bbox;
+    if (Number.isFinite(box.maxY)) top = Math.max(top, box.maxY / fontkitFont.unitsPerEm);
+    if (Number.isFinite(box.minY)) bottom = Math.max(bottom, -box.minY / fontkitFont.unitsPerEm);
+  }
+  return { top, bottom };
 }
+
+function verticalMetrics(extent, size) {
+  return { ascent: extent.top * size, descent: extent.bottom * size, lineHeight: size * 1.2 };
+}
+
+// How far valign "baseline" lifts the baseline above the box's bottom edge.
+const baselineLift = size => Math.max(1, size * 0.15);
 
 // Chooses the size and lines for a text item. Returns { size, lines,
 // adjusted } or { refused } saying whether the box is too short or too narrow.
@@ -352,6 +373,7 @@ export function layoutFlatFormText(font, item) {
   const cells = item.comb ? graphemes(item.value) : null;
   const words = item.fit === "wrap" ? wordsOf(measure, item.value) : null;
   const baseline = item.valign === "baseline";
+  const extent = inkExtent(font, item.value);
   const cellWidth = item.comb ? item.width / item.comb : null;
   const requested = item.font_size ?? Math.min(item.height * 0.7, AUTO_FONT_SIZE_CAP);
   const start = Math.max(FLAT_FORM_MIN_FONT_SIZE, Math.min(requested, FLAT_FORM_MAX_FONT_SIZE));
@@ -359,15 +381,17 @@ export function layoutFlatFormText(font, item) {
   // line (valign "baseline"), where one line needs only its ascent above the
   // line and its descenders may cross it, as handwriting does.
   const check = size => {
-    const { ascent, descent, lineHeight } = verticalMetrics(font, size);
+    const { ascent, descent, lineHeight } = verticalMetrics(extent, size);
     if (cells) {
       const widest = Math.max(...cells.map(measure)) * size;
-      if ((baseline ? ascent : ascent + descent) > innerHeight + 1e-6) return { refused: "short" };
+      if ((baseline ? ascent + baselineLift(size) : ascent + descent) > innerHeight + 1e-6) return { refused: "short" };
       return widest <= cellWidth * 0.9 ? { lines: [item.value] } : { refused: "narrow" };
     }
     const wrapped = words ? wrapLines(measure, words, size, innerWidth) : { lines: [item.value], widths: [measure(item.value)] };
     const { lines, widths } = wrapped;
-    const blockHeight = lines.length === 1 && baseline ? ascent : ascent + descent + (lines.length - 1) * lineHeight;
+    const blockHeight = lines.length === 1 && baseline
+      ? ascent + baselineLift(size)
+      : ascent + descent + (lines.length - 1) * lineHeight;
     if (blockHeight > innerHeight + 1e-6) return { refused: lines.length === 1 ? "short" : "lines" };
     if (widths.some(width => width * size > innerWidth + 1e-6)) return { refused: "narrow" };
     return { lines, widths };
@@ -376,7 +400,8 @@ export function layoutFlatFormText(font, item) {
   // line can differ by kerning, so the chosen size is checked line by line
   // and stepped down a tenth of a point until every line fits.
   const exact = result => {
-    if (!result.lines || !words) return result;
+    if (!result.lines) return result;
+    if (!words) return { ...result, extent };
     let { size, lines, widths } = result;
     // Only a line near the limit can be pushed over it by kerning.
     const over = () => lines.some((line, index) => widths[index] * size > innerWidth * 0.97
@@ -388,7 +413,8 @@ export function layoutFlatFormText(font, item) {
       if (!next.lines) return { refused: next.refused };
       ({ lines, widths } = next);
     }
-    return { size, lines, adjusted: result.adjusted || size !== result.size };
+    if (over()) return { refused: "narrow" };
+    return { size, lines, extent, adjusted: result.adjusted || size !== result.size };
   };
   const first = check(start);
   if (first.lines) return exact({ size: start, lines: first.lines, widths: first.widths, adjusted: false });
@@ -413,7 +439,7 @@ export function layoutFlatFormText(font, item) {
 }
 
 function textOrigin(font, item, layout, geometry) {
-  const { ascent, descent, lineHeight } = verticalMetrics(font, layout.size);
+  const { ascent, descent, lineHeight } = verticalMetrics(layout.extent, layout.size);
   const bottom = geometry.originY + geometry.height - item.y - item.height;
   const top = bottom + item.height;
   const lines = layout.lines.length;
@@ -424,7 +450,7 @@ function textOrigin(font, item, layout, geometry) {
   else if (item.valign === "baseline") {
     // The baseline sits just above an answer line drawn along the box's
     // bottom edge; descenders may cross the line.
-    firstBaseline = bottom + Math.max(1, layout.size * 0.15) + (lines - 1) * lineHeight;
+    firstBaseline = bottom + baselineLift(layout.size) + (lines - 1) * lineHeight;
   } else if (blockHeight > item.height) {
     // A box shorter than the line: centre the letters' ascent in it.
     firstBaseline = bottom + (item.height - ascent) / 2;
@@ -460,10 +486,16 @@ function drawText(page, font, item, layout, geometry) {
   });
 }
 
-// The start of a long text, cut between whole characters.
+// The start of a long text: at most 120 code points, cut between whole
+// characters.
 function previewOf(value) {
-  const characters = graphemes(value);
-  return characters.length > 120 ? `${characters.slice(0, 117).join("")}...` : value;
+  if (codePoints(value) <= 120) return value;
+  let preview = "";
+  for (const character of graphemes(value)) {
+    if (codePoints(preview) + codePoints(character) > 117) break;
+    preview += character;
+  }
+  return `${preview}...`;
 }
 
 // Where an item is laid out. Unturned, that is its own box on the page. Turned
@@ -612,7 +644,7 @@ export async function drawFlatFormItems(pdfDoc, items, { font = null } = {}) {
       // The start of the text, enough to check which item this is; the whole of
       // a long answer would only make the report heavy.
       text: previewOf(item.value),
-      characters: graphemes(item.value).length,
+      characters: codePoints(item.value),
       font_size: Math.round(layout.size * 10) / 10,
       lines: layout.lines.length,
       fit: layout.adjusted ? "shrunk" : "as_requested",
