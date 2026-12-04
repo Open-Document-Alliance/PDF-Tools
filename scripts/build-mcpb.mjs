@@ -94,6 +94,7 @@ export const SERVER_FILES = [
   "elicitation.js",
   "extraction-review.js",
   "flat-form.js",
+  "form-boxes.js",
   "helpers.js",
   "host-pdf-import.js",
   "incremental-update.js",

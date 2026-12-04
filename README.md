@@ -303,6 +303,7 @@ the `.mcpb` manifest that ordinary model workflows discover.
 - `apply_signature`
 - `apply_text`
 - `fill_flat_form`
+- `detect_form_boxes`
 
 ### Organization and Page Management
 

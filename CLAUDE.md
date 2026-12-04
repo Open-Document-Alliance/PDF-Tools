@@ -397,6 +397,7 @@ qualification. Then perform manual host runs against `example-fw9.pdf`:
 31. **prepare_signing_packet** - Fill form + add sign-here boxes in one pass
 32. **detect_signature_zones** - Locate signature, initials, printed-name, and date zones with coordinates. Use apply_signature for signatures and initials, and apply_text for names and dates.
 32a. **fill_flat_form** - Fill a flat form (no fillable fields) in one write: text, dates, and tick, cross, fill or circle marks, each in its own box, with size, fit and alignment control
+32b. **detect_form_boxes** - Suggest candidate answer boxes on a flat form (ruled boxes, answer lines, comb cells, checkboxes) with labels, a per-box confidence and suggested fill settings, in fill_flat_form's coordinates; check them against a render before filling
 33. **get_allowed_directories** - Report the folders this server may reach, which configuration layer supplied them, and where the stored config file lives. Read-only; it cannot change the boundary.
 34. **create_extraction_workspace** - Create a private exact PDF-and-schema-bound extraction workspace
 35. **read_extraction_workspace** - Page through returned chunks, pending leaves, proposals, results, or events

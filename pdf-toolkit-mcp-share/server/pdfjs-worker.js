@@ -38,9 +38,17 @@ import {
   validatePdfRegionBox,
 } from "./helpers.js";
 import {
+  deriveOperatorEvidence,
   extractPdfLayout,
   extractPdfLayoutForMarkdown,
 } from "./layout-extraction.js";
+import {
+  boxConfidence,
+  detectPageAnswerBoxes,
+  rasterRules,
+  suggestedPlacement,
+  viewportBoxToMediaBox,
+} from "./form-boxes.js";
 import {
   PDF_OBSERVATION_LIMITS,
   buildAnnotationObservation,
@@ -92,6 +100,7 @@ let nextThreadSystemCommandId = 1;
 const OPERATION_OPTION_KEYS = new Map([
   ["analyze_pages", ["max_pages"]],
   ["detect_signature_zones", []],
+  ["detect_form_boxes", ["max_pages"]],
   ["observe_document", ["max_output_characters", "max_pages"]],
   [
     "extract_layout",
@@ -255,6 +264,9 @@ function validateOptions(operation, options) {
       );
       break;
     case "detect_signature_zones":
+      break;
+    case "detect_form_boxes":
+      boundedInteger(options.max_pages, "max_pages", 1, FORM_BOX_MAX_PAGES);
       break;
   }
 }
@@ -2189,6 +2201,142 @@ async function analyzePages(bytes, password, options) {
   };
 }
 
+const FORM_BOX_MAX_PAGES = 20;
+const FORM_BOX_RASTER_SCALE = 2;
+
+// Answer boxes on a flat form, page by page: text, vector rules, and rules a
+// render shows (boxes painted as images), read in PDF.js viewport space and
+// returned in the canonical top-left, MediaBox-relative space.
+async function formBoxes(bytes, password, options) {
+  let geometryDocument = null;
+  try {
+    geometryDocument = await PDFDocument.load(bytes, { updateMetadata: false });
+  } catch (error) {
+    if (!isPdfLibEncryptedError(error)) throw error;
+    try {
+      geometryDocument = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+      geometryDocument.getPages();
+    } catch {
+      geometryDocument = null;
+    }
+  }
+  let canvasFactory = null;
+  try {
+    canvasFactory = await loadCanvas();
+  } catch {
+    canvasFactory = null;
+  }
+  return await withPdfjsDocument(bytes, password, async (document, pdfjs) => {
+    const pagesRead = Math.min(options.max_pages, document.numPages);
+    const pages = [];
+    const boxes = [];
+    for (let pageNumber = 1; pageNumber <= pagesRead; pageNumber += 1) {
+      const page = await document.getPage(pageNumber);
+      try {
+        // Read the page in whichever orientation its text is upright: most
+        // forms draw upright content (and a rotated page then shows it
+        // turned), some draw it turned so the rotated page reads upright.
+        const content = await page.getTextContent();
+        const uprightIn = candidate => content.items.filter(item => {
+          if (typeof item.str !== "string" || !item.str.trim()) return false;
+          const [a, b] = pdfjs.Util.transform(candidate.transform, item.transform);
+          return a > 0 && Math.abs(b) <= 0.01 * a;
+        }).length;
+        const displayed = page.getViewport({ scale: 1 });
+        const native = page.getViewport({ scale: 1, rotation: 0 });
+        const rotation = uprightIn(native) > uprightIn(displayed) ? 0 : page.rotate;
+        const viewport = rotation === page.rotate ? displayed : native;
+        const libPage = geometryDocument?.getPages()[pageNumber - 1] ?? null;
+        const box = libPage ? getPageBoxGeometry(libPage) : null;
+        const mediaBox = box
+          ? { x: box.originX, y: box.originY, width: box.width, height: box.height }
+          : { x: page.view[0], y: page.view[1], width: page.view[2] - page.view[0], height: page.view[3] - page.view[1] };
+        const evidence = deriveOperatorEvidence(pdfjs, await page.getOperatorList(), viewport.transform);
+        const text = content.items
+          .filter(item => typeof item.str === "string" && item.str.trim())
+          .map(item => {
+            const [a, b, c, d, e, f] = pdfjs.Util.transform(viewport.transform, item.transform);
+            const size = Math.hypot(c, d);
+            return {
+              text: item.str,
+              x: e,
+              y: f - size,
+              width: item.width,
+              height: size,
+              rotated: Math.abs(b) > 0.01 * Math.abs(a) || a < 0,
+            };
+          });
+        let raster = "unavailable";
+        let rasterSegments = [];
+        if (canvasFactory) {
+          const rasterViewport = page.getViewport({ scale: FORM_BOX_RASTER_SCALE, rotation });
+          const pixels = validateCanvasDimensions(rasterViewport.width, rasterViewport.height);
+          const canvas = canvasFactory(pixels.width, pixels.height);
+          const context = canvas.getContext("2d");
+          context.fillStyle = "white";
+          context.fillRect(0, 0, pixels.width, pixels.height);
+          await page.render({ canvasContext: context, viewport: rasterViewport }).promise;
+          const image = context.getImageData(0, 0, pixels.width, pixels.height);
+          rasterSegments = rasterRules(image.data, pixels.width, pixels.height, FORM_BOX_RASTER_SCALE);
+          raster = "used";
+        }
+        const words = text.filter(item => !item.rotated);
+        const labelSize = words.length > 0
+          ? [...words.map(item => item.height)].sort((left, right) => left - right)[Math.floor(words.length / 2)]
+          : 9;
+        // A page without a text layer (a scan) leaves every box unlabelled, and
+        // detection there has not been measured, so it returns none.
+        const found = words.length === 0 ? [] : detectPageAnswerBoxes({
+          text,
+          segments: evidence.ruling_segments.items,
+          rects: evidence.ruled_rects.items,
+          rasterSegments,
+          pageWidth: viewport.width,
+        });
+        const ruleCount = evidence.ruling_segments.items.length + evidence.ruled_rects.items.length + rasterSegments.length;
+        pages.push({
+          page: pageNumber,
+          text_items: words.length,
+          rules: ruleCount,
+          raster,
+          boxes: found.length,
+          evidence: words.length === 0 && ruleCount === 0 ? "none" : words.length === 0 ? "no_text" : "text_and_rules",
+        });
+        found.forEach((item, index) => {
+          const placed = viewportBoxToMediaBox(item, viewport.transform, mediaBox);
+          boxes.push({
+            id: `p${pageNumber}-${String(index + 1).padStart(3, "0")}`,
+            page: pageNumber,
+            kind: item.kind,
+            label: item.label ?? "",
+            ...placed,
+            ...(item.line ? { line: true } : {}),
+            ...(item.cells ? { cells: item.cells } : {}),
+            source: item.source,
+            confidence: boxConfidence(item),
+            suggested: suggestedPlacement({ ...item, ...placed }, labelSize),
+          });
+        });
+      } finally {
+        page.cleanup();
+      }
+    }
+    return {
+      total_pages: document.numPages,
+      pages_read: pagesRead,
+      pages,
+      boxes,
+      page_geometry: pages.map(({ page: pageNumber }) => {
+        const libPage = geometryDocument?.getPages()[pageNumber - 1] ?? null;
+        const box = libPage ? getPageBoxGeometry(libPage) : null;
+        return box
+          ? { page: pageNumber, origin_x: box.originX, origin_y: box.originY, width: box.width, height: box.height }
+          : null;
+      }).filter(Boolean),
+    };
+  }, { render: canvasFactory !== null });
+}
+
 async function signatureZones(bytes, password) {
   const pdfjs = await loadPdfjs();
   let pdfDocument;
@@ -2311,6 +2459,12 @@ async function performOperation(request, sourceBytes) {
       return { binary: null, result: await signatureZones(
         sourceBytes,
         request.password,
+      ) };
+    case "detect_form_boxes":
+      return { binary: null, result: await formBoxes(
+        sourceBytes,
+        request.password,
+        request.options,
       ) };
   }
   throw new TypeError(`Unsupported PDF.js operation: ${request.operation}.`);

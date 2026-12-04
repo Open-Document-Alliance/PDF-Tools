@@ -74,6 +74,7 @@ export const SHARE_FILES = [
   "server/download-transport.js",
   "server/extraction-review.js",
   "server/flat-form.js",
+  "server/form-boxes.js",
   "server/helpers.js",
   "server/host-pdf-import.js",
   "server/index.js",

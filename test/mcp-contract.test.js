@@ -298,7 +298,11 @@ const EXAMPLE_PDF = path.join(REPO_ROOT, "example-fw9.pdf");
 // refused, baseline wording, and each placed item reports a text preview with
 // its character count. Other tools unchanged.
 // Replaces 1102e06b253d636337d2a86696c3597fd34886203088ae90a3b41a3090adf316.
-const TOOL_CONTRACT_SHA256 = "8d372dc3c399b5afc6712ab6daab87c7392a460fd8b00e6adac066a8716d41d8";
+// 2026-12-04: adds detect_form_boxes, which suggests candidate answer boxes
+// on a flat form for fill_flat_form, and fill_flat_form's description points
+// to it. Other tools unchanged.
+// Replaces 8d372dc3c399b5afc6712ab6daab87c7392a460fd8b00e6adac066a8716d41d8.
+const TOOL_CONTRACT_SHA256 = "6fbc070baa24462e1f60ed85e87b5d790f18589f28b38f0b4760cdcd3fb27990";
 
 const CLOSED_READ = Object.freeze({
   readOnlyHint: true,
@@ -407,6 +411,7 @@ const TOOL_EFFECT_ANNOTATIONS = {
   prepare_signing_packet: CLOSED_NON_IDEMPOTENT_OVERWRITE,
   apply_text: CLOSED_NON_IDEMPOTENT_OVERWRITE,
   fill_flat_form: CLOSED_NON_IDEMPOTENT_OVERWRITE,
+  detect_form_boxes: CLOSED_READ,
   detect_signature_zones: CLOSED_READ,
   fetch_pdf_from_url: OPEN_NON_IDEMPOTENT_OVERWRITE,
   reveal_in_finder: CLOSED_SESSION_ACTION,
@@ -617,6 +622,7 @@ describe("MCPB static declarations", () => {
       "table-proposal-verification.js",
       "verified-extraction-tools.js",
       "flat-form.js",
+      "form-boxes.js",
     ]) {
       const source = await fs.readFile(path.join(REPO_ROOT, "server", filename));
       const share = await fs.readFile(path.join(REPO_ROOT, "pdf-toolkit-mcp-share", "server", filename));
@@ -624,7 +630,7 @@ describe("MCPB static declarations", () => {
     }
     // A new server file must be added to the list above, not silently shipped
     // in the mirror unchecked. Two already had been.
-    expect(mirrored).toHaveLength(52);
+    expect(mirrored).toHaveLength(53);
     for (const relativePath of [
       "plugins/pdf-tools-workflow/skills/pdf-tools-workflow/SKILL.md",
       "plugins/pdf-tools-workflow/skills/pdf-tools-workflow/agents/openai.yaml",
@@ -719,7 +725,7 @@ describe.each(RUNTIMES)("$name runtime discovery", runtime => {
   });
 
   it("exposes the same uniquely named, fully annotated tool contract", () => {
-    expect(tools).toHaveLength(66);
+    expect(tools).toHaveLength(67);
     expect(new Set(names(tools)).size).toBe(tools.length);
     expect(sorted(names(tools))).toEqual(sorted(names(SOURCE_MANIFEST.tools)));
     expect(createHash("sha256").update(JSON.stringify(tools)).digest("hex"))

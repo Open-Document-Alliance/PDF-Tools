@@ -1966,6 +1966,7 @@ const PDFJS_TOOL_NAMES = new Set([
   "convert_pdf_to_markdown",
   "verify_table_proposal",
   "compare_pdfs",
+  "detect_form_boxes",
   "detect_signature_zones",
   "get_page_analysis",
   "get_pdf_info",
@@ -5058,7 +5059,7 @@ async function listTools(request) {
       },
       {
         name: "fill_flat_form",
-        description: "Fill a flat PDF form (one without fillable fields) in one pass: text, dates, and tick, cross, fill or circle marks, each placed in its own box, saved in one write. Use fill_pdf instead when the form has fillable fields (read_pdf_fields lists them). Coordinates use TOP-LEFT origin in points relative to the page's MediaBox, the same space as apply_text and detect_signature_zones. Never guess a box: take name, date and signature zones from detect_signature_zones, and read other boxes off a render of the page (render_pdf_page), whose points match these on a page with no crop or rotation. Text is set in an embedded font that covers Latin (including Vietnamese), Greek and Cyrillic, left-aligned and vertically centred by default, and shrinks to fit its box unless fit says otherwise; a comb box (one character per printed cell) centres each character in its cell. Every item is checked before anything is drawn: if one cannot be placed (a box outside the page's visible area, text that does not fit even at 6 pt, a character the font lacks), nothing is written and the error names the item. The result lists each item placed with the font size used. This tool does not sign: use apply_signature for signatures.",
+        description: "Fill a flat PDF form (one without fillable fields) in one pass: text, dates, and tick, cross, fill or circle marks, each placed in its own box, saved in one write. Use fill_pdf instead when the form has fillable fields (read_pdf_fields lists them). Coordinates use TOP-LEFT origin in points relative to the page's MediaBox, the same space as apply_text and detect_signature_zones. Never guess a box: take boxes from detect_form_boxes (candidates to check against a render of the page) or name, date and signature zones from detect_signature_zones, and use each detected box's suggested settings. Text is set in an embedded font that covers Latin (including Vietnamese), Greek and Cyrillic, left-aligned and vertically centred by default, and shrinks to fit its box unless fit says otherwise; a comb box (one character per printed cell) centres each character in its cell. Every item is checked before anything is drawn: if one cannot be placed (a box outside the page's visible area, text that does not fit even at 6 pt, a character the font lacks), nothing is written and the error names the item. The result lists each item placed with the font size used. This tool does not sign: use apply_signature for signatures.",
         inputSchema: {
           type: "object",
           properties: {
@@ -5118,6 +5119,26 @@ async function listTools(request) {
         },
         annotations: {
           title: "Detect Signature Zones",
+          readOnlyHint: true,
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false
+        }
+      },
+      {
+        name: "detect_form_boxes",
+        description: "Suggest candidate places to write, tick or sign on a flat PDF form (one without fillable fields), from what the page prints: ruled boxes and table cells, answer lines, rows of comb cells (one character per cell), checkbox squares and glyphs, and underscore blanks, each with the label printed beside it. Returns boxes in TOP-LEFT origin points, the exact space fill_flat_form takes, with a confidence (how often that kind of evidence was a real box on a measured set of forms) and a suggested font size and alignment (or comb cell count, or a tick mark) for each. The boxes are candidates, not certainties: render the page (render_pdf_page) and check them before filling, leave out any box whose label does not fit, and add any the detector missed. Use it before fill_flat_form instead of guessing coordinates, then match the person's answers to the labels. Boxes a form reserves for official use are left out. A page without a text layer (a scan) returns no boxes and says so. For forms with fillable fields, use read_pdf_fields and fill_pdf.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            pdf_path: { type: "string", description: "Path to the PDF file" },
+            max_pages: { type: "integer", minimum: 1, maximum: 20, description: "Pages to read from the start (default 10, at most 20)" },
+            password: { type: "string", description: PDF_LIB_GEOMETRY_PASSWORD_DESCRIPTION }
+          },
+          required: ["pdf_path"]
+        },
+        annotations: {
+          title: "Detect Form Boxes",
           readOnlyHint: true,
           destructiveHint: false,
           idempotentHint: true,
@@ -8451,6 +8472,37 @@ async function handleToolCall(request) {
             pdf_path: resolvedOutput,
             placed,
           },
+        };
+      }
+
+      case "detect_form_boxes": {
+        const { pdf_path, password } = args;
+        const maxPages = args.max_pages === undefined ? 10 : requireIntegerArgument(args.max_pages, "max_pages", { min: 1 });
+        if (maxPages > 20) throw new Error("'max_pages' must be at most 20.");
+        const resolvedPath = resolvePath(requireStringArgument(pdf_path, "pdf_path"));
+        const { result } = await runPdfjsOperation(resolvedPath, {
+          operation: "detect_form_boxes",
+          password,
+          options: { max_pages: maxPages },
+        });
+        const byKind = result.boxes.reduce((counts, box) => ({ ...counts, [box.kind]: (counts[box.kind] ?? 0) + 1 }), {});
+        const noEvidence = result.pages.filter(page => page.evidence !== "text_and_rules").map(page => page.page);
+        const rasterMissing = result.pages.some(page => page.raster === "unavailable");
+        const lines = result.boxes.slice(0, 60).map(box =>
+          `  ${box.id} ${box.kind}${box.cells ? ` (${box.cells} cells)` : ""} ${JSON.stringify(box.label)} at (${box.x}, ${box.y}) ${box.width}x${box.height}, confidence ${box.confidence}`);
+        return {
+          content: [{
+            type: "text",
+            text:
+              `Found ${result.boxes.length} candidate answer box${result.boxes.length === 1 ? "" : "es"} on ${result.pages_read} of ${result.total_pages} page${result.total_pages === 1 ? "" : "s"}` +
+              (result.boxes.length ? ` (${Object.entries(byKind).map(([kind, count]) => `${count} ${kind}`).join(", ")}).` : ".") +
+              (lines.length ? `\n${lines.join("\n")}` : "") +
+              (result.boxes.length > 60 ? `\n  ... ${result.boxes.length - 60} more in structuredContent.boxes` : "") +
+              (noEvidence.length ? `\nNo text layer on page${noEvidence.length === 1 ? "" : "s"} ${noEvidence.join(", ")}: it looks scanned, so no boxes are returned there (they could not be labelled). Render it and place items by eye.` : "") +
+              (rasterMissing ? "\nBoxes painted as images could not be checked here (no native renderer), so some may be missing." : "") +
+              "\nThese are candidates, not certainties: render the page (render_pdf_page) and check them before filling, especially any with confidence below 0.8. Pass each confirmed box's x, y, width and height to fill_flat_form with its suggested settings."
+          }],
+          structuredContent: { pdf_path: resolvedPath, ...result },
         };
       }
 

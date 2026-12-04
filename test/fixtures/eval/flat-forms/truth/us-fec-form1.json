@@ -1,0 +1,697 @@
+{
+ "file": "us-fec-form1.pdf",
+ "pages_annotated": [
+  1,
+  2
+ ],
+ "pages_skipped": [
+  {
+   "page": 3,
+   "reason": "form has 5 fillable pages; protocol caps at the first 2"
+  },
+  {
+   "page": 4,
+   "reason": "form has 5 fillable pages; protocol caps at the first 2"
+  },
+  {
+   "page": 5,
+   "reason": "form has 5 fillable pages; protocol caps at the first 2"
+  }
+ ],
+ "boxes": [
+  {
+   "id": "p1-01",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "Check if name is changed",
+   "x": 171.5,
+   "y": 119.0,
+   "width": 10.0,
+   "height": 14.5
+  },
+  {
+   "id": "p1-02",
+   "page": 1,
+   "kind": "comb",
+   "label": "NAME OF COMMITTEE (in full) (line 1)",
+   "x": 36.5,
+   "y": 156.5,
+   "width": 535.0,
+   "height": 12.0,
+   "cells": 45,
+   "note": "tick-mark comb row (baseline with short ticks); box top = top of the 12pt end ticks"
+  },
+  {
+   "id": "p1-03",
+   "page": 1,
+   "kind": "comb",
+   "label": "NAME OF COMMITTEE (in full) (line 2)",
+   "x": 36.5,
+   "y": 180.0,
+   "width": 535.0,
+   "height": 12.0,
+   "cells": 45,
+   "note": "tick-mark comb row (baseline with short ticks); box top = top of the 12pt end ticks"
+  },
+  {
+   "id": "p1-04",
+   "page": 1,
+   "kind": "comb",
+   "label": "ADDRESS (number and street) (line 1)",
+   "x": 167.5,
+   "y": 204.0,
+   "width": 404.0,
+   "height": 12.0,
+   "cells": 34,
+   "note": "tick-mark comb row (baseline with short ticks); box top = top of the 12pt end ticks"
+  },
+  {
+   "id": "p1-05",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "Check if address is changed",
+   "x": 46.0,
+   "y": 226.5,
+   "width": 10.0,
+   "height": 15.0
+  },
+  {
+   "id": "p1-06",
+   "page": 1,
+   "kind": "comb",
+   "label": "ADDRESS (number and street) (line 2)",
+   "x": 167.5,
+   "y": 228.0,
+   "width": 404.0,
+   "height": 12.0,
+   "cells": 34,
+   "note": "tick-mark comb row (baseline with short ticks); box top = top of the 12pt end ticks"
+  },
+  {
+   "id": "p1-07",
+   "page": 1,
+   "kind": "comb",
+   "label": "CITY",
+   "x": 168.0,
+   "y": 252.0,
+   "width": 214.0,
+   "height": 12.0,
+   "cells": 18,
+   "note": "tick-mark comb row (baseline with short ticks); box top = top of the 12pt end ticks"
+  },
+  {
+   "id": "p1-08",
+   "page": 1,
+   "kind": "comb",
+   "label": "STATE",
+   "x": 405.0,
+   "y": 252.0,
+   "width": 24.5,
+   "height": 12.0,
+   "cells": 2
+  },
+  {
+   "id": "p1-09",
+   "page": 1,
+   "kind": "comb",
+   "label": "ZIP CODE (first 5)",
+   "x": 453.0,
+   "y": 252.0,
+   "width": 59.5,
+   "height": 12.0,
+   "cells": 5
+  },
+  {
+   "id": "p1-10",
+   "page": 1,
+   "kind": "comb",
+   "label": "ZIP CODE (+4)",
+   "x": 524.0,
+   "y": 252.0,
+   "width": 48.0,
+   "height": 12.0,
+   "cells": 4
+  },
+  {
+   "id": "p1-11",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "Check if address is changed (e-mail)",
+   "x": 46.0,
+   "y": 314.0,
+   "width": 10.0,
+   "height": 15.0
+  },
+  {
+   "id": "p1-12",
+   "page": 1,
+   "kind": "comb",
+   "label": "COMMITTEE'S E-MAIL ADDRESS",
+   "x": 167.5,
+   "y": 317.0,
+   "width": 404.0,
+   "height": 12.0,
+   "cells": 34,
+   "note": "tick-mark comb row (baseline with short ticks); box top = top of the 12pt end ticks"
+  },
+  {
+   "id": "p1-13",
+   "page": 1,
+   "kind": "comb",
+   "label": "Optional Second E-Mail Address",
+   "x": 167.5,
+   "y": 351.0,
+   "width": 404.0,
+   "height": 12.0,
+   "cells": 34,
+   "note": "tick-mark comb row (baseline with short ticks); box top = top of the 12pt end ticks"
+  },
+  {
+   "id": "p1-14",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "Check if address is changed (URL)",
+   "x": 46.0,
+   "y": 416.0,
+   "width": 10.0,
+   "height": 15.0
+  },
+  {
+   "id": "p1-15",
+   "page": 1,
+   "kind": "comb",
+   "label": "COMMITTEE'S WEB PAGE ADDRESS (URL) (line 1)",
+   "x": 167.5,
+   "y": 419.0,
+   "width": 404.0,
+   "height": 12.0,
+   "cells": 34,
+   "note": "tick-mark comb row (baseline with short ticks); box top = top of the 12pt end ticks"
+  },
+  {
+   "id": "p1-16",
+   "page": 1,
+   "kind": "comb",
+   "label": "COMMITTEE'S WEB PAGE ADDRESS (URL) (line 2)",
+   "x": 167.5,
+   "y": 447.0,
+   "width": 404.0,
+   "height": 12.0,
+   "cells": 34,
+   "note": "tick-mark comb row (baseline with short ticks); box top = top of the 12pt end ticks"
+  },
+  {
+   "id": "p1-17",
+   "page": 1,
+   "kind": "comb",
+   "label": "2. DATE (MM)",
+   "x": 99.5,
+   "y": 490.5,
+   "width": 29.0,
+   "height": 19.0,
+   "cells": 2,
+   "note": "date comb; small M/D/Y hint letters printed inside top of cells"
+  },
+  {
+   "id": "p1-18",
+   "page": 1,
+   "kind": "comb",
+   "label": "2. DATE (DD)",
+   "x": 142.5,
+   "y": 490.5,
+   "width": 29.0,
+   "height": 19.0,
+   "cells": 2,
+   "note": "date comb; small M/D/Y hint letters printed inside top of cells"
+  },
+  {
+   "id": "p1-19",
+   "page": 1,
+   "kind": "comb",
+   "label": "2. DATE (YYYY)",
+   "x": 186.0,
+   "y": 490.5,
+   "width": 57.5,
+   "height": 19.0,
+   "cells": 4,
+   "note": "date comb; small M/D/Y hint letters printed inside top of cells"
+  },
+  {
+   "id": "p1-20",
+   "page": 1,
+   "kind": "comb",
+   "label": "3. FEC IDENTIFICATION NUMBER",
+   "x": 258.0,
+   "y": 526.0,
+   "width": 115.0,
+   "height": 19.0,
+   "cells": 8,
+   "note": "first cell pre-printed 'C' excluded"
+  },
+  {
+   "id": "p1-21",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "4. IS THIS STATEMENT NEW (N)",
+   "x": 150.0,
+   "y": 563.5,
+   "width": 9.5,
+   "height": 15.0
+  },
+  {
+   "id": "p1-22",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "AMENDED (A)",
+   "x": 294.0,
+   "y": 563.5,
+   "width": 10.0,
+   "height": 15.0
+  },
+  {
+   "id": "p1-23",
+   "page": 1,
+   "kind": "text",
+   "label": "Type or Print Name of Treasurer",
+   "x": 173.0,
+   "y": 626.5,
+   "width": 403.0,
+   "height": 12.0,
+   "line": true
+  },
+  {
+   "id": "p1-24",
+   "page": 1,
+   "kind": "signature",
+   "label": "Signature of Treasurer",
+   "x": 144.0,
+   "y": 662.5,
+   "width": 230.5,
+   "height": 12.0,
+   "line": true
+  },
+  {
+   "id": "p1-25",
+   "page": 1,
+   "kind": "comb",
+   "label": "Date (MM)",
+   "x": 431.0,
+   "y": 656.5,
+   "width": 28.5,
+   "height": 19.0,
+   "cells": 2,
+   "note": "date comb; small M/D/Y hint letters printed inside top of cells"
+  },
+  {
+   "id": "p1-26",
+   "page": 1,
+   "kind": "comb",
+   "label": "Date (DD)",
+   "x": 474.0,
+   "y": 656.5,
+   "width": 29.0,
+   "height": 19.0,
+   "cells": 2,
+   "note": "date comb; small M/D/Y hint letters printed inside top of cells"
+  },
+  {
+   "id": "p1-27",
+   "page": 1,
+   "kind": "comb",
+   "label": "Date (YYYY)",
+   "x": 517.0,
+   "y": 656.5,
+   "width": 58.0,
+   "height": 19.0,
+   "cells": 4,
+   "note": "date comb; small M/D/Y hint letters printed inside top of cells"
+  },
+  {
+   "id": "p2-01",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "(a) principal campaign committee",
+   "x": 76.0,
+   "y": 100.5,
+   "width": 10.0,
+   "height": 14.5
+  },
+  {
+   "id": "p2-02",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "(b) authorized committee",
+   "x": 76.0,
+   "y": 122.5,
+   "width": 10.0,
+   "height": 14.5
+  },
+  {
+   "id": "p2-03",
+   "page": 2,
+   "kind": "comb",
+   "label": "Name of Candidate (a/b)",
+   "x": 124.0,
+   "y": 160.5,
+   "width": 452.0,
+   "height": 11.5,
+   "cells": 38,
+   "note": "tick-mark comb row (baseline with short ticks); box top = top of the 12pt end ticks"
+  },
+  {
+   "id": "p2-04",
+   "page": 2,
+   "kind": "comb",
+   "label": "State",
+   "x": 546.0,
+   "y": 176.5,
+   "width": 29.0,
+   "height": 19.0,
+   "cells": 2
+  },
+  {
+   "id": "p2-05",
+   "page": 2,
+   "kind": "comb",
+   "label": "Candidate Party Affiliation",
+   "x": 135.5,
+   "y": 188.5,
+   "width": 43.5,
+   "height": 19.0,
+   "cells": 3
+  },
+  {
+   "id": "p2-06",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "Office Sought: House",
+   "x": 275.0,
+   "y": 190.0,
+   "width": 10.0,
+   "height": 14.5
+  },
+  {
+   "id": "p2-07",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "Office Sought: Senate",
+   "x": 347.0,
+   "y": 190.0,
+   "width": 10.0,
+   "height": 14.5
+  },
+  {
+   "id": "p2-08",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "Office Sought: President",
+   "x": 419.0,
+   "y": 190.0,
+   "width": 10.0,
+   "height": 14.5
+  },
+  {
+   "id": "p2-09",
+   "page": 2,
+   "kind": "comb",
+   "label": "District",
+   "x": 546.0,
+   "y": 200.5,
+   "width": 29.0,
+   "height": 19.0,
+   "cells": 2
+  },
+  {
+   "id": "p2-10",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "(c) supports/opposes only one candidate",
+   "x": 76.0,
+   "y": 216.0,
+   "width": 10.0,
+   "height": 14.5
+  },
+  {
+   "id": "p2-11",
+   "page": 2,
+   "kind": "comb",
+   "label": "Name of Candidate (c)",
+   "x": 123.0,
+   "y": 252.5,
+   "width": 452.5,
+   "height": 12.0,
+   "cells": 38,
+   "note": "tick-mark comb row (baseline with short ticks); box top = top of the 12pt end ticks"
+  },
+  {
+   "id": "p2-12",
+   "page": 2,
+   "kind": "comb",
+   "label": "(National, State or subordinate) committee",
+   "x": 189.5,
+   "y": 294.0,
+   "width": 43.0,
+   "height": 19.0,
+   "cells": 3
+  },
+  {
+   "id": "p2-13",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "(d) This committee is a",
+   "x": 76.0,
+   "y": 300.0,
+   "width": 10.0,
+   "height": 14.5
+  },
+  {
+   "id": "p2-14",
+   "page": 2,
+   "kind": "comb",
+   "label": "(Democratic, Republican, etc.) Party",
+   "x": 390.0,
+   "y": 294.0,
+   "width": 43.0,
+   "height": 19.0,
+   "cells": 3
+  },
+  {
+   "id": "p2-15",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "(e) separate segregated fund",
+   "x": 74.0,
+   "y": 344.5,
+   "width": 10.0,
+   "height": 15.0
+  },
+  {
+   "id": "p2-16",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "Corporation",
+   "x": 97.5,
+   "y": 368.0,
+   "width": 9.5,
+   "height": 14.5
+  },
+  {
+   "id": "p2-17",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "Corporation w/o Capital Stock",
+   "x": 263.0,
+   "y": 368.0,
+   "width": 10.0,
+   "height": 14.5
+  },
+  {
+   "id": "p2-18",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "Labor Organization",
+   "x": 445.0,
+   "y": 368.0,
+   "width": 10.0,
+   "height": 14.5
+  },
+  {
+   "id": "p2-19",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "Membership Organization",
+   "x": 97.5,
+   "y": 388.0,
+   "width": 9.5,
+   "height": 14.5
+  },
+  {
+   "id": "p2-20",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "Trade Association",
+   "x": 263.0,
+   "y": 388.0,
+   "width": 10.0,
+   "height": 14.5
+  },
+  {
+   "id": "p2-21",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "Cooperative",
+   "x": 445.0,
+   "y": 388.0,
+   "width": 10.0,
+   "height": 14.5
+  },
+  {
+   "id": "p2-22",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "(e) In addition, Lobbyist/Registrant PAC",
+   "x": 119.5,
+   "y": 410.0,
+   "width": 9.5,
+   "height": 15.0
+  },
+  {
+   "id": "p2-23",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "(f) supports/opposes more than one Federal candidate",
+   "x": 74.0,
+   "y": 431.5,
+   "width": 10.0,
+   "height": 15.0
+  },
+  {
+   "id": "p2-24",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "(f) In addition, Lobbyist/Registrant PAC",
+   "x": 119.5,
+   "y": 462.0,
+   "width": 9.5,
+   "height": 14.5
+  },
+  {
+   "id": "p2-25",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "(f) In addition, Leadership PAC",
+   "x": 119.5,
+   "y": 483.5,
+   "width": 9.5,
+   "height": 14.5
+  },
+  {
+   "id": "p2-26",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "(g) independent expenditure-only (Super PAC)",
+   "x": 74.0,
+   "y": 506.0,
+   "width": 10.0,
+   "height": 14.5
+  },
+  {
+   "id": "p2-27",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "(g) In addition, Lobbyist/Registrant PAC",
+   "x": 119.5,
+   "y": 524.5,
+   "width": 9.5,
+   "height": 14.5
+  },
+  {
+   "id": "p2-28",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "(h) Hybrid PAC",
+   "x": 74.0,
+   "y": 548.0,
+   "width": 10.0,
+   "height": 14.5
+  },
+  {
+   "id": "p2-29",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "(h) In addition, Lobbyist/Registrant PAC",
+   "x": 119.5,
+   "y": 566.5,
+   "width": 9.5,
+   "height": 14.5
+  },
+  {
+   "id": "p2-30",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "(i) Joint Fundraising Representative (authorized)",
+   "x": 74.0,
+   "y": 619.5,
+   "width": 10.0,
+   "height": 14.5
+  },
+  {
+   "id": "p2-31",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "(j) Joint Fundraising Representative (none authorized)",
+   "x": 74.0,
+   "y": 652.0,
+   "width": 10.0,
+   "height": 14.5
+  },
+  {
+   "id": "p2-32",
+   "page": 2,
+   "kind": "comb",
+   "label": "Committees Participating in Joint Fundraiser 1.",
+   "x": 83.5,
+   "y": 699.5,
+   "width": 260.0,
+   "height": 12.0,
+   "cells": 22,
+   "note": "tick-mark comb row (baseline with short ticks); box top = top of the 12pt end ticks"
+  },
+  {
+   "id": "p2-33",
+   "page": 2,
+   "kind": "comb",
+   "label": "FEC ID (participant 1)",
+   "x": 442.5,
+   "y": 693.0,
+   "width": 115.0,
+   "height": 17.0,
+   "cells": 8,
+   "note": "unlabelled ID box beside row 1; pre-printed 'C' cell excluded"
+  },
+  {
+   "id": "p2-34",
+   "page": 2,
+   "kind": "comb",
+   "label": "Committees Participating in Joint Fundraiser 2.",
+   "x": 83.5,
+   "y": 722.0,
+   "width": 260.0,
+   "height": 12.5,
+   "cells": 22,
+   "note": "tick-mark comb row (baseline with short ticks); box top = top of the 12pt end ticks"
+  },
+  {
+   "id": "p2-35",
+   "page": 2,
+   "kind": "comb",
+   "label": "FEC ID (participant 2)",
+   "x": 442.5,
+   "y": 715.5,
+   "width": 115.0,
+   "height": 17.5,
+   "cells": 8,
+   "note": "unlabelled ID box beside row 2; pre-printed 'C' cell excluded"
+  }
+ ]
+}
