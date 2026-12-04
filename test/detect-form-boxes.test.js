@@ -110,6 +110,21 @@ describe("detect_form_boxes (stdio)", () => {
     expect(answer.y).toBeLessThan(my + mh - BOX.y);
   });
 
+  it("labels each blank of a 'Signature ____ Date ____' line printed as one run of text by its own words", async () => {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const page = doc.addPage([612, 792]);
+    page.drawText("Signature ______________________ Date ______________", { x: 72, y: 700, size: 10, font });
+    page.drawText("Print name ______________________________", { x: 72, y: 670, size: 10, font });
+    const input = path.join(directory, "signature-date-line.pdf");
+    await fs.writeFile(input, await doc.save());
+    const result = await client.callTool({ name: "detect_form_boxes", arguments: { pdf_path: input } });
+    expect(result.isError, text(result)).toBeFalsy();
+    expect(result.structuredContent.boxes.map(box => [box.kind, box.label])).toEqual([
+      ["signature", "Signature"], ["date", "Date"], ["text", "Print name"],
+    ]);
+  });
+
   it("reports a page with no text and no printed lines as having no evidence", async () => {
     const doc = await PDFDocument.create();
     doc.addPage([612, 792]);
