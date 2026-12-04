@@ -205,7 +205,7 @@
   }
  },
  "selected_2026_12_04": {
-  "status": "frozen before any detector change or detector run on these files; moved into forms once annotated",
+  "status": "frozen 2026-12-04 before any detector change or detector run on these files; truth annotated blind under ANNOTATION.md on the pages named in annotate_pages. Held-out forms stay out of the scored set until the follow-up's single held-out measurement.",
   "purpose": "Table-heavy and dense pages for the follow-up on table headers, first-column cells, date kind from a column header, dotted and unruled answer spaces, and the evidence cap.",
   "draw": "Pool of seven table-heavy IRS 1996 forms (1040 Schedule D and E, 1116, 2106, 2441, 4562, 4797), ordered by sha256('flat-form table follow-up held-out draw 2026-12-04' + name): first two held out, next three tuning, last two (2441, 2106) kept unused in reserve for a later held-out set. The two UK forms were assigned one each, held out and tuning; their two pages with the most printed paths are annotated.",
   "reserve": [
@@ -332,6 +332,26 @@
     "licence_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
     "truth": "uk-ho-flrp-2026.json"
    }
-  ]
+  ],
+  "second_annotation": {
+   "files": [
+    "us-irs-4562-1996.json",
+    "uk-ho-flrp-2026.json"
+   ],
+   "strict_f1": {
+    "us-irs-4562-1996.json": 1.0,
+    "uk-ho-flrp-2026.json": 1.0
+   },
+   "note": "Both annotators snapped to the same printed rules, so most coordinates coincide; labels and notes were written independently."
+  },
+  "truth_boxes": {
+   "us-irs-4562-1996.pdf": 223,
+   "us-irs-1040sd-1996.pdf": 247,
+   "uk-ho-ukf-2026.pdf": 54,
+   "us-irs-1116-1996.pdf": 115,
+   "us-irs-1040se-1996.pdf": 192,
+   "us-irs-4797-1996.pdf": 228,
+   "uk-ho-flrp-2026.pdf": 67
+  }
  }
 }

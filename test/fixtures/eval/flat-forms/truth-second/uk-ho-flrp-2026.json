@@ -1,0 +1,756 @@
+{
+ "file": "uk-ho-flrp-2026.pdf",
+ "pages_annotated": [
+  4,
+  6
+ ],
+ "pages_skipped": [
+  {
+   "page": 1,
+   "reason": "not selected for this set"
+  },
+  {
+   "page": 2,
+   "reason": "not selected for this set"
+  },
+  {
+   "page": 3,
+   "reason": "not selected for this set"
+  },
+  {
+   "page": 5,
+   "reason": "not selected for this set"
+  }
+ ],
+ "boxes": [
+  {
+   "id": "p4-01",
+   "page": 4,
+   "kind": "checkbox",
+   "label": "If you have completed a paper fee waiver request form ... tick this box",
+   "x": 370.0,
+   "y": 69.5,
+   "width": 20.0,
+   "height": 23.0
+  },
+  {
+   "id": "p4-02",
+   "page": 4,
+   "kind": "comb",
+   "label": "Contact address in the UK for correspondence (line 1)",
+   "x": 18.5,
+   "y": 108.5,
+   "width": 565.0,
+   "height": 23.5,
+   "cells": 25
+  },
+  {
+   "id": "p4-03",
+   "page": 4,
+   "kind": "comb",
+   "label": "Contact address in the UK for correspondence (line 2)",
+   "x": 18.5,
+   "y": 132.0,
+   "width": 565.0,
+   "height": 23.5,
+   "cells": 25
+  },
+  {
+   "id": "p4-04",
+   "page": 4,
+   "kind": "comb",
+   "label": "Contact address in the UK for correspondence (line 3)",
+   "x": 18.5,
+   "y": 155.0,
+   "width": 294.0,
+   "height": 23.0,
+   "cells": 13
+  },
+  {
+   "id": "p4-05",
+   "page": 4,
+   "kind": "comb",
+   "label": "Postcode (part 1)",
+   "x": 380.5,
+   "y": 157.5,
+   "width": 90.5,
+   "height": 23.0,
+   "cells": 4,
+   "note": "Postcode row has 9 cells; the 5th is shaded as a separator, so two groups of 4"
+  },
+  {
+   "id": "p4-06",
+   "page": 4,
+   "kind": "comb",
+   "label": "Postcode (part 2)",
+   "x": 493.0,
+   "y": 157.5,
+   "width": 90.5,
+   "height": 23.0,
+   "cells": 4
+  },
+  {
+   "id": "p4-07",
+   "page": 4,
+   "kind": "comb",
+   "label": "Contact name in the UK if different from that of the applicant (line 1)",
+   "x": 16.5,
+   "y": 197.5,
+   "width": 566.0,
+   "height": 23.5,
+   "cells": 25
+  },
+  {
+   "id": "p4-08",
+   "page": 4,
+   "kind": "comb",
+   "label": "Contact name in the UK if different from that of the applicant (line 2)",
+   "x": 16.5,
+   "y": 221.0,
+   "width": 566.0,
+   "height": 23.5,
+   "cells": 25
+  },
+  {
+   "id": "p4-09",
+   "page": 4,
+   "kind": "comb",
+   "label": "Applicant's full name (line 1)",
+   "x": 16.0,
+   "y": 264.0,
+   "width": 565.0,
+   "height": 23.5,
+   "cells": 25
+  },
+  {
+   "id": "p4-10",
+   "page": 4,
+   "kind": "comb",
+   "label": "Applicant's full name (line 2)",
+   "x": 16.0,
+   "y": 287.5,
+   "width": 565.0,
+   "height": 23.5,
+   "cells": 25
+  },
+  {
+   "id": "p4-11",
+   "page": 4,
+   "kind": "comb",
+   "label": "Date of birth (Day)",
+   "x": 133.0,
+   "y": 330.0,
+   "width": 43.0,
+   "height": 23.0,
+   "cells": 2
+  },
+  {
+   "id": "p4-12",
+   "page": 4,
+   "kind": "comb",
+   "label": "Date of birth (Month)",
+   "x": 188.0,
+   "y": 330.0,
+   "width": 43.0,
+   "height": 23.0,
+   "cells": 2
+  },
+  {
+   "id": "p4-13",
+   "page": 4,
+   "kind": "comb",
+   "label": "Date of birth (Year)",
+   "x": 242.5,
+   "y": 330.0,
+   "width": 85.5,
+   "height": 23.0,
+   "cells": 4
+  },
+  {
+   "id": "p4-14",
+   "page": 4,
+   "kind": "checkbox",
+   "label": "£1,321 - postal",
+   "x": 305.0,
+   "y": 403.0,
+   "width": 105.0,
+   "height": 26.0,
+   "note": "Only fee option; 'Please tick the amount you are paying' and the tick goes in this rectangle, which has the amount pre-printed inside it"
+  },
+  {
+   "id": "p4-15",
+   "page": 4,
+   "kind": "checkbox",
+   "label": "Postal order",
+   "x": 307.0,
+   "y": 445.0,
+   "width": 20.0,
+   "height": 23.0
+  },
+  {
+   "id": "p4-16",
+   "page": 4,
+   "kind": "checkbox",
+   "label": "Cheque",
+   "x": 393.5,
+   "y": 445.0,
+   "width": 20.0,
+   "height": 22.5
+  },
+  {
+   "id": "p4-17",
+   "page": 4,
+   "kind": "checkbox",
+   "label": "Debit or credit card",
+   "x": 476.5,
+   "y": 445.0,
+   "width": 20.0,
+   "height": 23.0
+  },
+  {
+   "id": "p4-18",
+   "page": 4,
+   "kind": "checkbox",
+   "label": "Banker's draft",
+   "x": 563.5,
+   "y": 445.0,
+   "width": 20.0,
+   "height": 23.0
+  },
+  {
+   "id": "p4-19",
+   "page": 4,
+   "kind": "comb",
+   "label": "Cheque number",
+   "x": 16.5,
+   "y": 535.0,
+   "width": 186.0,
+   "height": 23.0,
+   "cells": 9
+  },
+  {
+   "id": "p4-20",
+   "page": 4,
+   "kind": "comb",
+   "label": "Account number",
+   "x": 223.5,
+   "y": 535.0,
+   "width": 186.0,
+   "height": 23.0,
+   "cells": 9
+  },
+  {
+   "id": "p4-21",
+   "page": 4,
+   "kind": "comb",
+   "label": "Sort code (part 1)",
+   "x": 426.0,
+   "y": 535.0,
+   "width": 41.5,
+   "height": 23.0,
+   "cells": 2
+  },
+  {
+   "id": "p4-22",
+   "page": 4,
+   "kind": "comb",
+   "label": "Sort code (part 2)",
+   "x": 483.5,
+   "y": 535.0,
+   "width": 41.5,
+   "height": 23.0,
+   "cells": 2
+  },
+  {
+   "id": "p4-23",
+   "page": 4,
+   "kind": "comb",
+   "label": "Sort code (part 3)",
+   "x": 540.5,
+   "y": 535.0,
+   "width": 41.5,
+   "height": 24.0,
+   "cells": 2
+  },
+  {
+   "id": "p4-24",
+   "page": 4,
+   "kind": "checkbox",
+   "label": "Visa / Electron",
+   "x": 306.0,
+   "y": 592.5,
+   "width": 20.0,
+   "height": 23.0
+  },
+  {
+   "id": "p4-25",
+   "page": 4,
+   "kind": "checkbox",
+   "label": "MasterCard / Amex",
+   "x": 411.5,
+   "y": 592.5,
+   "width": 20.0,
+   "height": 23.0
+  },
+  {
+   "id": "p4-26",
+   "page": 4,
+   "kind": "checkbox",
+   "label": "Delta",
+   "x": 478.5,
+   "y": 592.5,
+   "width": 20.0,
+   "height": 23.0
+  },
+  {
+   "id": "p4-27",
+   "page": 4,
+   "kind": "checkbox",
+   "label": "Maestro / Solo",
+   "x": 562.0,
+   "y": 592.5,
+   "width": 20.0,
+   "height": 23.0
+  },
+  {
+   "id": "p4-28",
+   "page": 4,
+   "kind": "comb",
+   "label": "Name on card",
+   "x": 105.5,
+   "y": 636.5,
+   "width": 477.0,
+   "height": 23.0,
+   "cells": 20
+  },
+  {
+   "id": "p4-29",
+   "page": 4,
+   "kind": "comb",
+   "label": "Card number",
+   "x": 104.5,
+   "y": 676.5,
+   "width": 477.5,
+   "height": 23.0,
+   "cells": 20
+  },
+  {
+   "id": "p4-30",
+   "page": 4,
+   "kind": "comb",
+   "label": "Card details - Valid from (month)",
+   "x": 104.5,
+   "y": 730.0,
+   "width": 41.5,
+   "height": 23.0,
+   "cells": 2,
+   "note": "Valid from printed as two 2-cell groups separated by a slash; read as MM / YY"
+  },
+  {
+   "id": "p4-31",
+   "page": 4,
+   "kind": "comb",
+   "label": "Card details - Valid from (year)",
+   "x": 160.5,
+   "y": 730.5,
+   "width": 41.5,
+   "height": 22.5,
+   "cells": 2
+  },
+  {
+   "id": "p4-32",
+   "page": 4,
+   "kind": "comb",
+   "label": "Card details - Expiry date (month)",
+   "x": 211.0,
+   "y": 731.0,
+   "width": 41.5,
+   "height": 23.0,
+   "cells": 2,
+   "note": "Expiry date printed as two 2-cell groups separated by a slash; read as MM / YY"
+  },
+  {
+   "id": "p4-33",
+   "page": 4,
+   "kind": "comb",
+   "label": "Card details - Expiry date (year)",
+   "x": 268.5,
+   "y": 731.0,
+   "width": 41.5,
+   "height": 22.5,
+   "cells": 2
+  },
+  {
+   "id": "p4-34",
+   "page": 4,
+   "kind": "comb",
+   "label": "Card security number - CVV",
+   "x": 384.0,
+   "y": 731.0,
+   "width": 87.0,
+   "height": 23.5,
+   "cells": 4,
+   "note": "3 thin-bordered cells plus a 4th thick-bordered cell (4th digit for Amex); treated as one 4-cell value"
+  },
+  {
+   "id": "p4-35",
+   "page": 4,
+   "kind": "comb",
+   "label": "Issue number (if available)",
+   "x": 540.0,
+   "y": 731.0,
+   "width": 41.5,
+   "height": 22.5,
+   "cells": 2
+  },
+  {
+   "id": "p4-36",
+   "page": 4,
+   "kind": "signature",
+   "label": "Cardholder's signature",
+   "x": 134.0,
+   "y": 789.5,
+   "width": 227.5,
+   "height": 22.5
+  },
+  {
+   "id": "p4-37",
+   "page": 4,
+   "kind": "date",
+   "label": "Date",
+   "x": 423.5,
+   "y": 788.0,
+   "width": 159.0,
+   "height": 23.5
+  },
+  {
+   "id": "p6-01",
+   "page": 6,
+   "kind": "checkbox",
+   "label": "Your title - Mr",
+   "x": 14.5,
+   "y": 121.5,
+   "width": 30.0,
+   "height": 20.0,
+   "note": "'please tick': option word is printed inside the cell, the tick goes in that cell"
+  },
+  {
+   "id": "p6-02",
+   "page": 6,
+   "kind": "checkbox",
+   "label": "Your title - Mrs",
+   "x": 44.5,
+   "y": 121.5,
+   "width": 30.0,
+   "height": 20.0,
+   "note": "'please tick': option word is printed inside the cell, the tick goes in that cell"
+  },
+  {
+   "id": "p6-03",
+   "page": 6,
+   "kind": "checkbox",
+   "label": "Your title - Miss",
+   "x": 75.0,
+   "y": 121.5,
+   "width": 30.0,
+   "height": 20.0,
+   "note": "'please tick': option word is printed inside the cell, the tick goes in that cell"
+  },
+  {
+   "id": "p6-04",
+   "page": 6,
+   "kind": "checkbox",
+   "label": "Your title - Ms",
+   "x": 105.0,
+   "y": 121.5,
+   "width": 30.0,
+   "height": 20.0,
+   "note": "'please tick': option word is printed inside the cell, the tick goes in that cell"
+  },
+  {
+   "id": "p6-05",
+   "page": 6,
+   "kind": "checkbox",
+   "label": "Your title - Other",
+   "x": 135.0,
+   "y": 121.5,
+   "width": 30.0,
+   "height": 20.0,
+   "note": "'please tick': option word is printed inside the cell, the tick goes in that cell"
+  },
+  {
+   "id": "p6-06",
+   "page": 6,
+   "kind": "text",
+   "label": "If other, what is your title?",
+   "x": 186.5,
+   "y": 122.0,
+   "width": 110.5,
+   "height": 20.0
+  },
+  {
+   "id": "p6-07",
+   "page": 6,
+   "kind": "checkbox",
+   "label": "Your sex - Male",
+   "x": 198.0,
+   "y": 149.0,
+   "width": 50.0,
+   "height": 21.5,
+   "note": "'please tick': option word printed inside the cell"
+  },
+  {
+   "id": "p6-08",
+   "page": 6,
+   "kind": "checkbox",
+   "label": "Your sex - Female",
+   "x": 248.0,
+   "y": 149.0,
+   "width": 50.0,
+   "height": 21.5,
+   "note": "'please tick': option word printed inside the cell"
+  },
+  {
+   "id": "p6-09",
+   "page": 6,
+   "kind": "comb",
+   "label": "Your date of birth (Day)",
+   "x": 139.0,
+   "y": 189.5,
+   "width": 44.5,
+   "height": 23.0,
+   "cells": 2
+  },
+  {
+   "id": "p6-10",
+   "page": 6,
+   "kind": "comb",
+   "label": "Your date of birth (Month)",
+   "x": 195.5,
+   "y": 189.5,
+   "width": 44.5,
+   "height": 23.0,
+   "cells": 2
+  },
+  {
+   "id": "p6-11",
+   "page": 6,
+   "kind": "comb",
+   "label": "Your date of birth (Year)",
+   "x": 252.0,
+   "y": 189.5,
+   "width": 89.5,
+   "height": 23.0,
+   "cells": 4
+  },
+  {
+   "id": "p6-12",
+   "page": 6,
+   "kind": "comb",
+   "label": "Your full name (line 1)",
+   "x": 14.5,
+   "y": 232.5,
+   "width": 566.0,
+   "height": 23.0,
+   "cells": 25
+  },
+  {
+   "id": "p6-13",
+   "page": 6,
+   "kind": "comb",
+   "label": "Your full name (line 2)",
+   "x": 14.5,
+   "y": 255.5,
+   "width": 566.0,
+   "height": 23.0,
+   "cells": 25
+  },
+  {
+   "id": "p6-14",
+   "page": 6,
+   "kind": "comb",
+   "label": "Surname or family name",
+   "x": 15.0,
+   "y": 297.0,
+   "width": 566.0,
+   "height": 23.0,
+   "cells": 25
+  },
+  {
+   "id": "p6-15",
+   "page": 6,
+   "kind": "comb",
+   "label": "Any other names by which you are or have been known (line 1)",
+   "x": 13.5,
+   "y": 341.5,
+   "width": 566.0,
+   "height": 23.0,
+   "cells": 25
+  },
+  {
+   "id": "p6-16",
+   "page": 6,
+   "kind": "comb",
+   "label": "Any other names by which you are or have been known (line 2)",
+   "x": 13.5,
+   "y": 364.5,
+   "width": 566.0,
+   "height": 23.0,
+   "cells": 25
+  },
+  {
+   "id": "p6-17",
+   "page": 6,
+   "kind": "comb",
+   "label": "Nationality",
+   "x": 14.0,
+   "y": 405.5,
+   "width": 566.0,
+   "height": 23.0,
+   "cells": 25
+  },
+  {
+   "id": "p6-18",
+   "page": 6,
+   "kind": "comb",
+   "label": "Place of birth - town or city and country",
+   "x": 14.5,
+   "y": 453.5,
+   "width": 566.0,
+   "height": 23.0,
+   "cells": 25
+  },
+  {
+   "id": "p6-19",
+   "page": 6,
+   "kind": "comb",
+   "label": "Passport, national identity card or travel document number",
+   "x": 14.0,
+   "y": 514.5,
+   "width": 226.5,
+   "height": 23.0,
+   "cells": 10
+  },
+  {
+   "id": "p6-20",
+   "page": 6,
+   "kind": "comb",
+   "label": "Home Office reference if you have one",
+   "x": 309.5,
+   "y": 514.5,
+   "width": 181.0,
+   "height": 23.0,
+   "cells": 8
+  },
+  {
+   "id": "p6-21",
+   "page": 6,
+   "kind": "comb",
+   "label": "National insurance number if you have one",
+   "x": 14.0,
+   "y": 571.0,
+   "width": 205.0,
+   "height": 23.0,
+   "cells": 9
+  },
+  {
+   "id": "p6-22",
+   "page": 6,
+   "kind": "comb",
+   "label": "BRP Reference Number",
+   "x": 313.0,
+   "y": 571.5,
+   "width": 181.0,
+   "height": 23.0,
+   "cells": 8
+  },
+  {
+   "id": "p6-23",
+   "page": 6,
+   "kind": "comb",
+   "label": "Your UK address (line 1)",
+   "x": 14.0,
+   "y": 625.5,
+   "width": 567.5,
+   "height": 23.0,
+   "cells": 25
+  },
+  {
+   "id": "p6-24",
+   "page": 6,
+   "kind": "comb",
+   "label": "Your UK address (line 2)",
+   "x": 14.0,
+   "y": 648.5,
+   "width": 567.5,
+   "height": 23.0,
+   "cells": 25
+  },
+  {
+   "id": "p6-25",
+   "page": 6,
+   "kind": "comb",
+   "label": "Your UK address (line 3)",
+   "x": 14.0,
+   "y": 671.5,
+   "width": 316.5,
+   "height": 22.5,
+   "cells": 14
+  },
+  {
+   "id": "p6-26",
+   "page": 6,
+   "kind": "comb",
+   "label": "Your UK address - postcode (part 1)",
+   "x": 376.0,
+   "y": 673.5,
+   "width": 91.0,
+   "height": 22.0,
+   "cells": 4,
+   "note": "Unlabelled 9-cell row at the end of the address with the 5th cell shaded, same layout as the Postcode on page 4; read as postcode in two groups of 4"
+  },
+  {
+   "id": "p6-27",
+   "page": 6,
+   "kind": "comb",
+   "label": "Your UK address - postcode (part 2)",
+   "x": 489.5,
+   "y": 673.5,
+   "width": 91.0,
+   "height": 22.0,
+   "cells": 4
+  },
+  {
+   "id": "p6-28",
+   "page": 6,
+   "kind": "comb",
+   "label": "Your daytime telephone number",
+   "x": 14.5,
+   "y": 721.5,
+   "width": 271.5,
+   "height": 23.0,
+   "cells": 13
+  },
+  {
+   "id": "p6-29",
+   "page": 6,
+   "kind": "comb",
+   "label": "Your mobile telephone number if you have one",
+   "x": 311.5,
+   "y": 721.0,
+   "width": 266.5,
+   "height": 23.0,
+   "cells": 13
+  },
+  {
+   "id": "p6-30",
+   "page": 6,
+   "kind": "text",
+   "label": "Your e-mail address if you have one",
+   "x": 15.0,
+   "y": 769.0,
+   "width": 457.0,
+   "height": 21.5
+  }
+ ]
+}
