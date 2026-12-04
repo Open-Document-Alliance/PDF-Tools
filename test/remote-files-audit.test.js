@@ -21,21 +21,39 @@ async function seededStore() {
   return store;
 }
 
+function spyStore(inner) {
+  const calls = [];
+  return { calls, list: prefix => { calls.push(prefix); return inner.list(prefix); } };
+}
+
 describe("files audit (temporary production retention check)", () => {
-  it("opens only for an explicit time in the future and at most 4 hours away", () => {
+  it("opens only for a real time with an offset, in the future and at most 4 hours away", () => {
     expect(AUDIT_MAX_WINDOW_MS).toBe(4 * 60 * MINUTE);
     expect(auditWindowOpen(in2h, NOW)).toBe(true);
+    expect(auditWindowOpen("2026-12-05T13:30Z", NOW)).toBe(true);
+    expect(auditWindowOpen("2026-12-05T07:30:00-05:00", NOW)).toBe(true);
+    expect(auditWindowOpen("2026-12-05T18:30:00+05:30", NOW)).toBe(true);
     expect(auditWindowOpen(new Date(NOW + AUDIT_MAX_WINDOW_MS).toISOString(), NOW)).toBe(true);
     expect(auditWindowOpen(new Date(NOW + AUDIT_MAX_WINDOW_MS + 1000).toISOString(), NOW)).toBe(false);
     expect(auditWindowOpen(new Date(NOW - 1000).toISOString(), NOW)).toBe(false);
     expect(auditWindowOpen(new Date(NOW).toISOString(), NOW)).toBe(false);
-    for (const value of [undefined, "", "1", "true", String(NOW + MINUTE), "2026-12-05", "2026-12-05 13:00:00", "tomorrow"]) {
+    for (const value of [undefined, "", "1", "true", String(NOW + MINUTE), "2026-12-05", "2026-12-05 13:00:00", "2026-12-05T13:00:00", "tomorrow"]) {
       expect(auditWindowOpen(value, NOW)).toBe(false);
     }
   });
 
-  it("answers 404 outside production, without the window, without a bucket or without the cron secret", async () => {
-    const store = await seededStore();
+  it("refuses dates that would roll over to another day", () => {
+    const feb = Date.parse("2027-02-28T22:00:00Z");
+    expect(auditWindowOpen("2027-02-28T23:30Z", feb)).toBe(true);
+    for (const value of ["2027-02-29T00:30Z", "2027-02-30T00:00Z", "2026-11-31T00:00Z", "2027-02-28T24:00Z", "2027-02-28T23:60Z", "2027-02-28T23:30:60Z", "2027-13-01T00:00Z", "2027-02-28T23:30+24:00"]) {
+      expect(auditWindowOpen(value, feb)).toBe(false);
+    }
+    const leap = Date.parse("2028-02-28T23:00:00Z");
+    expect(auditWindowOpen("2028-02-29T01:00Z", leap)).toBe(true);
+  });
+
+  it("answers 404 outside production, without the window, without a bucket or without the cron secret, and lists nothing", async () => {
+    const store = spyStore(await seededStore());
     const cases = [
       { ...open, VERCEL_ENV: "preview" },
       { ...open, VERCEL_ENV: undefined },
@@ -51,17 +69,19 @@ describe("files audit (temporary production retention check)", () => {
     }
     const noBucket = await handleAuditRequest(get(), { store: null, env: open, now: NOW });
     expect(noBucket.status).toBe(404);
-    expect(store.size()).toBe(2);
+    expect(store.calls).toEqual([]);
   });
 
-  it("requires the cron bearer and GET while open", async () => {
-    const store = await seededStore();
+  it("answers the same 404 to a wrong bearer or method while open, and lists nothing", async () => {
+    const store = spyStore(await seededStore());
     for (const headers of [{}, { authorization: "Bearer nope" }, { authorization: SECRET }]) {
       const response = await handleAuditRequest(get(headers), { store, env: open, now: NOW });
-      expect(response.status).toBe(401);
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({ error: "not_found" });
     }
     const post = await handleAuditRequest(get(undefined, "POST"), { store, env: open, now: NOW });
-    expect(post.status).toBe(405);
+    expect(post.status).toBe(404);
+    expect(store.calls).toEqual([]);
   });
 
   it("returns counts and oldest ages per prefix only, never keys, and deletes nothing", async () => {
@@ -74,7 +94,11 @@ describe("files audit (temporary production retention check)", () => {
     expect(body).toEqual({
       files: "audit",
       at: new Date(NOW).toISOString(),
-      prefixes: { "up/": { count: 0, oldestMinutes: null }, "dl/": { count: 2, oldestMinutes: 90 }, "claimed/": { count: 0, oldestMinutes: null } },
+      prefixes: {
+        "up/": { count: 0, oldestMinutes: null, unknownAge: 0 },
+        "dl/": { count: 2, oldestMinutes: 90, unknownAge: 0 },
+        "claimed/": { count: 0, oldestMinutes: null, unknownAge: 0 },
+      },
     });
     const everything = JSON.stringify(body) + lines.join("\n");
     expect(everything).not.toMatch(/secret-download-key|second-download-key/);
@@ -82,14 +106,18 @@ describe("files audit (temporary production retention check)", () => {
     expect(store.size()).toBe(2);
   });
 
-  it("rounds ages up and ignores keys outside the prefix", async () => {
+  it("rounds ages up, ignores keys outside the prefix, and counts objects with no readable age", async () => {
     const store = {
       async *list(prefix) {
         yield { key: `${prefix}a`, lastModified: NOW - 61 * 1000 };
-        yield { key: "elsewhere/b", lastModified: NOW - 600 * MINUTE };
+        yield { key: `${prefix}b`, lastModified: Number.NaN };
+        yield { key: "elsewhere/c", lastModified: NOW - 600 * MINUTE };
       },
     };
-    expect(await auditTransfers(store, { now: NOW, prefixes: ["up/"] })).toEqual({ "up/": { count: 1, oldestMinutes: 2 } });
+    expect(await auditTransfers(store, { now: NOW, prefixes: ["up/"] })).toEqual({ "up/": { count: 2, oldestMinutes: 2, unknownAge: 1 } });
+    const lines = [];
+    await handleAuditRequest(get(), { store, env: open, now: NOW, info: line => lines.push(line) });
+    expect(lines[0]).toContain("up/ 2 oldest 2m unknown-age 1");
   });
 
   it("reports a listing failure without detail", async () => {
@@ -101,9 +129,12 @@ describe("files audit (temporary production retention check)", () => {
     expect(logged).toEqual(["pdf-tools: ERROR files audit failed: S3Error AccessDenied"]);
   });
 
-  it("is a separate short function in the Vercel configuration with no cron", async () => {
+  it("is a separate function, as long as the sweeper's, with no cron", async () => {
     const config = JSON.parse(await readFile(new URL("../vercel.json", import.meta.url), "utf8"));
-    expect(config.functions["api/files-audit.js"]).toEqual({ maxDuration: 30 });
+    expect(config.functions["api/files-audit.js"]).toEqual({ maxDuration: 60 });
     expect(config.crons.some(cron => cron.path.includes("files-audit"))).toBe(false);
+    const route = await import("../api/files-audit.js");
+    expect(route.config).toEqual({ runtime: "nodejs", maxDuration: 60 });
+    expect(route.POST).toBe(route.GET);
   });
 });
