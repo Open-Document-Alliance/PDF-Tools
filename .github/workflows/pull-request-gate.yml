@@ -52,7 +52,11 @@ jobs:
   gate:
     name: gate (node ${{ matrix.node }}, shard ${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # A shard normally finishes in 12 to 17 minutes. The test step has its own
+    # 25-minute limit, but a runner that stops responding never reaches that
+    # timer (bead kgiv: one ran past 35 minutes on 2026-12-04), so the job
+    # limit is the backstop: the 25-minute step plus install and clean-up.
+    timeout-minutes: 35
     strategy:
       # Do not stop the 22 job because 20 failed, or vice versa: which of
       # the two failed is the whole signal when the engines range is what
