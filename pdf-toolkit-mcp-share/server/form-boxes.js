@@ -19,6 +19,9 @@ const LABEL_LEFT_REACH = 180;
 const OFFICIAL_USE = /\b(official use|office use|for (?:irs|hmrc|agency|office|official|department|staff)\b[^.]{0,20}\buse|staff only|do not write|leave blank)\b/i;
 const DATE_LABEL = /\b(date|dated|dob|d\.o\.b|dd\s*[/.-]?\s*mm|mm\s*[/.-]?\s*dd|yyyy|fecha|dyddiad|datum)\b/i;
 const SIGNATURE_LABEL = /\b(signature|sign here|signed|signer|firma|llofnod|unterschrift)\b/i;
+// Underscore blanks: matching them and splitting a run of text at them must
+// use the same pattern, or the words between blanks shift.
+const BLANK_RUN = /_{3,}/g;
 const CHECKBOX_GLYPHS = /[☐□❏❑▢⬜❒]/u;
 
 const round = value => Math.round(value * 10) / 10;
@@ -178,9 +181,13 @@ function labelFor(box, text, { line = false } = {}) {
   return "";
 }
 
+// The keyword that comes first types the box: "Date signed" is a date, and
+// "Signature and date" or "Firma y fecha" is a signature.
 function kindFor(label, fallback) {
-  if (SIGNATURE_LABEL.test(label)) return "signature";
-  if (DATE_LABEL.test(label)) return "date";
+  const date = label.search(DATE_LABEL);
+  const signature = label.search(SIGNATURE_LABEL);
+  if (signature >= 0 && (date < 0 || signature <= date)) return "signature";
+  if (date >= 0) return "date";
   return fallback;
 }
 
@@ -397,7 +404,18 @@ export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], ra
   for (const item of words) {
     const characters = [...item.text];
     const perCharacter = item.width / Math.max(1, characters.length);
-    for (const match of item.text.matchAll(/_{3,}/g)) {
+    // Each blank in a run of text takes only its own words: those since the
+    // previous blank ("Signature ____ Date ____"), or, when the run starts
+    // with a blank and ends with words, those up to the next one ("____ Yes
+    // ____ No"). A blank whose own words are only punctuation ("___/___",
+    // "( ____ ) ____ - ____") continues the blank before it.
+    const blanks = [...item.text.matchAll(BLANK_RUN)];
+    const between = item.text.split(BLANK_RUN);
+    const trailing = between.length > 1 && cleanLabel(between[0]) === "" && cleanLabel(between.at(-1)) !== "";
+    let previous = null;
+    let blankIndex = -1;
+    for (const match of blanks) {
+      blankIndex += 1;
       const start = [...item.text.slice(0, match.index)].length;
       const box = {
         x: item.x + start * perCharacter,
@@ -419,9 +437,18 @@ export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], ra
         box.width = measuredRule.to - measuredRule.from;
       }
       if (box.width < 12) continue;
-      const before = cleanLabel(item.text.slice(0, match.index));
-      const label = before || labelFor(box, words.filter(other => other !== item), { line: true });
-      boxes.push({ kind: kindFor(label, "text"), ...box, label, line: true, source: "underscores" });
+      const ownWords = trailing ? between[blankIndex + 1] : between[blankIndex];
+      const wordless = ownWords.trim() !== "" && !/[\p{L}\p{N}]/u.test(ownWords);
+      // An opening bracket or dash before a blank belongs to the blank.
+      const own = cleanLabel(ownWords.replace(/[\s([{\-\u2013]+$/u, ""));
+      const blank = wordless && previous
+        ? { kind: previous.kind, ...box, label: previous.label, line: true, source: "underscores" }
+        : (() => {
+          const label = (wordless ? "" : own) || labelFor(box, words.filter(other => other !== item), { line: true });
+          return { kind: kindFor(label, "text"), ...box, label, line: true, source: "underscores" };
+        })();
+      boxes.push(blank);
+      previous = blank;
     }
     characters.forEach((character, index) => {
       if (!CHECKBOX_GLYPHS.test(character)) return;

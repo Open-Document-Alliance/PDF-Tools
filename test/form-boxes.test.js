@@ -212,3 +212,60 @@ describe("labels and estimates", () => {
     expect(boxes).toEqual([expect.objectContaining({ source: "underscores", x: 92, width: 78, label: "WIDE NAME" })]);
   });
 });
+
+describe("several blanks in one run of text", () => {
+  const run = (value, x = 50) => ({ text: value, x, y: 100, width: value.length * 4.5, height: 8 });
+  const labelled = value => detectPageAnswerBoxes({ text: [run(value)] }).map(box => [box.kind, box.label]);
+
+  it("gives each of two blanks only the words since the previous blank", () => {
+    expect(labelled("Signature ____________ Date ____________")).toEqual([["signature", "Signature"], ["date", "Date"]]);
+    expect(labelled("Date ____________ Signature ____________")).toEqual([["date", "Date"], ["signature", "Signature"]]);
+  });
+
+  it("gives each of three blanks of mixed kinds its own label", () => {
+    expect(labelled("Printed name __________ Signature __________ Date signed __________"))
+      .toEqual([["text", "Printed name"], ["signature", "Signature"], ["date", "Date signed"]]);
+  });
+
+  it("gives blanks that open a run the words after them, as tick blanks are printed", () => {
+    expect(labelled("___ Yes ___ No")).toEqual([["text", "Yes"], ["text", "No"]]);
+    expect(labelled("____ I can lift 45 pounds ____ I cannot")).toEqual([["text", "I can lift 45 pounds"], ["text", "I cannot"]]);
+  });
+
+  it("types a box by the keyword that comes first, so a combined signature and date stays a signature", () => {
+    expect(labelled("Signature and date ____________")).toEqual([["signature", "Signature and date"]]);
+    expect(labelled("Applicant's signature and date ____________")).toEqual([["signature", "Applicant's signature and date"]]);
+    expect(labelled("Signature/Date ____________")).toEqual([["signature", "Signature/Date"]]);
+    expect(labelled("Firma y fecha ____________")).toEqual([["signature", "Firma y fecha"]]);
+    expect(labelled("Date signed ____________")).toEqual([["date", "Date signed"]]);
+    // The same rule types ruled cells and answer lines.
+    const cell = detectPageAnswerBoxes({ text: [word("Signature and date", 50, 90, 70)], rects: [rect(50, 100, 200, 18)] });
+    expect(cell.map(box => box.kind)).toEqual(["signature"]);
+  });
+
+  it("lets a blank whose own words are only punctuation continue the blank before it", () => {
+    expect(labelled("Date of birth ___/___/______")).toEqual([["date", "Date of birth"], ["date", "Date of birth"], ["date", "Date of birth"]]);
+    expect(labelled("Phone ( ____ ) ____ - ____")).toEqual([["text", "Phone"], ["text", "Phone"], ["text", "Phone"]]);
+  });
+
+  it("takes the words after blanks only when the run opens with a blank and ends with words", () => {
+    // "Page" printed as its own item, then "___ of ___".
+    const page = detectPageAnswerBoxes({ text: [word("Page", 30, 100, 18, 8), run("___ of ___", 52)] });
+    expect(page.map(box => [box.kind, box.label])).toEqual([["text", "Page"], ["text", "of"]]);
+    // A tick blank, then a signature line, in one run.
+    expect(labelled("____ I agree to the terms. Signature ____")).toEqual([["text", ""], ["signature", "I agree to the terms. Signature"]]);
+  });
+
+  it("names a blank with no words of its own from the nearest label", () => {
+    const boxes = detectPageAnswerBoxes({ text: [word("Name", 30, 100, 20, 8), run("____________", 54)] });
+    expect(boxes.map(box => [box.kind, box.label])).toEqual([["text", "Name"]]);
+  });
+
+  it("splits a run at blanks of three or more underscores only, as it finds them", () => {
+    expect(labelled("Code A__B ____ Date ____")).toEqual([["text", "Code A__B"], ["date", "Date"]]);
+  });
+
+  it("keeps a single blank's label as before", () => {
+    expect(labelled("Employee's signature ________________")).toEqual([["signature", "Employee's signature"]]);
+  });
+});
