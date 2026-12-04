@@ -212,3 +212,137 @@ describe("labels and estimates", () => {
     expect(boxes).toEqual([expect.objectContaining({ source: "underscores", x: 92, width: 78, label: "WIDE NAME" })]);
   });
 });
+
+// A ruled table: a header row of labelled cells over `rows` empty rows, with
+// column edges at `edges` and rows `rowHeight` tall starting at `top`.
+function table({ edges, headers, top = 100, headerHeight = 20, rowHeight = 12, rows = 3, open = { left: false, right: false } }) {
+  const segments = [];
+  const bottom = top + headerHeight + rows * rowHeight;
+  const from = open.left ? edges[0] - 60 : edges[0];
+  const to = open.right ? edges.at(-1) + 60 : edges.at(-1);
+  segments.push(h(from, to, top), h(from, to, top + headerHeight));
+  for (let row = 1; row <= rows; row += 1) segments.push(h(from, to, top + headerHeight + row * rowHeight));
+  for (const x of edges) segments.push(v(x, top, bottom));
+  const text = headers.map((header, index) => word(header, edges[index] + 2, top + 1, Math.min(60, edges[index + 1] - edges[index] - 4), 6));
+  return { segments, text, top, headerHeight, rowHeight };
+}
+
+describe("tables", () => {
+  it("does not return a column header as an answer, and names the cells below it after it", () => {
+    const { segments, text } = table({ edges: [50, 150, 250, 350], headers: ["Name", "Relationship", "Occupation"] });
+    const boxes = detectPageAnswerBoxes({ text, segments });
+    expect(boxes.filter(box => box.y < 120)).toEqual([]);
+    expect(boxes).toHaveLength(9);
+    expect(new Set(boxes.map(box => box.label))).toEqual(new Set(["Name", "Relationship", "Occupation"]));
+  });
+
+  it("makes a cell a date when its column header asks for one", () => {
+    const { segments, text } = table({ edges: [50, 150, 250], headers: ["Full name", "Date of birth (DD/MM/YYYY)"] });
+    const boxes = detectPageAnswerBoxes({ text, segments });
+    expect(boxes.filter(box => box.x === 150).map(box => box.kind)).toEqual(["date", "date", "date"]);
+    expect(boxes.filter(box => box.x === 50).map(box => box.kind)).toEqual(["text", "text", "text"]);
+  });
+
+  it("finds the first and last columns of a table drawn without outer edges", () => {
+    const { segments, text } = table({ edges: [110, 180, 250], headers: ["(b) Date", "(c) Cost"], open: { left: true, right: true } });
+    // A row marker printed at the open left end of the first row.
+    text.push(word("2", 52, 123, 4));
+    const boxes = detectPageAnswerBoxes({ text, segments });
+    const firstColumn = boxes.filter(box => box.x < 110 && box.y >= 120);
+    const lastColumn = boxes.filter(box => box.x >= 250 && box.y >= 120);
+    expect(firstColumn).toHaveLength(3);
+    expect(lastColumn).toHaveLength(3);
+    expect(firstColumn[0].x).toBeGreaterThan(56);
+    expect(firstColumn[1].x).toBeLessThan(52);
+  });
+
+  it("keeps the first row a header holds when the rows are marked and no rule closes the header", () => {
+    // Header cell 100..120 with its label in the top 7 pt, then rows B and
+    // C; row markers A, B, C sit left of the table.
+    const segments = [h(50, 250, 100), h(50, 250, 120), h(50, 250, 132), h(50, 250, 144), v(50, 100, 144), v(150, 100, 144), v(250, 100, 144)];
+    const text = [word("(m) Date paid", 52, 101, 50, 6), word("(n) Dividends", 152, 101, 50, 6),
+      word("A", 40, 110, 4), word("B", 40, 123, 4), word("C", 40, 135, 4)];
+    const boxes = detectPageAnswerBoxes({ text, segments });
+    expect(boxes.filter(box => box.x === 50).map(box => [box.kind, Math.round(box.y)])).toEqual([["date", 108], ["date", 120], ["date", 132]]);
+    // Without the markers the header's room is not a row.
+    const unmarked = detectPageAnswerBoxes({ text: text.slice(0, 2), segments });
+    expect(unmarked.filter(box => box.x === 50).map(box => Math.round(box.y))).toEqual([120, 132]);
+  });
+
+  it("reads an amount and its printed cents column as one answer", () => {
+    const segments = [h(300, 380, 100), h(300, 380, 112), h(300, 380, 124), h(300, 380, 136),
+      v(300, 100, 136), v(358, 100, 136), v(380, 100, 136)];
+    const text = [word("Rents received", 60, 104, 60), word("Royalties", 60, 116, 40), word("Other", 60, 128, 30)];
+    const boxes = detectPageAnswerBoxes({ text, segments });
+    expect(boxes.map(box => [Math.round(box.x), Math.round(box.width)])).toEqual([[300, 80], [300, 80], [300, 80]]);
+  });
+
+  it("ticks the cells of a column headed Yes or No", () => {
+    const segments = [h(500, 560, 120), h(500, 560, 144), h(500, 560, 168), v(500, 120, 168), v(530, 120, 168), v(560, 120, 168)];
+    const text = [word("Yes", 505, 112, 12, 6), word("No", 538, 112, 10, 6)];
+    const boxes = detectPageAnswerBoxes({ text, segments });
+    expect(boxes.map(box => [box.kind, box.label])).toEqual([["checkbox", "Yes"], ["checkbox", "No"], ["checkbox", "Yes"], ["checkbox", "No"]]);
+  });
+
+  it("keeps rows of cells drawn edge to edge across the page, which are not a border", () => {
+    const segments = [h(18, 583, 100), h(18, 583, 123)];
+    for (let x = 18; x <= 583; x += 22.6) segments.push(v(x, 100, 123));
+    const boxes = detectPageAnswerBoxes({ text: [word("Address", 18, 90, 30)], segments, pageWidth: 595 });
+    expect(boxes).toEqual([expect.objectContaining({ kind: "comb", cells: 25, label: "Address" })]);
+  });
+
+  it("splits a comb at its separators into day, month and year, and leaves a lone Yes/No pair alone", () => {
+    const cells = [];
+    let x = 100;
+    for (const group of [2, 2, 4]) {
+      for (let index = 0; index < group; index += 1) {
+        cells.push(rect(x, 200, 21, 23));
+        x += 21;
+      }
+      cells.push(rect(x, 200, 11, 23));
+      x += 11;
+    }
+    cells.pop();
+    const boxes = detectPageAnswerBoxes({ text: [word("Date of birth", 100, 190, 50)], rects: cells });
+    expect(boxes.filter(box => box.kind === "comb").map(box => box.cells)).toEqual([2, 2, 4]);
+    const pair = detectPageAnswerBoxes({ text: [], rects: [rect(286, 300, 14, 23), rect(300, 300, 21, 23), rect(321, 300, 21, 23)] });
+    expect(pair.filter(box => box.kind === "comb")).toEqual([]);
+  });
+
+  it("does not read a leader running from a question to its line number in the next box as an answer line", () => {
+    const boxes = detectPageAnswerBoxes({
+      text: [word("Rents received", 60, 241, 60), word("3", 215, 241, 5)],
+      segments: [h(123, 196, 248)],
+    });
+    expect(boxes.filter(box => box.line)).toEqual([]);
+  });
+});
+
+describe("dotted lines and unruled spaces", () => {
+  it("reads a run of printed dots as an answer line, joining its pieces and taking the phrase around it", () => {
+    const text = [word("on", 25, 289, 11), word("the", 39, 289, 14), word("(date", 56, 289, 20), word("of", 78, 289, 8), word("birth)", 88, 289, 22),
+      word(".".repeat(50), 120, 289, 150), word(".".repeat(20), 270, 289, 60)];
+    const boxes = detectPageAnswerBoxes({ text });
+    expect(boxes).toEqual([expect.objectContaining({ kind: "date", line: true, source: "dotted", x: 120, width: 210 })]);
+    expect(boxes[0].label).toContain("on the (date of birth)");
+  });
+
+  it("takes a caption after a dotted line, and leaves dots that lead to a line number", () => {
+    const signed = detectPageAnswerBoxes({ text: [word(".".repeat(40), 300, 610, 170), word("Signature", 472, 610, 34), word("of", 508, 610, 7), word("Declarant", 517, 610, 33)] });
+    expect(signed).toEqual([expect.objectContaining({ kind: "signature", source: "dotted" })]);
+    const leader = detectPageAnswerBoxes({ text: [word("Total income", 60, 300, 50), word(".".repeat(30), 112, 300, 100), word("7", 220, 300, 5)] });
+    expect(leader).toEqual([]);
+  });
+
+  it("offers the space after a short label ending in a colon when nothing is printed or ruled there", () => {
+    const boxes = detectPageAnswerBoxes({
+      text: [word("Marriage", 50, 460, 32), word("Certificate", 84, 460, 40), word("No.:", 126, 460, 16), word("Date of Marriage:", 340, 460, 70),
+        word("Spouse's details", 50, 500, 60)],
+      pageWidth: 612,
+    });
+    const spaces = boxes.filter(box => box.source === "unruled_space");
+    expect(spaces.map(box => [box.label, box.kind])).toEqual([["Marriage Certificate No", "text"], ["Date of Marriage", "date"]]);
+    expect(spaces[0].x).toBeGreaterThan(142);
+    expect(spaces[0].x + spaces[0].width).toBeLessThan(340);
+  });
+});

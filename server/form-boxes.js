@@ -18,7 +18,7 @@ const TOLERANCE = 1.5;
 const MIN_LINE = 24;
 const MIN_SHORT_LINE = 9;
 const CHECKBOX_MIN = 4;
-const CHECKBOX_MAX = 22;
+const CHECKBOX_MAX = 24;
 const COMB_CELL_MAX = 26;
 const ANSWER_LINE_HEIGHT = 12;
 const LABEL_LEFT_REACH = 180;
@@ -385,7 +385,8 @@ export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], ra
     // the header asks for one.
     const column = headerLabels.get(cell);
     // A narrow column headed Yes, No or "check" is ticked.
-    if (label === null && column !== undefined && cell.width <= 60 && TICK_HEADER.test(column.split(" / ").at(-1))) {
+    if (label === null && column !== undefined && cell.width <= 60
+      && (TICK_HEADER.test(column.split(" / ").at(-1)) || /\b(?:check|tick)\b/i.test(column))) {
       boxes.push({ kind: "checkbox", ...cell, label: column, source: "table_cell" });
       continue;
     }
@@ -521,7 +522,52 @@ export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], ra
     }
   }
 
-  return dropOfficialUse(dedupe(joinDotted(boxes, words)), words);
+  return dropOfficialUse(dedupe([...joinDotted(boxes, words), ...unruledSpaces(boxes, words, rules, pageWidth)]), words);
+}
+
+// A short label ending in ":" or "▶" with nothing after it on its line, no
+// rule or box there, and room below, leaves the rest of the line to write on.
+function unruledSpaces(boxes, words, rules, pageWidth) {
+  if (pageWidth === null) return [];
+  // The space runs to the page's printed right edge.
+  const right = Math.max(...words.map(item => item.x + item.width), ...rules.horizontal.map(rule => rule.to), pageWidth * 0.9);
+  const found = [];
+  const lines = [];
+  for (const item of [...words].sort((left, right) => left.y - right.y || left.x - right.x)) {
+    const line = lines.find(group => Math.abs(group[0].y + group[0].height - (item.y + item.height)) <= 2);
+    if (line) line.push(item);
+    else lines.push([item]);
+  }
+  for (const line of lines) {
+    line.sort((left, right) => left.x - right.x);
+    // Phrases: words closer than a few points belong together.
+    const phrases = [];
+    for (const item of line) {
+      const last = phrases.at(-1);
+      if (last && item.x - (last.at(-1).x + last.at(-1).width) <= Math.max(6, item.height * 0.6)) last.push(item);
+      else phrases.push([item]);
+    }
+    phrases.forEach((phrase, index) => {
+      const raw = phrase.map(item => item.text).join(" ").trim();
+      if (!/[:\u25b6\u25ba]\s*$/u.test(raw) || raw.length > 40 || raw.split(/\s+/).length > 6) return;
+      const text = cleanLabel(raw.replace(/[\u25b6\u25ba]\s*$/u, ""));
+      const end = phrase.at(-1).x + phrase.at(-1).width;
+      const next = phrases[index + 1];
+      const to = next ? next[0].x - 4 : right;
+      if (to - end < 100) return;
+      const baseline = phrase.at(-1).y + phrase.at(-1).height;
+      const height = Math.max(12, phrase.at(-1).height + 4);
+      const box = { x: end + 4, y: baseline + 2 - height, width: to - end - 4, height };
+      // Nothing printed just below, inside the space, within a line's height.
+      const crowded = words.some(item => overlapX(item, box) > 0 && item.y > baseline && item.y - baseline < 8);
+      const ruled = rules.horizontal.some(rule => overlapX({ x: rule.from, width: rule.to - rule.from }, box) > box.width * 0.3
+        && rule.pos >= box.y - 2 && rule.pos <= baseline + 6);
+      const taken = boxes.some(other => intersectionArea(other, box) > 0.2 * area(box));
+      if (crowded || ruled || taken) return;
+      found.push({ kind: kindFor(text, "text"), ...box, label: text, source: "unruled_space" });
+    });
+  }
+  return found;
 }
 
 // PDF.js returns a long run of dots in pieces; pieces that touch on one
@@ -583,8 +629,10 @@ function joinDotted(boxes, words) {
 const TICK_HEADER = /^(?:\(?[a-z]\)\s*)?(?:yes|no|check\b.*|tick\b.*|x)$/i;
 const LINE_NUMBER = /^\(?\d{1,2}[a-z]?(?:\(\d\))?\)?$/;
 function readTables(answerCells, rules, words) {
-  const sameColumn = (upper, lower) => Math.abs(upper.x - lower.x) <= 2
-    && Math.abs(upper.x + upper.width - (lower.x + lower.width)) <= 2;
+  // Cells in one column share their right edge; a row marker printed at a
+  // column's open left end can push one cell's left edge in.
+  const sameColumn = (upper, lower) => Math.abs(upper.x + upper.width - (lower.x + lower.width)) <= 2
+    && Math.abs(upper.x - lower.x) <= Math.min(16, Math.min(upper.width, lower.width) * 0.3);
   const touchesBelow = (upper, lower) => Math.abs(lower.y - (upper.y + upper.height)) <= 2;
   const under = (outer, inner) => inner.x >= outer.x - 2 && inner.x + inner.width <= outer.x + outer.width + 2;
   for (const entry of answerCells) {
@@ -690,8 +738,14 @@ function readTables(answerCells, rules, words) {
       changed = true;
       // A header drawn without a rule above the first row holds that row: the
       // room left under its label is as tall as the rows below it.
+      // The row is marked like the rows below it, by a letter or number
+      // printed level with it, left of the table.
       const rowHeight = median(column.map(other => other.frame.height));
-      if (entry.cell !== entry.frame && entry.cell.height >= rowHeight * 0.8 && entry.cell.height <= rowHeight * 1.5) {
+      const room = entry.cell;
+      const marked = words.some(item => item.x + item.width <= room.x + 1
+        && item.y + item.height / 2 >= room.y && item.y + item.height / 2 <= room.y + room.height
+        && /^(?:\d{1,2}[a-z]?|[A-Z])$/.test(item.text.trim()));
+      if (room !== entry.frame && marked && room.height >= rowHeight * 0.8 && room.height <= rowHeight * 1.5) {
         entry.headerRow = true;
       }
     }
@@ -747,20 +801,24 @@ function checkboxLabel(box, words) {
 }
 
 // Confidence: the share of boxes of each kind of evidence (labelled or not)
-// that matched a hand-annotated box of the same kind on the six tuning forms,
-// smoothed as (matched + 1) / (found + 2) and capped at 0.95. It ranks boxes;
-// it is not a probability for a new form, and on the four held-out forms the
-// same kinds scored lower (recorded in test/fixtures/eval/flat-forms). Kinds
-// never seen on the tuning forms get 0.5, meaning unmeasured.
+// that matched a hand-annotated box of the same kind on the eleven tuning
+// forms, smoothed as (matched + 1) / (found + 2) and capped at 0.95. It ranks
+// boxes; it is not a probability for a new form, and on held-out forms the
+// same kinds have scored lower (recorded in test/fixtures/eval/flat-forms).
+// Kinds never seen on the tuning forms (bracket checkboxes, unruled spaces
+// after a label) get 0.5, meaning unmeasured.
 const CONFIDENCE = {
-  ruled_cells: [0.95, 0.95],
-  ruled_square: [0.93, 0.6],
+  ruled_cells: [0.95, 0.91],
+  ruled_square: [0.93, 0.5],
   checkbox_glyph: [0.95, 0.95],
   checkbox_brackets: [0.5, 0.5],
-  ruled_cell: [0.71, 0.75],
-  ruled_cell_with_label: [0.62, 0.62],
+  table_cell: [0.91, 0.91],
+  ruled_cell: [0.69, 0.58],
+  ruled_cell_with_label: [0.59, 0.59],
   underscores: [0.57, 0.8],
-  answer_line: [0.75, 0.33],
+  dotted: [0.84, 0.67],
+  answer_line: [0.66, 0.33],
+  unruled_space: [0.5, 0.5],
 };
 
 export function boxConfidence(box) {
@@ -768,7 +826,7 @@ export function boxConfidence(box) {
   return box.label ? labelled : unlabelled;
 }
 
-const PRIORITY = { dotted: 2, ruled_cells: 6, ruled_square: 5, ruled_cell_with_label: 5, table_cell: 5, ruled_cell: 4, checkbox_glyph: 4, checkbox_brackets: 4, answer_line: 3, underscores: 2 };
+const PRIORITY = { unruled_space: 1, dotted: 2, ruled_cells: 6, ruled_square: 5, ruled_cell_with_label: 5, table_cell: 5, ruled_cell: 4, checkbox_glyph: 4, checkbox_brackets: 4, answer_line: 3, underscores: 2 };
 
 function dedupe(boxes) {
   const ordered = [...boxes].sort((left, right) => (PRIORITY[right.source] ?? 0) - (PRIORITY[left.source] ?? 0));
