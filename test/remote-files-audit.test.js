@@ -50,6 +50,12 @@ describe("files audit (temporary production retention check)", () => {
     }
     const leap = Date.parse("2028-02-28T23:00:00Z");
     expect(auditWindowOpen("2028-02-29T01:00Z", leap)).toBe(true);
+    // Date.parse alone would accept these (they roll over to a time inside the window); only the calendar check refuses them.
+    const nov = Date.parse("2026-11-30T22:00:00Z");
+    expect(Number.isFinite(Date.parse("2026-11-31T00:00Z"))).toBe(true);
+    expect(auditWindowOpen("2026-11-31T00:00Z", nov)).toBe(false);
+    expect(auditWindowOpen("2026-11-30T24:00Z", nov)).toBe(false);
+    expect(auditWindowOpen("2026-12-01T00:00Z", nov)).toBe(true);
   });
 
   it("answers 404 outside production, without the window, without a bucket or without the cron secret, and lists nothing", async () => {
@@ -81,6 +87,7 @@ describe("files audit (temporary production retention check)", () => {
     }
     const post = await handleAuditRequest(get(undefined, "POST"), { store, env: open, now: NOW });
     expect(post.status).toBe(404);
+    expect(await post.json()).toEqual({ error: "not_found" });
     expect(store.calls).toEqual([]);
   });
 
