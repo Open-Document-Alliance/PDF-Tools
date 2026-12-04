@@ -1,6 +1,6 @@
 # Hosted file uploads and downloads (MCP Files extension)
 
-Status: approved in principle, 2026-11-25. Mat approved Files and the retention wording (decision 2). Production stays off until the storage account exists, the host is approved, and the gates below pass. The implementation behind the flag can proceed on previews.
+Status: approved 2026-11-25 (Mat approved Files and the retention wording, decision 2). Enabled in production in December 2026, after the storage account existed, the host was approved and the gates below passed. The "Until production is switched on" notes below record how the rollout was staged.
 
 Sources: Anthropic's connector guide (https://claude.com/docs/connectors/building/files, beta) and the draft extension spec (modelcontextprotocol/experimental-ext-file-uploads, `specification/draft/file-uploads.md`). Both may change.
 

@@ -15,7 +15,7 @@ forms, and the difference matters:
 | | Where it runs | What it can reach | What it keeps |
 |---|---|---|---|
 | **Desktop extension** ([.mcpb](https://github.com/Open-Document-Alliance/PDF-Tools/releases/latest)) | On your own computer | Folders you have allowed | Your files stay yours; saved profiles and signatures live on your machine |
-| **Remote MCP** (this page) | On a server | Only the document sent with each request | Nothing from attachments, URLs or inline PDFs; file transfers are held up to 2 hours, then deleted |
+| **Remote MCP** (this page) | On a server | Only the document sent with each request | Nothing from attachments, URLs or inline PDFs; uploaded files and download copies are held up to 2 hours, then deleted |
 
 If you want PDF Tools to work on files already on your computer, use the desktop
 extension. The remote endpoint exists for agents that have no access to your
@@ -54,7 +54,8 @@ submission; see
 
 Single-document tools accept one input: a real host-provided `file` attachment
 descriptor, an authorized `pdf_url`, actual inline `pdf_base64` bytes, or, for a
-host that supports file transfers, an `upload`.
+host that uploads files through a file transfer (see File transfers below), an
+`upload`.
 `merge_pdfs` accepts a `files` array of real attachment descriptors. A filename
 or digest alone is not file access; the host must supply the bytes or a usable
 download URL. Never publish a private document just to make its URL accessible.
@@ -69,10 +70,10 @@ New document results default to inline base64 for machine clients. With
 `output_mode: "download"`, bytes are in widget metadata rather than the model
 response, and compatible hosts can show a user-initiated download card. The
 user must actually receive and reopen the file; a card or digest alone is not
-successful download proof. When the host supports file transfers, a returned
-PDF comes back as a file transfer download instead, whatever `output_mode` says.
-The hosted edition has no local-folder access,
-full desktop viewer, saved extraction workspace, profiles or Lumin signing.
+successful download proof. When the host accepts file transfer downloads, a
+returned PDF comes back as a file transfer download instead, whatever
+`output_mode` says. The hosted edition has no local-folder access, full desktop
+viewer, saved extraction workspace, profiles or Lumin signing.
 
 ## File transfers
 
@@ -121,6 +122,7 @@ own machine.
 | Document fetched from a URL | 25 MB |
 | Document sent inline (`pdf_base64`) | 3 MB |
 | Document uploaded through a file transfer | 25 MB, one PDF per call |
+| New upload targets | Rate limited across the service; over the limit a call gets `UPLOAD_RATE_LIMITED`, and if the limit cannot be checked, `UPLOAD_UNAVAILABLE`. Either way, a URL or inline PDF still works |
 | Maximum pages | 200 |
 | Merge input count | 2 to 5 PDFs |
 | Combined merge input | 25 MB and 200 pages across all inputs |
@@ -141,7 +143,8 @@ fail on the way out even when the input arrived by URL.
 
 Three ways around it, in order of preference: pass a URL, which this service
 fetches itself; upload the PDF through a file transfer, where the host supports
-it; or run PDF Tools on the machine that holds the file. The
+it; or run PDF Tools on the machine that holds the file. The first two lift the
+limit on what you send; the returned copy stays limited to 3 MB. The
 local PDF Tools server (Claude plugin or desktop app) has no such ceiling
 because nothing crosses a network.
 
@@ -172,8 +175,9 @@ A second endpoint, `https://mcp.opendocuments.ai/mcp/sign`, lets a person send a
 ## Fair use
 
 The endpoint is unauthenticated and free. Please keep automated use
-proportionate. Persistent abuse is answered with rate limits, and if that proves
-insufficient the service will require a key.
+proportionate. New file transfer uploads are always rate limited (see Limits and
+refusals). Persistent abuse is answered with further rate limits, and if that
+proves insufficient the service will require a key.
 
 ## Terms and privacy
 
