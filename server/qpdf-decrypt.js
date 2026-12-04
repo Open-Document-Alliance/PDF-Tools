@@ -290,6 +290,11 @@ export const ENCRYPTED_READ_OPERATIONS = Object.freeze({
   extract_to_csv: Object.freeze({
     activity: "extract its form data to a CSV file",
   }),
+  // Reads only page geometry (each page's MediaBox) from the plaintext, so
+  // boxes found on an encrypted page map to the right place.
+  detect_form_boxes: Object.freeze({
+    activity: "read its page geometry to place answer boxes",
+  }),
 });
 
 /**

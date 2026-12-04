@@ -2167,9 +2167,10 @@ export const TOOL_SUCCESS_OUTPUT_SCHEMAS = Object.freeze({
       page: integer,
       text_items: integer,
       rules: integer,
-      raster: enumString(["used", "unavailable"]),
+      raster: enumString(["used", "unavailable", "page_too_large", "skipped"]),
+      evidence_truncated: boolean,
       boxes: integer,
-      evidence: enumString(["text_and_rules", "no_text", "none"]),
+      evidence: enumString(["text_and_rules", "no_text", "no_upright_text", "none", "geometry_unavailable"]),
     })),
     boxes: arrayOf(object({
       id: string,
@@ -2189,6 +2190,7 @@ export const TOOL_SUCCESS_OUTPUT_SCHEMAS = Object.freeze({
         valign: enumString(["middle", "baseline"]),
         comb: integer,
         mark: { const: "tick" },
+        rotate: { type: "integer", enum: [90, 180, 270] },
       }, []),
     }, ["id", "page", "kind", "label", "x", "y", "width", "height", "source", "confidence", "suggested"])),
     page_geometry: arrayOf(object({

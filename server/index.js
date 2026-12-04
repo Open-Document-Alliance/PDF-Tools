@@ -5088,6 +5088,7 @@ async function listTools(request) {
                   valign: { type: "string", enum: ["middle", "top", "bottom", "baseline"], description: "text and date: vertical alignment (default middle). baseline puts the text's baseline just above the box's bottom edge, for answers written on a printed line (descenders may cross the line)." },
                   comb: { type: "integer", minimum: 2, maximum: FLAT_FORM_MAX_COMB_CELLS, description: "text and date: the box is a row of this many equal cells, one character per cell, each centred in its cell." },
                   mark: { type: "string", enum: ["tick", "cross", "fill", "circle"], description: "mark only: tick (default), cross, a filled square, or an ellipse around the box for 'circle one' answers." },
+                  rotate: { type: "integer", enum: [0, 90, 180, 270], description: "Turn the content to read upright on a page displayed rotated this far (its /Rotate) when the form's own print reads upright as displayed. Default 0. detect_form_boxes suggests it." },
                 },
                 required: ["kind", "page", "x", "y", "width", "height"],
               },
@@ -8487,8 +8488,13 @@ async function handleToolCall(request) {
           options: { max_pages: maxPages },
         });
         const byKind = result.boxes.reduce((counts, box) => ({ ...counts, [box.kind]: (counts[box.kind] ?? 0) + 1 }), {});
-        const noEvidence = result.pages.filter(page => page.evidence !== "text_and_rules").map(page => page.page);
-        const rasterMissing = result.pages.some(page => page.raster === "unavailable");
+        const pagesWith = state => result.pages.filter(page => page.evidence === state).map(page => page.page);
+        const scanned = [...pagesWith("none"), ...pagesWith("no_text")];
+        const sideways = pagesWith("no_upright_text");
+        const noGeometry = pagesWith("geometry_unavailable");
+        const truncated = result.pages.filter(page => page.evidence_truncated).map(page => page.page);
+        const rasterMissing = result.pages.some(page => page.raster === "unavailable" || page.raster === "page_too_large");
+        const listPages = list => `page${list.length === 1 ? "" : "s"} ${list.join(", ")}`;
         const lines = result.boxes.slice(0, 60).map(box =>
           `  ${box.id} ${box.kind}${box.cells ? ` (${box.cells} cells)` : ""} ${JSON.stringify(box.label)} at (${box.x}, ${box.y}) ${box.width}x${box.height}, confidence ${box.confidence}`);
         return {
@@ -8499,9 +8505,14 @@ async function handleToolCall(request) {
               (result.boxes.length ? ` (${Object.entries(byKind).map(([kind, count]) => `${count} ${kind}`).join(", ")}).` : ".") +
               (lines.length ? `\n${lines.join("\n")}` : "") +
               (result.boxes.length > 60 ? `\n  ... ${result.boxes.length - 60} more in structuredContent.boxes` : "") +
-              (noEvidence.length ? `\nNo text layer on page${noEvidence.length === 1 ? "" : "s"} ${noEvidence.join(", ")}: it looks scanned, so no boxes are returned there (they could not be labelled). Render it and place items by eye.` : "") +
-              (rasterMissing ? "\nBoxes painted as images could not be checked here (no native renderer), so some may be missing." : "") +
-              "\nThese are candidates, not certainties: render the page (render_pdf_page) and check them before filling, especially any with confidence below 0.8. Pass each confirmed box's x, y, width and height to fill_flat_form with its suggested settings."
+              (scanned.length ? `\nNo text layer on ${listPages(scanned)}: it looks scanned, so no boxes are returned there (they could not be labelled). Render it and place items by eye.` : "") +
+              (sideways.length ? `\nThe text on ${listPages(sideways)} runs sideways in both the page's own and its displayed orientation, so no boxes are returned there. Render it and place items by eye.` : "") +
+              (noGeometry.length ? `\nThe page geometry of ${listPages(noGeometry)} could not be read (an encrypted file this server could not decrypt), so no boxes are returned there rather than at a guessed position.` : "") +
+              (truncated.length ? `\n${listPages(truncated)} printed more lines and boxes than are read (512 boxes, 1,024 lines a page), so boxes there may be missing.` : "") +
+              (rasterMissing ? "\nBoxes painted as images could not be checked on every page (no native renderer, or a page too large to render), so some may be missing." : "") +
+              (result.boxes.length
+                ? "\nThese are candidates, not certainties: render the page (render_pdf_page) and check them before filling, especially any with lower confidence. Pass each confirmed box's x, y, width and height to fill_flat_form with its suggested settings, including any rotate."
+                : "")
           }],
           structuredContent: { pdf_path: resolvedPath, ...result },
         };

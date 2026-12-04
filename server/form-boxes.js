@@ -152,7 +152,7 @@ function textInside(box, text) {
 }
 
 function cleanLabel(value) {
-  return value.replace(/\s+/g, " ").replace(/[_.\s:]+$/u, "").replace(/^[\s:]+/, "").trim().slice(0, 120);
+  return value.replace(/[\u0000-\u001f\u007f-\u009f]/gu, " ").replace(/\s+/g, " ").replace(/[_.\s:]+$/u, "").replace(/^[\s:]+/, "").trim().slice(0, 120);
 }
 
 // Nearest text that names a box: inside its top-left, to its left on the same
@@ -431,7 +431,12 @@ export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], ra
     }
   }
 
-  return dropOfficialUse(dedupe(boxes), words);
+  // An underscore blank placed by average character width yields to the
+  // measured rule a render shows on the same baseline.
+  const measured = boxes.filter(box => box.source === "answer_line");
+  const kept = boxes.filter(box => box.source !== "underscores" || !measured.some(line =>
+    overlapX(line, box) > 0 && Math.abs(line.y + line.height - (box.y + box.height)) <= 4));
+  return dropOfficialUse(dedupe(kept), words);
 }
 
 function median(values) {

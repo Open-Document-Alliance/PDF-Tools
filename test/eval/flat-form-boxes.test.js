@@ -57,7 +57,11 @@ describe("detect_form_boxes on the public flat-form set", () => {
       const truth = JSON.parse(await fs.readFile(path.join(SET_ROOT, "truth", form.truth), "utf8"));
       const result = results.get(form.file);
       expect(result.isError, form.file).toBeFalsy();
-      const found = result.structuredContent.boxes.filter(box => truth.pages_annotated.includes(box.page));
+      // Pages with nothing to fill are scored too: every box found there is
+      // a false one. Pages left unannotated (beyond the protocol's two-page
+      // cap) have no truth and are not scored.
+      const scoredPages = [...truth.pages_annotated, ...(truth.pages_without_answers ?? [])];
+      const found = result.structuredContent.boxes.filter(box => scoredPages.includes(box.page));
       scored.push(matchBoxes(truth.boxes, found));
     }
     return precisionRecall(scored);

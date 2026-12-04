@@ -1571,5 +1571,10 @@
    "width": 3.5,
    "height": 3.5
   }
+ ],
+ "pages_without_answers": [
+  2,
+  3,
+  4
  ]
 }
