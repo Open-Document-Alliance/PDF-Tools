@@ -8,20 +8,27 @@
 //
 // Shared by the local PDF.js worker and the hosted service.
 
+// How much printed evidence one page may give detect_form_boxes: more than
+// layout extraction keeps, because dense forms (a grid of comb cells, a long
+// table) print more boxes than that, and a box cut off by the cap is a box
+// the detector never sees. Measured to keep a page within budget (see
+// test/form-boxes-scale.test.js).
+export const FORM_BOX_EVIDENCE_LIMITS = Object.freeze({ rectLimit: 4096, segmentLimit: 8192 });
 const TOLERANCE = 1.5;
 const MIN_LINE = 24;
 const MIN_SHORT_LINE = 9;
 const CHECKBOX_MIN = 4;
-const CHECKBOX_MAX = 22;
+const CHECKBOX_MAX = 24;
 const COMB_CELL_MAX = 26;
 const ANSWER_LINE_HEIGHT = 12;
 const LABEL_LEFT_REACH = 180;
 const OFFICIAL_USE = /\b(official use|office use|for (?:irs|hmrc|agency|office|official|department|staff)\b[^.]{0,20}\buse|staff only|do not write|leave blank)\b/i;
-const DATE_LABEL = /\b(date|dated|dob|d\.o\.b|dd\s*[/.-]?\s*mm|mm\s*[/.-]?\s*dd|yyyy|fecha|dyddiad|datum)\b/i;
+const DATE_LABEL = /\b(date|dated|day|month|year|dob|d\.o\.b|dd\s*[/.-]?\s*mm|mm\s*[/.-]?\s*dd|yyyy|fecha|dyddiad|datum)\b/i;
 const SIGNATURE_LABEL = /\b(signature|sign here|signed|signer|firma|llofnod|unterschrift)\b/i;
-// Underscore blanks: matching them and splitting a run of text at them must
-// use the same pattern, or the words between blanks shift.
-const BLANK_RUN = /_{3,}/g;
+// Blanks printed as text (underscores, rows of dots): matching them and
+// splitting a run of text at them must use the same pattern, or the words
+// between blanks shift.
+const BLANK_RUN = /_{3,}|[.\u2024\u00b7]{6,}|\u2026{2,}/gu;
 const CHECKBOX_GLYPHS = /[☐□❏❑▢⬜❒]/u;
 
 const round = value => Math.round(value * 10) / 10;
@@ -148,6 +155,31 @@ const contains = (box, item, slack = 0.5) => item.x >= box.x - slack && item.y >
 const overlapX = (left, right) => Math.max(0, Math.min(left.x + left.width, right.x + right.width) - Math.max(left.x, right.x));
 const overlapY = (left, right) => Math.max(0, Math.min(left.y + left.height, right.y + right.height) - Math.max(left.y, right.y));
 const intersectionArea = (left, right) => overlapX(left, right) * overlapY(left, right);
+
+// Boxes bucketed on a coarse grid, so "which boxes touch this one" costs the
+// boxes nearby rather than every box on the page: a dense page has thousands.
+function spatialIndex(boxes, tile = 24) {
+  const buckets = new Map();
+  const span = (from, size) => [Math.floor(from / tile), Math.floor((from + size) / tile)];
+  for (const box of boxes) {
+    const [x0, x1] = span(box.x, box.width);
+    const [y0, y1] = span(box.y, box.height);
+    for (let x = x0; x <= x1; x += 1) for (let y = y0; y <= y1; y += 1) {
+      const key = `${x},${y}`;
+      if (!buckets.has(key)) buckets.set(key, []);
+      buckets.get(key).push(box);
+    }
+  }
+  return box => {
+    const found = new Set();
+    const [x0, x1] = span(box.x, box.width);
+    const [y0, y1] = span(box.y, box.height);
+    for (let x = x0; x <= x1; x += 1) for (let y = y0; y <= y1; y += 1) {
+      for (const other of buckets.get(`${x},${y}`) ?? []) found.add(other);
+    }
+    return [...found];
+  };
+}
 const area = box => box.width * box.height;
 
 function textInside(box, text) {
@@ -205,14 +237,29 @@ function groupCombs(cells) {
   for (const row of byRow.values()) {
     row.sort((left, right) => left.x - right.x);
     let run = [row[0]];
+    // A run of touching cells may hold narrower separators (a shaded cell
+    // between day, month and year): each stretch of like-sized cells between
+    // them is a comb of its own.
     const flush = () => {
-      if (run.length >= 2) {
-        const widths = run.map(cell => cell.width);
-        const average = widths.reduce((sum, width) => sum + width, 0) / widths.length;
-        if (widths.every(width => Math.abs(width - average) <= Math.max(1.5, average * 0.2))) {
-          combs.push(run);
-          for (const cell of run) grouped.add(cell);
+      const like = (left, right) => Math.abs(left.width - right.width) <= Math.max(1.5, Math.max(left.width, right.width) * 0.2);
+      const stretches = [];
+      let stretch = [];
+      for (const cell of run) {
+        if (stretch.length > 0 && !like(stretch[0], cell)) {
+          stretches.push(stretch);
+          stretch = [];
         }
+        stretch.push(cell);
+      }
+      stretches.push(stretch);
+      // Two cells make a comb when they are the whole run, or one of several
+      // groups split by separators (DD | MM | YYYY); a pair cut from a longer
+      // run of other cells is two separate answers.
+      const groups = stretches.filter(part => part.length >= 2);
+      for (const part of groups) {
+        if (part.length === 2 && stretches.length > 1 && groups.length < 2) continue;
+        combs.push(part);
+        for (const cell of part) grouped.add(cell);
       }
     };
     for (let index = 1; index < row.length; index += 1) {
@@ -263,18 +310,26 @@ export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], ra
   // sections; one spanning the page is a border.
   const headings = words.filter(item => item.height >= bodySize * 1.3);
   rules.horizontal = rules.horizontal.filter(rule => {
-    if (pageWidth !== null && rule.from <= pageWidth * 0.04 && rule.to >= pageWidth * 0.96) return false;
+    // A rule across the whole page is a border, unless verticals meet or
+    // cross it (rows of cells drawn edge to edge).
+    if (pageWidth !== null && rule.from <= pageWidth * 0.04 && rule.to >= pageWidth * 0.96) {
+      const hanging = rules.vertical.filter(other => other.pos > rule.from && other.pos < rule.to
+        && other.from <= rule.pos + 2 * TOLERANCE && other.to >= rule.pos - 2 * TOLERANCE).length;
+      if (hanging < 3) return false;
+    }
     return !headings.some(item => overlapX(item, { x: rule.from, width: rule.to - rule.from }) > 0
       && ((item.y >= rule.pos - 1 && item.y - rule.pos <= 10) || (rule.pos >= item.y + item.height - 1 && rule.pos - (item.y + item.height) <= 6)));
   });
   const closed = findCells(rules);
   // Open rows count only where no closed cell already covers them.
-  const cells = [...closed, ...findBands(rules).filter(band => !closed.some(cell => intersectionArea(cell, band) > 0.5 * area(band)
+  const closedNear = spatialIndex(closed);
+  const cells = [...closed, ...findBands(rules).filter(band => !closedNear(band).some(cell => intersectionArea(cell, band) > 0.5 * area(band)
     || intersectionArea(cell, band) > 0.5 * area(cell)))];
+  const cellsNear = spatialIndex(cells);
   const boxes = [];
 
   // Cells: drop frames that enclose other cells, and cells full of print.
-  const innermost = cells.filter(cell => !cells.some(other => other !== cell
+  const innermost = cells.filter(cell => !cellsNear(cell).some(other => other !== cell
     && contains(cell, other, 0.5) && area(other) < area(cell) * 0.95));
   const answerCells = [];
   for (const cell of innermost) {
@@ -314,6 +369,7 @@ export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], ra
       });
     }
   }
+  const headerLabels = readTables(answerCells, rules, words);
   const smallEmpty = answerCells.filter(({ cell, label }) => label === null && cell.width <= COMB_CELL_MAX && cell.height <= 30);
   const { combs, grouped } = groupCombs(smallEmpty.map(({ cell }) => cell));
   for (const run of combs) {
@@ -321,8 +377,8 @@ export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], ra
     const label = labelFor(box, words);
     boxes.push({ kind: "comb", ...box, cells: run.length, label, source: "ruled_cells" });
   }
-  for (const { cell, label, hint } of answerCells) {
-    if (grouped.has(cell)) continue;
+  for (const { cell, label, hint, header, headerRow, lineNumber } of answerCells) {
+    if (grouped.has(cell) || (header && !headerRow) || lineNumber) continue;
     // A lone character in a small cell outside a comb is printed (a line
     // number), so the cell is not an answer.
     if (hint) continue;
@@ -333,8 +389,18 @@ export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], ra
       continue;
     }
     if (cell.height < 7 || cell.width < 14) continue;
-    const name = label ?? labelFor(cell, words);
-    boxes.push({ kind: kindFor(name, "text"), ...cell, label: name, source: label === null ? "ruled_cell" : "ruled_cell_with_label" });
+    // A table cell takes its column's header as its label, and is a date when
+    // the header asks for one.
+    const column = headerLabels.get(cell);
+    // A narrow column headed Yes, No or "check" is ticked.
+    if (label === null && column !== undefined && cell.width <= 60
+      && (TICK_HEADER.test(column.split(" / ").at(-1)) || /\b(?:check|tick)\b/i.test(column))) {
+      boxes.push({ kind: "checkbox", ...cell, label: column, source: "table_cell" });
+      continue;
+    }
+    const name = label ?? column ?? labelFor(cell, words);
+    const source = headerRow ? "table_cell" : label !== null ? "ruled_cell_with_label" : column !== undefined ? "table_cell" : "ruled_cell";
+    boxes.push({ kind: kindFor(name, "text"), ...cell, label: name, source });
   }
 
   // Answer lines: horizontal rules that are not a cell edge and have no print
@@ -372,7 +438,10 @@ export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], ra
     // A leader runs from a question to its line number ("5", "6a", ©); the
     // answer goes after the number, not on the leader.
     if (length >= MIN_LINE) {
-      const ending = words.find(item => item.x >= rule.to - 1 && item.x - rule.to <= 6
+      // Right after a question, the number may sit inside the next box.
+      const afterText = words.some(item => item.x + item.width <= rule.from + 3 && rule.from - (item.x + item.width) <= 12
+        && item.y + item.height >= rule.pos - 10 && item.y <= rule.pos);
+      const ending = words.find(item => item.x >= rule.to - 1 && item.x - rule.to <= (afterText ? 24 : 6)
         && item.y + item.height >= rule.pos - 8 && item.y <= rule.pos + 2
         && /^(?:\d{1,2}[a-z]?|[A-Za-z]|[\u00a9\u25b6\u25ba\u2192\u2794>])$/u.test(item.text.trim()));
       if (ending) continue;
@@ -408,7 +477,8 @@ export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], ra
     // previous blank ("Signature ____ Date ____"), or, when the run starts
     // with a blank and ends with words, those up to the next one ("____ Yes
     // ____ No"). A blank whose own words are only punctuation ("___/___",
-    // "( ____ ) ____ - ____") continues the blank before it.
+    // "( ____ ) ____ - ____") continues the blank before it. Rows of dots
+    // are blanks too.
     const blanks = [...item.text.matchAll(BLANK_RUN)];
     const between = item.text.split(BLANK_RUN);
     const trailing = between.length > 1 && cleanLabel(between[0]) === "" && cleanLabel(between.at(-1)) !== "";
@@ -416,6 +486,7 @@ export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], ra
     let blankIndex = -1;
     for (const match of blanks) {
       blankIndex += 1;
+      const dotted = match[0][0] !== "_";
       const start = [...item.text.slice(0, match.index)].length;
       const box = {
         x: item.x + start * perCharacter,
@@ -437,15 +508,25 @@ export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], ra
         box.width = measuredRule.to - measuredRule.from;
       }
       if (box.width < 12) continue;
+      // Dots that run up to a line number or a box lead the eye there; the
+      // answer goes in the box.
+      if (dotted) {
+        const end = box.x + box.width;
+        const leadsTo = words.some(other => other !== item && other.x >= end - 1 && other.x - end <= 24
+          && Math.abs(other.y + other.height - baselineY) <= 4 && LINE_NUMBER.test(other.text.trim()))
+          || rules.vertical.some(rule => Math.abs(rule.pos - end) <= 6 && rule.from <= baselineY - 4 && rule.to >= baselineY - 2);
+        if (leadsTo) continue;
+      }
+      const source = dotted ? "dotted" : "underscores";
       const ownWords = trailing ? between[blankIndex + 1] : between[blankIndex];
       const wordless = ownWords.trim() !== "" && !/[\p{L}\p{N}]/u.test(ownWords);
       // An opening bracket or dash before a blank belongs to the blank.
       const own = cleanLabel(ownWords.replace(/[\s([{\-\u2013]+$/u, ""));
       const blank = wordless && previous
-        ? { kind: previous.kind, ...box, label: previous.label, line: true, source: "underscores" }
+        ? { kind: previous.kind, ...box, label: previous.label, line: true, source }
         : (() => {
           const label = (wordless ? "" : own) || labelFor(box, words.filter(other => other !== item), { line: true });
-          return { kind: kindFor(label, "text"), ...box, label, line: true, source: "underscores" };
+          return { kind: kindFor(label, "text"), ...box, label, line: true, source };
         })();
       boxes.push(blank);
       previous = blank;
@@ -471,7 +552,261 @@ export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], ra
     }
   }
 
-  return dropOfficialUse(dedupe(boxes), words);
+  return dropOfficialUse(dedupe([...joinDotted(boxes, words), ...unruledSpaces(boxes, words, rules, pageWidth)]), words);
+}
+
+// A short label ending in ":" or "▶" with nothing after it on its line, no
+// rule or box there, and room below, leaves the rest of the line to write on.
+function unruledSpaces(boxes, words, rules, pageWidth) {
+  if (pageWidth === null) return [];
+  // The space runs to the page's printed right edge.
+  const right = Math.max(...words.map(item => item.x + item.width), ...rules.horizontal.map(rule => rule.to), pageWidth * 0.9);
+  const found = [];
+  const lines = [];
+  for (const item of [...words].sort((left, right) => left.y - right.y || left.x - right.x)) {
+    const line = lines.find(group => Math.abs(group[0].y + group[0].height - (item.y + item.height)) <= 2);
+    if (line) line.push(item);
+    else lines.push([item]);
+  }
+  for (const line of lines) {
+    line.sort((left, right) => left.x - right.x);
+    // Phrases: words closer than a few points belong together.
+    const phrases = [];
+    for (const item of line) {
+      const last = phrases.at(-1);
+      if (last && item.x - (last.at(-1).x + last.at(-1).width) <= Math.max(6, item.height * 0.6)) last.push(item);
+      else phrases.push([item]);
+    }
+    phrases.forEach((phrase, index) => {
+      const raw = phrase.map(item => item.text).join(" ").trim();
+      if (!/[:\u25b6\u25ba]\s*$/u.test(raw) || raw.length > 40 || raw.split(/\s+/).length > 6) return;
+      const text = cleanLabel(raw.replace(/[\u25b6\u25ba]\s*$/u, ""));
+      const end = phrase.at(-1).x + phrase.at(-1).width;
+      const next = phrases[index + 1];
+      const to = next ? next[0].x - 4 : right;
+      if (to - end < 100) return;
+      const baseline = phrase.at(-1).y + phrase.at(-1).height;
+      const height = Math.max(12, phrase.at(-1).height + 4);
+      const box = { x: end + 4, y: baseline + 2 - height, width: to - end - 4, height };
+      // Nothing printed just below, inside the space, within a line's height.
+      const crowded = words.some(item => overlapX(item, box) > 0 && item.y > baseline && item.y - baseline < 8);
+      const ruled = rules.horizontal.some(rule => overlapX({ x: rule.from, width: rule.to - rule.from }, box) > box.width * 0.3
+        && rule.pos >= box.y - 2 && rule.pos <= baseline + 6);
+      const taken = boxes.some(other => intersectionArea(other, box) > 0.2 * area(box));
+      if (crowded || ruled || taken) return;
+      found.push({ kind: kindFor(text, "text"), ...box, label: text, source: "unruled_space" });
+    });
+  }
+  return found;
+}
+
+// PDF.js returns a long run of dots in pieces; pieces that touch on one
+// baseline are one line. Its label is the text just before it on the line
+// (or, failing that, what labelFor finds).
+function joinDotted(boxes, words) {
+  const dotted = boxes.filter(box => box.source === "dotted").sort((left, right) => left.y - right.y || left.x - right.x);
+  const others = boxes.filter(box => box.source !== "dotted");
+  const joined = [];
+  for (const box of dotted) {
+    const last = joined.at(-1);
+    if (last && Math.abs(last.y - box.y) <= 1 && box.x - (last.x + last.width) <= 4) {
+      last.width = box.x + box.width - last.x;
+      last.label = last.label || box.label;
+      continue;
+    }
+    joined.push({ ...box });
+  }
+  const isDots = item => /^[.\u2024\u00b7\u2026\s]*$/u.test(item.text);
+  for (const box of joined) {
+    const baseline = box.y + box.height;
+    const onLine = words.filter(item => Math.abs(item.y + item.height - baseline) <= 4 && item.text.trim());
+    // The phrase before the line, back to the previous dotted run or a gap.
+    const before = [];
+    let edge = box.x;
+    for (const item of onLine.filter(item => item.x + item.width <= box.x + 2).sort((left, right) => right.x - left.x)) {
+      if (isDots(item) || edge - (item.x + item.width) > 12) break;
+      before.unshift(item.text);
+      edge = item.x;
+    }
+    // A short phrase after it ("day of", "Signature of Declarant").
+    const after = [];
+    edge = box.x + box.width;
+    for (const item of onLine.filter(item => item.x >= box.x + box.width - 2).sort((left, right) => left.x - right.x)) {
+      if (isDots(item) || item.x - edge > 12 || after.length >= 4) break;
+      after.push(item.text);
+      edge = item.x + item.width;
+    }
+    // A caption printed under the line ("(month)").
+    const caption = words
+      .filter(item => item.y >= baseline - 1 && item.y - baseline <= 10 && overlapX(item, box) > Math.min(item.width, box.width) * 0.3)
+      .sort((left, right) => left.y - right.y || left.x - right.x)[0];
+    const label = cleanLabel([before.join(" "), after.join(" "), caption ? caption.text : ""]
+      .map(text => text.replace(/[.\u2024\u00b7\u2026]{3,}/gu, " ").trim()).filter(Boolean).join(" ... "));
+    box.label = label || box.label;
+    box.kind = kindFor(box.label, "text");
+  }
+  return [...others, ...joined];
+}
+
+// Tables. A labelled cell with a column of empty cells under it (or a row of
+// such headers under it) heads that column: it is not a place to write, and
+// its label names the cells below. A row of empty cells whose top and bottom
+// rules run on past its end, with nothing printed there, has one more cell on
+// that side that no vertical rule closes (a table drawn without outer edges).
+// A narrow cell holding only a line number is printed, not an answer. Marks
+// entries `header` or `lineNumber`, adds the open-edge cells to `answerCells`,
+// and returns each table cell's column label.
+const TICK_HEADER = /^(?:\(?[a-z]\)\s*)?(?:yes|no|check\b.*|tick\b.*|x)$/i;
+const LINE_NUMBER = /^\(?\d{1,2}[a-z]?(?:\(\d\))?\)?$/;
+function readTables(answerCells, rules, words) {
+  // Cells in one column share their right edge; a row marker printed at a
+  // column's open left end can push one cell's left edge in.
+  const sameColumn = (upper, lower) => Math.abs(upper.x + upper.width - (lower.x + lower.width)) <= 2
+    && Math.abs(upper.x - lower.x) <= Math.min(16, Math.min(upper.width, lower.width) * 0.3);
+  const touchesBelow = (upper, lower) => Math.abs(lower.y - (upper.y + upper.height)) <= 2;
+  const under = (outer, inner) => inner.x >= outer.x - 2 && inner.x + inner.width <= outer.x + outer.width + 2;
+  for (const entry of answerCells) {
+    if (entry.label !== null || entry.cell.width > 30) continue;
+    const inside = textInside(entry.frame, words).map(item => item.text.trim()).filter(Boolean);
+    if (inside.length > 0 && inside.every(text => LINE_NUMBER.test(text))) entry.lineNumber = true;
+  }
+  const empty = () => answerCells.filter(entry => entry.label === null && !entry.hint && !entry.lineNumber && !entry.frame.open);
+  // Each row of empty cells, by its top and bottom.
+  const rowsOf = list => {
+    const rows = new Map();
+    for (const entry of list) {
+      const key = `${Math.round(entry.cell.y)},${Math.round(entry.cell.y + entry.cell.height)}`;
+      if (!rows.has(key)) rows.set(key, []);
+      rows.get(key).push(entry.cell);
+    }
+    return [...rows.values()].map(row => row.sort((left, right) => left.x - right.x));
+  };
+  // Open edges: rows of at least two empty cells side by side.
+  const printed = box => words.filter(item => intersectionArea(item, box) > 0.5 * area(item));
+  for (const row of rowsOf(empty())) {
+    if (row.length < 2) continue;
+    const top = row[0].y;
+    const bottom = row[0].y + row[0].height;
+    const along = pos => rules.horizontal.filter(rule => Math.abs(rule.pos - pos) <= TOLERANCE);
+    for (const side of ["left", "right"]) {
+      const edge = side === "left" ? row[0].x : row.at(-1).x + row.at(-1).width;
+      const reach = list => side === "left"
+        ? Math.min(...list.filter(rule => rule.from < edge - 1 && rule.to >= edge - TOLERANCE).map(rule => rule.from))
+        : Math.max(...list.filter(rule => rule.to > edge + 1 && rule.from <= edge + TOLERANCE).map(rule => rule.to));
+      const topReach = reach(along(top));
+      const bottomReach = reach(along(bottom));
+      if (!Number.isFinite(topReach) || !Number.isFinite(bottomReach)) continue;
+      let from = side === "left" ? Math.max(topReach, bottomReach) : edge;
+      let to = side === "left" ? edge : Math.min(topReach, bottomReach);
+      // Stop at a vertical rule crossing the row on the way out.
+      const crossing = rules.vertical.filter(rule => rule.pos > from + 1 && rule.pos < to - 1
+        && Math.min(rule.to, bottom) - Math.max(rule.from, top) >= (bottom - top) * 0.7).map(rule => rule.pos);
+      if (crossing.length > 0) {
+        if (side === "left") from = Math.max(...crossing);
+        else to = Math.min(...crossing);
+      }
+      if (to - from < 20) continue;
+      const box = { x: from, y: top, width: to - from, height: bottom - top };
+      const text = printed(box);
+      // A row marker (a line number or letter) may sit at the outer end.
+      const markers = text.filter(item => /^(?:\d{1,2}[a-z]?|[A-Za-z])$/.test(item.text.trim()));
+      if (text.length !== markers.length) continue;
+      if (markers.length > 0) {
+        if (side === "left") box.x = Math.max(...markers.map(item => item.x + item.width)) + 2;
+        else box.width = Math.min(...markers.map(item => item.x)) - 2 - box.x;
+        box.width = side === "left" ? to - box.x : box.width;
+      }
+      if (box.width < 20) continue;
+      if (answerCells.some(entry => intersectionArea(entry.frame, box) > 0.5 * area(box))) continue;
+      answerCells.push({ cell: box, label: null, frame: { ...box }, openEdge: side });
+    }
+  }
+  // A narrow empty cell right after a wider one in the same row, with no
+  // heading of its own above it, is the cents part of an amount: the two are
+  // one answer. Only where it repeats down a column, as amount columns do.
+  const centsPairs = [];
+  for (const entry of empty()) {
+    const cell = entry.cell;
+    if (cell.width < 10 || cell.width > 24) continue;
+    const dollars = answerCells.find(other => other !== entry && other.label === null && !other.lineNumber
+      && Math.abs(other.cell.y - cell.y) <= 1 && Math.abs(other.cell.height - cell.height) <= 1
+      && Math.abs(other.cell.x + other.cell.width - cell.x) <= 1.5 && other.cell.width >= cell.width * 1.8);
+    if (!dollars) continue;
+    centsPairs.push([dollars, entry]);
+  }
+  const centsColumns = new Map();
+  for (const [, cents] of centsPairs) {
+    const key = Math.round(cents.cell.x);
+    centsColumns.set(key, (centsColumns.get(key) ?? 0) + 1);
+  }
+  for (const [dollars, cents] of centsPairs) {
+    if ((centsColumns.get(Math.round(cents.cell.x)) ?? 0) < 2) continue;
+    // A heading over the narrow column alone makes it a column of its own.
+    const ownHeading = words.some(item => item.x >= cents.cell.x - 1 && item.x + item.width <= cents.cell.x + cents.cell.width + 1
+      && item.y + item.height <= cents.cell.y && cents.cell.y - item.y <= 40 && !LINE_NUMBER.test(item.text.trim()));
+    if (ownHeading || dollars.merged || cents.merged) continue;
+    dollars.cell = { ...dollars.cell, width: cents.cell.x + cents.cell.width - dollars.cell.x };
+    dollars.frame = { ...dollars.frame, width: dollars.cell.width };
+    cents.merged = true;
+  }
+  for (let index = answerCells.length - 1; index >= 0; index -= 1) {
+    if (answerCells[index].merged) answerCells.splice(index, 1);
+  }
+  // Headers, from the bottom up so a header over headers is found too.
+  const headerLabels = new Map();
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const entry of answerCells) {
+      if (entry.label === null || entry.header) continue;
+      const below = answerCells.filter(other => other !== entry && touchesBelow(entry.frame, other.frame) && under(entry.frame, other.frame));
+      const column = below.filter(other => other.header || (other.label === null && !other.lineNumber && !other.hint
+        && answerCells.some(next => next !== other && next.label === null && sameColumn(other.frame, next.frame)
+          && touchesBelow(other.frame, next.frame))));
+      if (column.length === 0 || column.length < below.length * 0.5) continue;
+      entry.header = true;
+      changed = true;
+      // A header drawn without a rule above the first row holds that row: the
+      // room left under its label is as tall as the rows below it.
+      // The row is marked like the rows below it, by a letter or number
+      // printed level with it, left of the table.
+      const rowHeight = median(column.map(other => other.frame.height));
+      const room = entry.cell;
+      const marked = words.some(item => item.x + item.width <= room.x + 1
+        && item.y + item.height / 2 >= room.y && item.y + item.height / 2 <= room.y + room.height
+        && /^(?:\d{1,2}[a-z]?|[A-Z])$/.test(item.text.trim()));
+      if (room !== entry.frame && marked && room.height >= rowHeight * 0.8 && room.height <= rowHeight * 1.5) {
+        entry.headerRow = true;
+      }
+    }
+  }
+  // Each empty cell's label: the headers stacked above its column, top first.
+  for (const entry of empty()) {
+    const names = [];
+    let current = entry.frame;
+    let stacked = 1;
+    for (let guard = 0; guard < 200; guard += 1) {
+      const above = answerCells.find(other => other !== entry && touchesBelow(other.frame, current) && under(other.frame, current)
+        && (other.header || (other.label === null && sameColumn(other.frame, current))));
+      if (!above) break;
+      if (above.header) names.unshift(above.label);
+      else stacked += 1;
+      current = above.frame;
+    }
+    // A column without a ruled header cell takes the words printed just
+    // above its top cell, within its width.
+    if (names.length === 0) {
+      const below = answerCells.some(other => other !== entry && other.label === null && sameColumn(other.frame, entry.frame)
+        && touchesBelow(entry.frame, other.frame));
+      const heading = words.filter(item => item.y + item.height <= current.y + 1 && current.y - (item.y + item.height) <= 10
+        && item.x >= current.x - 2 && item.x + item.width <= current.x + current.width + 2);
+      if ((stacked >= 2 || below) && heading.length > 0) {
+        names.push(heading.sort((first, second) => first.y - second.y || first.x - second.x).map(item => item.text).join(" "));
+      }
+    }
+    if (names.length > 0) headerLabels.set(entry.cell, cleanLabel(names.join(" / ")));
+  }
+  return headerLabels;
 }
 
 function median(values) {
@@ -496,20 +831,24 @@ function checkboxLabel(box, words) {
 }
 
 // Confidence: the share of boxes of each kind of evidence (labelled or not)
-// that matched a hand-annotated box of the same kind on the six tuning forms,
-// smoothed as (matched + 1) / (found + 2) and capped at 0.95. It ranks boxes;
-// it is not a probability for a new form, and on the four held-out forms the
-// same kinds scored lower (recorded in test/fixtures/eval/flat-forms). Kinds
-// never seen on the tuning forms get 0.5, meaning unmeasured.
+// that matched a hand-annotated box of the same kind on the eleven tuning
+// forms, smoothed as (matched + 1) / (found + 2) and capped at 0.95. It ranks
+// boxes; it is not a probability for a new form, and on held-out forms the
+// same kinds have scored lower (recorded in test/fixtures/eval/flat-forms).
+// Kinds never seen on the tuning forms (bracket checkboxes, unruled spaces
+// after a label) get 0.5, meaning unmeasured.
 const CONFIDENCE = {
-  ruled_cells: [0.95, 0.95],
-  ruled_square: [0.93, 0.6],
+  ruled_cells: [0.95, 0.91],
+  ruled_square: [0.93, 0.5],
   checkbox_glyph: [0.95, 0.95],
   checkbox_brackets: [0.5, 0.5],
-  ruled_cell: [0.71, 0.75],
-  ruled_cell_with_label: [0.62, 0.62],
+  table_cell: [0.91, 0.91],
+  ruled_cell: [0.69, 0.58],
+  ruled_cell_with_label: [0.59, 0.59],
   underscores: [0.57, 0.8],
-  answer_line: [0.75, 0.33],
+  dotted: [0.84, 0.67],
+  answer_line: [0.66, 0.33],
+  unruled_space: [0.5, 0.5],
 };
 
 export function boxConfidence(box) {
@@ -517,7 +856,7 @@ export function boxConfidence(box) {
   return box.label ? labelled : unlabelled;
 }
 
-const PRIORITY = { ruled_cells: 6, ruled_square: 5, ruled_cell_with_label: 5, ruled_cell: 4, checkbox_glyph: 4, checkbox_brackets: 4, answer_line: 3, underscores: 2 };
+const PRIORITY = { unruled_space: 1, dotted: 2, ruled_cells: 6, ruled_square: 5, ruled_cell_with_label: 5, table_cell: 5, ruled_cell: 4, checkbox_glyph: 4, checkbox_brackets: 4, answer_line: 3, underscores: 2 };
 
 function dedupe(boxes) {
   const ordered = [...boxes].sort((left, right) => (PRIORITY[right.source] ?? 0) - (PRIORITY[left.source] ?? 0));

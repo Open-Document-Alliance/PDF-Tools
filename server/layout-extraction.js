@@ -3320,7 +3320,12 @@ function deduplicateRectangles(candidates) {
 }
 
 // Ported from firecrawl/pdf-inspector (MIT): src/tables/detect_rects.rs.
-export function deriveOperatorEvidence(pdfjsLib, operators, viewportTransform) {
+// `limits` raises how many rectangles and ruling segments one page returns;
+// layout extraction keeps the defaults, which its oracles pin.
+export function deriveOperatorEvidence(pdfjsLib, operators, viewportTransform, {
+  rectLimit = RULED_RECT_PAGE_LIMIT,
+  segmentLimit = RULING_SEGMENT_PAGE_LIMIT,
+} = {}) {
   const fnArray = operators?.fnArray;
   if (!Array.isArray(fnArray)) throw new Error("Operator list fnArray is unavailable.");
   const argsArray = Array.isArray(operators?.argsArray) ? operators.argsArray : [];
@@ -3408,10 +3413,10 @@ export function deriveOperatorEvidence(pdfjsLib, operators, viewportTransform) {
   }
 
   const unique = deduplicateRectangles(candidates);
-  const returned = unique.slice(0, RULED_RECT_PAGE_LIMIT).map(({ operator_index: _operatorIndex, ...rect }) => rect);
+  const returned = unique.slice(0, rectLimit).map(({ operator_index: _operatorIndex, ...rect }) => rect);
   const truncated = unique.length > returned.length;
   const uniqueRulingSegments = deduplicateRulingSegments(rulingCandidates);
-  const returnedRulingSegments = uniqueRulingSegments.slice(0, RULING_SEGMENT_PAGE_LIMIT);
+  const returnedRulingSegments = uniqueRulingSegments.slice(0, segmentLimit);
   return {
     ruled_rects: {
       status: truncated ? "truncated" : "available",
