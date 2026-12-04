@@ -274,11 +274,11 @@ describe("encrypted-read scope rule", () => {
     }
   }, 30_000);
 
-  it("grants decryption to exactly the four read-only operations, and no /P bit to any", () => {
+  it("grants decryption to exactly the six read-only operations, and no /P bit to any", () => {
     // detect_form_boxes decrypts only to read each page's MediaBox, so boxes on
     // an encrypted page map to the right place.
     expect(Object.keys(ENCRYPTED_READ_OPERATIONS).sort())
-      .toEqual(["detect_form_boxes", "extract_to_csv", "read_pdf_fields", "validate_pdf"]);
+      .toEqual(["detect_form_boxes", "extract_to_csv", "read_pdf_fields", "render_pdf_page", "render_pdf_region", "validate_pdf"]);
     // The registry used to carry `capability: "extract"` per entry. It carries
     // no capability now, and the absence is asserted rather than merely
     // implied: re-adding one would be re-adding a read gate, and that is a

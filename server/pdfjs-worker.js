@@ -102,7 +102,7 @@ let nextThreadSystemCommandId = 1;
 const OPERATION_OPTION_KEYS = new Map([
   ["analyze_pages", ["max_pages"]],
   ["detect_signature_zones", []],
-  ["detect_form_boxes", ["first_page", "max_pages"]],
+  ["detect_form_boxes", ["first_page", "max_pages", "renderer_policy"]],
   ["observe_document", ["max_output_characters", "max_pages"]],
   [
     "extract_layout",
@@ -270,6 +270,7 @@ function validateOptions(operation, options) {
     case "detect_form_boxes":
       boundedInteger(options.max_pages, "max_pages", 1, FORM_BOX_MAX_PAGES);
       boundedInteger(options.first_page, "first_page", 1, Number.MAX_SAFE_INTEGER);
+      rendererPolicy(options.renderer_policy);
       break;
   }
 }
@@ -1823,11 +1824,11 @@ async function inspectPdfjsPageView(bytes, password, pageNumber, viewRegion = nu
   });
 }
 
-async function systemRenderPage(bytes, password, options) {
+export async function systemRenderPage(bytes, password, options) {
+  const geometryDocument = await systemRenderGeometry(bytes, password);
   if (process.platform !== "darwin") {
     throw new Error("The macOS system PDF renderer is unavailable on this platform.");
   }
-  const geometryDocument = await loadPdfLibGeometry(bytes, password);
   if (options.page > geometryDocument.getPageCount()) {
     throw new Error(
       `Page ${options.page} is out of range (1-${geometryDocument.getPageCount()}).`,
@@ -1891,8 +1892,62 @@ async function systemRenderPage(bytes, password, options) {
   });
 }
 
+export const ENCRYPTED_SYSTEM_RENDER_MESSAGE = "This PDF is encrypted, and the only page renderer available in this host "
+  + "is the macOS system renderer, which draws a copy of the page written to disk. PDF Tools does not write "
+  + "pages of an encrypted document to disk, so it cannot render this one here. Check the page in a PDF viewer "
+  + "instead, or use a host where the native renderer is available (such as Claude Code).";
+
+// Page geometry for the native renderer: pdf-lib reads it, and for an
+// encrypted file the qpdf read path decrypts it in memory first (no
+// password for an owner-locked file; a file that needs one is refused
+// without it). Nothing decrypted is written.
+async function renderGeometry(bytes, password, operation) {
+  try {
+    return await PDFDocument.load(bytes, password ? { password } : {});
+  } catch (error) {
+    if (!isPdfLibEncryptedError(error)) throw error;
+  }
+  const { plaintext } = await decryptPdfForRead(bytes, password, operation);
+  return await PDFDocument.load(plaintext, { updateMetadata: false });
+}
+
+// The macOS system renderer draws a one-page copy written to disk, and a
+// decrypted copy of an encrypted document is never written. Encryption is
+// read the way the renderer's own reader sees it (PDF.js follows startxref,
+// where pdf-lib can be misled by an extra cross-reference stream), and pdf-lib
+// is asked as well.
+const refuseEncryptedSystemRender = () => {
+  const refused = new Error(ENCRYPTED_SYSTEM_RENDER_MESSAGE);
+  refused.code = "PDF_RENDERER_UNAVAILABLE";
+  return refused;
+};
+
+export async function systemRenderGeometry(bytes, password) {
+  let encrypted;
+  try {
+    // getPermissions reads only the trailer's /Encrypt; getMetadata would also
+    // parse the XMP packet, which a hostile file makes arbitrarily costly.
+    encrypted = await withPdfjsDocument(bytes, password, async document =>
+      (await document.getPermissions()) !== null);
+  } catch (error) {
+    // A file PDF.js cannot open without a password is encrypted.
+    if (error?.name === "PasswordException") throw refuseEncryptedSystemRender();
+    throw error;
+  }
+  if (encrypted) throw refuseEncryptedSystemRender();
+  try {
+    return await PDFDocument.load(bytes, password ? { password } : {});
+  } catch (error) {
+    if (!isPdfLibEncryptedError(error)) throw error;
+    throw refuseEncryptedSystemRender();
+  }
+}
+
 async function nativeRenderPage(bytes, password, options) {
-  const geometryDocument = await loadPdfLibGeometry(bytes, password);
+  // The canvas first: without it this renderer cannot run, and nothing
+  // should be decrypted (or a password asked for) only to be refused.
+  await loadCanvas();
+  const geometryDocument = await renderGeometry(bytes, password, "render_pdf_page");
   if (options.page > geometryDocument.getPageCount()) {
     throw new Error(
       `Page ${options.page} is out of range (1-${geometryDocument.getPageCount()}).`,
@@ -1966,7 +2021,9 @@ export async function runRendererPolicy(policy, {
     throw new TypeError("renderer implementations must be functions.");
   }
   if (policy === "forced_unavailable") {
-    throw new Error("The requested system PDF renderer is unavailable.");
+    const unavailable = new Error("The requested system PDF renderer is unavailable.");
+    unavailable.code = "PDF_RENDERER_UNAVAILABLE";
+    throw unavailable;
   }
   if (policy === "system") {
     return await systemRenderer();
@@ -2046,7 +2103,8 @@ async function renderComparisonPage(bytes, password, options) {
 }
 
 async function nativeRenderRegion(bytes, password, options) {
-  const geometryDocument = await loadPdfLibGeometry(bytes, password);
+  await loadCanvas();
+  const geometryDocument = await renderGeometry(bytes, password, "render_pdf_region");
   if (options.page > geometryDocument.getPageCount()) {
     throw new Error(
       `Page ${options.page} is out of range (1-${geometryDocument.getPageCount()}).`,
@@ -2221,7 +2279,7 @@ const FORM_BOX_RASTER_SCALE = 2;
 // it is never written. Null when the geometry cannot be read.
 async function formBoxGeometry(bytes, password) {
   try {
-    return await PDFDocument.load(bytes, { updateMetadata: false });
+    return { document: await PDFDocument.load(bytes, { updateMetadata: false }), decrypted: false };
   } catch (error) {
     if (!isPdfLibEncryptedError(error)) throw error;
   }
@@ -2229,9 +2287,9 @@ async function formBoxGeometry(bytes, password) {
     const { plaintext } = await decryptPdfForRead(bytes, password, "detect_form_boxes");
     const document = await PDFDocument.load(plaintext, { updateMetadata: false });
     document.getPages();
-    return document;
+    return { document, decrypted: true };
   } catch {
-    return null;
+    return { document: null, decrypted: true };
   }
 }
 
@@ -2263,8 +2321,15 @@ async function renderForRules(page, canvasFactory, rotation, unit = 1) {
 // Answer boxes on a flat form, page by page: text, vector rules, and rules a
 // render shows (boxes painted as images), read in PDF.js viewport space and
 // returned in the canonical top-left, MediaBox-relative space.
+function renderCheck(nativeCanvas, policy, decrypted) {
+  if (nativeCanvas && policy !== "system" && policy !== "forced_unavailable") return "available";
+  const systemRenderer = policy === "system" || policy === "native_with_system_fallback";
+  if (!systemRenderer) return "unavailable";
+  return decrypted ? "unavailable_encrypted" : "available";
+}
+
 async function formBoxes(bytes, password, options) {
-  const geometryDocument = await formBoxGeometry(bytes, password);
+  const { document: geometryDocument, decrypted } = await formBoxGeometry(bytes, password);
   let canvasFactory = null;
   try {
     canvasFactory = await loadCanvas();
@@ -2272,6 +2337,10 @@ async function formBoxes(bytes, password, options) {
     canvasFactory = null;
   }
   return await withPdfjsDocument(bytes, password, async (document, pdfjs) => {
+    // Encrypted as PDF.js reads it too, so a file pdf-lib misreads as plain
+    // is reported as the system renderer will treat it.
+    // getPermissions reads only the trailer's /Encrypt, never the XMP packet.
+    const encrypted = decrypted || (await document.getPermissions()) !== null;
     const firstPage = options.first_page;
     if (firstPage > document.numPages) throw new Error(`first_page ${firstPage} is past the last page (${document.numPages}).`);
     const lastWanted = Math.min(firstPage + options.max_pages - 1, document.numPages);
@@ -2401,6 +2470,10 @@ async function formBoxes(bytes, password, options) {
       first_page: firstPage,
       last_page_read: lastPageRead,
       stopped: lastPageRead < lastWanted ? stopped : "none",
+      // Whether render_pdf_page can draw this file here: the native renderer
+      // needs the canvas; without it the macOS system renderer is the only
+      // one, and it takes no encrypted file.
+      render_check: renderCheck(canvasFactory !== null, options.renderer_policy, encrypted),
       pages,
       boxes,
       page_geometry: pages.map(({ page: pageNumber }) => {

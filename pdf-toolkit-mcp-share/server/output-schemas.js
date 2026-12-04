@@ -620,6 +620,13 @@ const pdfResourceLimitError = object({
     code: { const: "PDF_RESOURCE_LIMIT_EXCEEDED" },
   }),
 });
+const rendererUnavailableError = object({
+  status: { const: "failed" },
+  error: object({
+    error_schema_version: { const: 1 },
+    code: { const: "PDF_RENDERER_UNAVAILABLE" },
+  }),
+});
 const pdfIdentityError = object({
   status: { const: "failed" },
   error: object({
@@ -2166,6 +2173,7 @@ export const TOOL_SUCCESS_OUTPUT_SCHEMAS = Object.freeze({
     first_page: integer,
     last_page_read: integer,
     stopped: enumString(["none", "time_limit", "box_limit"]),
+    render_check: enumString(["available", "unavailable_encrypted", "unavailable"]),
     pages: arrayOf(object({
       page: integer,
       text_items: integer,
@@ -2248,8 +2256,8 @@ const specialErrorSchemas = {
   read_pdf_layout: [layoutPasswordError, pdfResourceLimitError],
   convert_pdf_to_markdown: [layoutPasswordError, pdfResourceLimitError],
   verify_table_proposal: [layoutPasswordError, pdfResourceLimitError],
-  render_pdf_page: [pdfResourceLimitError],
-  render_pdf_region: [pdfResourceLimitError],
+  render_pdf_page: [pdfResourceLimitError, rendererUnavailableError],
+  render_pdf_region: [pdfResourceLimitError, rendererUnavailableError],
   search_pdf_text: [pdfResourceLimitError],
   get_page_analysis: [pdfResourceLimitError],
   detect_signature_zones: [layoutPasswordError, pdfResourceLimitError],

@@ -295,6 +295,16 @@ export const ENCRYPTED_READ_OPERATIONS = Object.freeze({
   detect_form_boxes: Object.freeze({
     activity: "read its page geometry to place answer boxes",
   }),
+  // The native renderer reads each page's MediaBox from the plaintext, in
+  // memory, so the render check after detect_form_boxes works on the same
+  // files. The macOS system renderer never takes an encrypted file: it works
+  // from a copy of the page on disk.
+  render_pdf_page: Object.freeze({
+    activity: "read its page geometry to render a page",
+  }),
+  render_pdf_region: Object.freeze({
+    activity: "read its page geometry to render a region",
+  }),
 });
 
 /**

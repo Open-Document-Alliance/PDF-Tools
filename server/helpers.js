@@ -49,6 +49,12 @@ export const PDF_LIB_GEOMETRY_PASSWORD_DESCRIPTION =
   "Password for encrypted PDFs. PDF.js uses it, but this operation also loads page geometry with "
   + "pdf-lib, which cannot decrypt PDFs, so an encrypted document still fails with the correct password.";
 
+// For tools that read an encrypted file's page geometry through the qpdf read
+// path in memory (render_pdf_page, render_pdf_region, detect_form_boxes).
+export const DECRYPTED_GEOMETRY_PASSWORD_DESCRIPTION =
+  "Password for an encrypted PDF that needs one to open. An owner-locked PDF (one that opens without a "
+  + "password) needs none. The document is decrypted in memory only, never written to disk.";
+
 const PDF_FIELD_VALIDATION_SCHEMA_VERSION = "1.0";
 const UNSUPPORTED_DIRECTORY_FSYNC_ERRORS = new Set([
   "EINVAL",

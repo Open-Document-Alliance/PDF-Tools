@@ -2,8 +2,8 @@ import os from "os";
 import { execFile } from "child_process";
 
 // CI-only Vitest reporter for the pull-request gate (bead kgiv). Several gate
-// shards have stopped reporting after about 55 minutes on a job that normally
-// takes 12 to 15, with "hosted runner lost communication" and no log. This
+// shards have stopped reporting after 55 to 63 minutes on a job that normally
+// takes 10 to 25, with "hosted runner lost communication" and no log. This
 // reporter adds the evidence such a run needs, alongside the default and
 // GitHub Actions reporters:
 //

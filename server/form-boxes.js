@@ -28,7 +28,16 @@ const OFFICIAL_USE = /\b(official use|office use|for (?:irs|hmrc|agency|office|o
 // "month" or "year" alone are not enough: "Amortization for this year" is
 // an amount.
 const DATE_LABEL = /\b(?:date|dated|dob|d\.o\.b|dd\s*[/.-]?\s*mm|mm\s*[/.-]?\s*dd|yyyy|fecha|dyddiad|datum)\b|\bmo\.?,?\s*day,?\s*(?:and\s*)?yr\b|\bday\s+of\b|^\W*(?:day|month|year)\W*$|\((?:day|month|year)\)/i;
-const SIGNATURE_LABEL = /\b(signature|sign here|signed|signer|firma|llofnod|unterschrift)\b/i;
+const SIGNATURE_LABEL = /\b(signatures?|sign here|signed|signers?|firmas?|llofnod(?:ion)?|unterschrift(?:en)?)\b/i;
+// A signature and a date asked for together ("Signature and date", "Date &
+// signature", "Fecha y firma", "Llofnod a dyddiad") are one place to sign.
+const SIGNATURE_WORD = "(?:signatures?|firmas?|llofnod(?:ion)?|unterschrift(?:en)?)";
+const DATE_WORD = "(?:date|fecha|dyddiad|datum)";
+const JOINED = "\\s*(?:and|&|/|y|a|ac|und)\\s*";
+const SIGNATURE_AND_DATE = new RegExp(`\\b${SIGNATURE_WORD}${JOINED}${DATE_WORD}\\b|\\b${DATE_WORD}${JOINED}${SIGNATURE_WORD}\\b`, "i");
+// The date of a signature is a date ("Signature date", "Date of signature",
+// "Date signed", "Fecha de firma", "Dyddiad llofnodi").
+const DATE_OF_SIGNATURE = /\b(?:signature\s+date|date\s+(?:of\s+)?(?:signature|signing)|date\s+signed|fecha\s+(?:de\s+(?:la\s+)?)?firma|dyddiad\s+llofnod\w*|unterschriftsdatum)\b/i;
 // Blanks printed as text (underscores, rows of dots): matching them and
 // splitting a run of text at them must use the same pattern, or the words
 // between blanks shift.
@@ -279,9 +288,12 @@ function labelFor(box, text, { line = false, leftOnly = false } = {}) {
   return "";
 }
 
-// The keyword that comes first types the box: "Date signed" is a date, and
-// "Signature and date" or "Firma y fecha" is a signature.
+// A signature asked for with its date is a signature, the date of a
+// signature is a date, and otherwise the keyword that comes first types the
+// box.
 function kindFor(label, fallback) {
+  if (SIGNATURE_AND_DATE.test(label)) return "signature";
+  if (DATE_OF_SIGNATURE.test(label)) return "date";
   const date = label.search(DATE_LABEL);
   const signature = label.search(SIGNATURE_LABEL);
   if (signature >= 0 && (date < 0 || signature <= date)) return "signature";
@@ -1062,4 +1074,18 @@ export function suggestedPlacement(box, labelSize) {
   if (box.kind === "checkbox") return { mark: "tick" };
   if (box.kind === "comb") return { font_size: round(Math.max(6, Math.min(12, box.height * 0.7))), comb: box.cells };
   return { font_size: round(size), valign: box.line ? "baseline" : "middle" };
+}
+
+// What detect_form_boxes says when the render check cannot be done here.
+export function renderCheckNote(renderCheck) {
+  if (renderCheck === "unavailable_encrypted") {
+    return "\nThis file is encrypted, and render_pdf_page cannot render it in this host: only the native renderer "
+      + "reads encrypted files (the macOS system renderer would need a decrypted copy on disk), and it is not "
+      + "available here. Check the boxes against the page in a PDF viewer instead.";
+  }
+  if (renderCheck === "unavailable") {
+    return "\nNo page renderer is available in this host (the native canvas is unavailable or blocked), so "
+      + "render_pdf_page cannot do the render check here. Check the boxes against the page in a PDF viewer instead.";
+  }
+  return "";
 }
