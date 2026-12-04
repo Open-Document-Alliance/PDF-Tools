@@ -18,7 +18,16 @@ const ANSWER_LINE_HEIGHT = 12;
 const LABEL_LEFT_REACH = 180;
 const OFFICIAL_USE = /\b(official use|office use|for (?:irs|hmrc|agency|office|official|department|staff)\b[^.]{0,20}\buse|staff only|do not write|leave blank)\b/i;
 const DATE_LABEL = /\b(date|dated|dob|d\.o\.b|dd\s*[/.-]?\s*mm|mm\s*[/.-]?\s*dd|yyyy|fecha|dyddiad|datum)\b/i;
-const SIGNATURE_LABEL = /\b(signature|sign here|signed|signer|firma|llofnod|unterschrift)\b/i;
+const SIGNATURE_LABEL = /\b(signatures?|sign here|signed|signers?|firmas?|llofnod(?:ion)?|unterschrift(?:en)?)\b/i;
+// A signature and a date asked for together ("Signature and date", "Date &
+// signature", "Fecha y firma", "Llofnod a dyddiad") are one place to sign.
+const SIGNATURE_WORD = "(?:signatures?|firmas?|llofnod(?:ion)?|unterschrift(?:en)?)";
+const DATE_WORD = "(?:date|fecha|dyddiad|datum)";
+const JOINED = "\\s*(?:and|&|/|y|a|ac|und)\\s*";
+const SIGNATURE_AND_DATE = new RegExp(`\\b${SIGNATURE_WORD}${JOINED}${DATE_WORD}\\b|\\b${DATE_WORD}${JOINED}${SIGNATURE_WORD}\\b`, "i");
+// The date of a signature is a date ("Signature date", "Date of signature",
+// "Date signed", "Fecha de firma", "Dyddiad llofnodi").
+const DATE_OF_SIGNATURE = /\b(?:signature\s+date|date\s+(?:of\s+)?(?:signature|signing)|date\s+signed|fecha\s+(?:de\s+(?:la\s+)?)?firma|dyddiad\s+llofnod\w*|unterschriftsdatum)\b/i;
 // Underscore blanks: matching them and splitting a run of text at them must
 // use the same pattern, or the words between blanks shift.
 const BLANK_RUN = /_{3,}/g;
@@ -181,9 +190,12 @@ function labelFor(box, text, { line = false } = {}) {
   return "";
 }
 
-// The keyword that comes first types the box: "Date signed" is a date, and
-// "Signature and date" or "Firma y fecha" is a signature.
+// A signature asked for with its date is a signature, the date of a
+// signature is a date, and otherwise the keyword that comes first types the
+// box.
 function kindFor(label, fallback) {
+  if (SIGNATURE_AND_DATE.test(label)) return "signature";
+  if (DATE_OF_SIGNATURE.test(label)) return "date";
   const date = label.search(DATE_LABEL);
   const signature = label.search(SIGNATURE_LABEL);
   if (signature >= 0 && (date < 0 || signature <= date)) return "signature";
