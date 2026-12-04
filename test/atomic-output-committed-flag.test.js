@@ -11,6 +11,12 @@ import { afterEach, describe, expect, it } from "vitest";
 import { writePdfOutputAtomic, writePdfOutputsAtomic } from "../server/helpers.js";
 import { createTestTempDirectory, removeTestTempDirectory } from "./helpers/temp-directory.js";
 
+// The sweep saves once per fault position. It takes about 17 s on Linux but
+// 281 s on an Intel Mac (i9-8950HK, macOS 15.8.2, run alone), where saves are
+// much slower (bead i1a3); 120 s timed out there in the v0.17.1 gate. This
+// leaves about twice the Intel Mac time.
+const SWEEP_TIMEOUT_MS = 600_000;
+
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const LOCK_NAME = ".pdf-tools-output-transaction.lock";
 const tempDirectories = [];
@@ -131,7 +137,7 @@ describe("the writer reports committed from the journal on disk", () => {
       wrong.push(...results.filter(Boolean));
     }
     expect(wrong).toEqual([]);
-  }, 120_000);
+  }, SWEEP_TIMEOUT_MS);
 
   it.each([1, 2, 3, 4, 5])("reports committed when the committed rename took effect but reported an error, and fs call %i after it fails too", async failAfter => {
     const { directoryPath, entries } = await batch(`double-${failAfter}`);
