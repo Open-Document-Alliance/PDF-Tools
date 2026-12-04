@@ -103,6 +103,7 @@ export const CHECKOUT_LOCAL_MUTATING_TEST_SUITES = Object.freeze([
   "test/pdfjs-worker-contract.test.js",
   "test/plugin-data-config.test.js",
   "test/qpdf-reprotect-write-paths.test.js",
+  "test/render-encrypted-hosts.test.js",
   "test/render-encrypted.test.js",
   "test/render-pdf-page.test.js",
   "test/sandbox-boundary-findings.test.js",
@@ -344,6 +345,16 @@ export const REVIEWED_COMPUTED_MODULE_LOADS = Object.freeze([
       + "written output independently of the product, so the claim that a mutation restored a "
       + "document's own protection is checked against the runtime rather than against the code "
       + "that made it.",
+  }),
+  Object.freeze({
+    file: "test/render-encrypted-hosts.test.js",
+    count: 1,
+    kinds: Object.freeze(["dynamic-import"]),
+    fingerprints: Object.freeze([
+      "948c7080973dbfd1901b9e7904f3a2abcc2c968427f868cd50096046ad532df5",
+    ]),
+    reason: "Loads the committed QPDF runtime to make its own owner-locked, password-protected and "
+      + "crafted fixtures for rendering in hosts without the native canvas.",
   }),
   Object.freeze({
     file: "test/render-encrypted.test.js",

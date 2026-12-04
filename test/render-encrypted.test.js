@@ -11,9 +11,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
-import { ENCRYPTED_SYSTEM_RENDER_MESSAGE, runRendererPolicy, systemRenderGeometry } from "../server/pdfjs-worker.js";
 import { validateStructuredToolResult } from "../server/output-schemas.js";
 import { createTestTempDirectory, removeTestTempDirectory } from "./helpers/temp-directory.js";
+import { createPrivatePdfUnlockHarness } from "./helpers/private-pdf-unlock.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const RUNTIME_ENTRY = path.join(REPO_ROOT, "vendor", "qpdf-wasm", "runtime", "qpdf.mjs");
@@ -24,9 +24,18 @@ async function encrypt(bytes, args) {
   const runtime = await runtimeFactory({ print: () => {}, printErr: () => {} });
   runtime.FS.writeFile("/in.pdf", new Uint8Array(bytes));
   try {
-    runtime.callMain(["--encrypt", ...args, "--", "/in.pdf", "/out.pdf"]);
+    // --allow-weak-crypto is a global option: it must come before --encrypt.
+    const global = args.filter(arg => arg === "--allow-weak-crypto");
+    runtime.callMain([...global, "--encrypt", ...args.filter(arg => arg !== "--allow-weak-crypto"), "--", "/in.pdf", "/out.pdf"]);
   } catch {}
   return Buffer.from(runtime.FS.readFile("/out.pdf"));
+}
+
+async function textless() {
+  const doc = await PDFDocument.create();
+  const page = doc.addPage([612, 792]);
+  page.drawRectangle({ x: 100, y: 500, width: 300, height: 200, color: rgb(0.2, 0.4, 0.6) });
+  return await doc.save();
 }
 
 async function form() {
@@ -43,6 +52,7 @@ describe("rendering encrypted files (stdio)", () => {
   let client;
   let transport;
   let directory;
+  let unlock;
   const files = {};
   const text = result => result.content.map(block => block.text ?? "").join("\n");
 
@@ -57,11 +67,14 @@ describe("rendering encrypted files (stdio)", () => {
     await fs.writeFile(files.ownerLocked, await encrypt(plain, ["--user-password=", "--owner-password=owner-secret", "--bits=256", "--modify=none"]));
     await fs.writeFile(files.ownerLockedRc4, await encrypt(plain, ["--user-password=", "--owner-password=owner-secret", "--bits=128", "--use-aes=n", "--allow-weak-crypto", "--modify=none"]));
     await fs.writeFile(files.userPassword, await encrypt(plain, ["--user-password=user-secret", "--owner-password=owner-secret", "--bits=256"]));
+    files.textlessLocked = path.join(directory, "textless-owner-locked.pdf");
+    await fs.writeFile(files.textlessLocked, await encrypt(await textless(), ["--user-password=", "--owner-password=owner-secret", "--bits=256", "--modify=none"]));
+    unlock = await createPrivatePdfUnlockHarness(directory);
     transport = new StdioClientTransport({
       command: process.execPath,
       args: [path.join(REPO_ROOT, "server/index.js")],
       cwd: REPO_ROOT,
-      env: { ...process.env, ALLOWED_DIRECTORIES: directory, DEFAULT_PROFILES_DIR: path.join(directory, "state"), PDF_TOOLS_DISABLE_SYSTEM_RENDERER: "1" },
+      env: { ...process.env, ...unlock.env, ALLOWED_DIRECTORIES: directory, DEFAULT_PROFILES_DIR: path.join(directory, "state"), PDF_TOOLS_DISABLE_SYSTEM_RENDERER: "1" },
       stderr: "pipe",
     });
     client = new Client({ name: "render-encrypted-test", version: "1.0.0" });
@@ -102,6 +115,24 @@ describe("rendering encrypted files (stdio)", () => {
     expect(text(result)).toMatch(/password/i);
   });
 
+  it("renders a user-password file natively once the person has entered its password", async () => {
+    await unlock.enter(client, files.userPassword, "user-secret");
+    const plain = await client.callTool({ name: "render_pdf_page", arguments: { pdf_path: files.plain, page: 1 } });
+    const unlocked = await client.callTool({ name: "render_pdf_page", arguments: { pdf_path: files.userPassword, page: 1 } });
+    expect(unlocked.isError, text(unlocked)).toBeFalsy();
+    expect(unlocked.structuredContent.renderer).toBe("native-canvas");
+    expect(unlocked.structuredContent.raw_pixel_sha256).toBe(plain.structuredContent.raw_pixel_sha256);
+    for (const response of unlock.responses) expect(response).not.toContain("user-secret");
+  }, 60_000);
+
+  it("returns page 1 as an image for an owner-locked file with no text, as for a plain one", async () => {
+    // /P does not govern reads: the page-1 image fallback reads an owner-locked
+    // file through the same native renderer.
+    const result = await client.callTool({ name: "read_pdf_content", arguments: { pdf_path: files.textlessLocked } });
+    expect(result.isError, text(result)).toBeFalsy();
+    expect(result.content.some(block => block.type === "image")).toBe(true);
+  }, 60_000);
+
   it("reports the render check as available after detecting boxes on an owner-locked file", async () => {
     const result = await client.callTool({ name: "detect_form_boxes", arguments: { pdf_path: files.ownerLocked } });
     expect(result.isError, text(result)).toBeFalsy();
@@ -110,35 +141,13 @@ describe("rendering encrypted files (stdio)", () => {
   });
 });
 
-describe("the macOS system renderer and encrypted files", () => {
-  it("refuses an encrypted file before anything is written, and says why", async () => {
-    const encrypted = await encrypt(await form(), ["--user-password=", "--owner-password=owner-secret", "--bits=256"]);
-    await expect(systemRenderGeometry(encrypted, undefined)).rejects.toMatchObject({
-      code: "PDF_RENDERER_UNAVAILABLE",
-      message: ENCRYPTED_SYSTEM_RENDER_MESSAGE,
-    });
-    expect(ENCRYPTED_SYSTEM_RENDER_MESSAGE).toMatch(/never writes a decrypted copy/);
-  });
-
-  it("is reached only when the native renderer is unavailable, and then refuses", async () => {
-    const encrypted = await encrypt(await form(), ["--user-password=", "--owner-password=owner-secret", "--bits=256"]);
-    let systemCalls = 0;
-    await expect(runRendererPolicy("native_with_system_fallback", {
-      nativeRenderer: async () => {
-        throw new Error("Canvas dependency: Cannot find native binding");
-      },
-      systemRenderer: async () => {
-        systemCalls += 1;
-        return await systemRenderGeometry(encrypted, undefined);
-      },
-    })).rejects.toMatchObject({ code: "PDF_RENDERER_UNAVAILABLE" });
-    expect(systemCalls).toBe(1);
-  });
-
+describe("the macOS system renderer and encrypted files (source order)", () => {
   it("reads geometry before writing the page copy in the system renderer", async () => {
     const source = await fs.readFile(path.join(REPO_ROOT, "server", "pdfjs-worker.js"), "utf8");
     const body = source.slice(source.indexOf("async function systemRenderPage("));
     const geometry = body.indexOf("await systemRenderGeometry(bytes, password)");
+    // The refusal itself is exercised through the system path in
+    // test/render-encrypted-hosts.test.js.
     const write = body.indexOf("writeSinglePagePdf(");
     expect(geometry).toBeGreaterThan(0);
     expect(write).toBeGreaterThan(geometry);
