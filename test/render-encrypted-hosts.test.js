@@ -67,6 +67,8 @@ async function request(file, operation, options) {
     allowedDirectories: [directory],
   });
 }
+const renderRegion = (file, policy) => request(file, "render_region", { height: 60, max_dimension_px: 512, page: 1, renderer_policy: policy, width: 200, x: 80, y: 120 })
+  .then(executePdfjsWorkerRequest);
 const render = (file, policy) => request(file, "render_page", { max_dimension_px: 512, page: 1, renderer_policy: policy, scale_override: null })
   .then(executePdfjsWorkerRequest);
 const detect = (file, policy) => request(file, "detect_form_boxes", { max_pages: 1, renderer_policy: policy })
@@ -129,6 +131,15 @@ describe("rendering an encrypted file without the native canvas", () => {
     },
   );
 
+  it("refuses a region of an encrypted file on macOS without decrypting it", async () => {
+    pretendMacos();
+    await expect(renderRegion(files.ownerLocked, "native_with_system_fallback")).rejects.toMatchObject({
+      code: "PDF_RENDERER_UNAVAILABLE",
+      message: ENCRYPTED_SYSTEM_RENDER_MESSAGE,
+    });
+    expect(decryptCalls.count).toBe(0);
+  });
+
   it("refuses at once where no renderer exists at all, without decrypting", async () => {
     await expect(render(files.ownerLocked, "native")).rejects.toMatchObject({ code: "PDF_RENDERER_UNAVAILABLE" });
     expect(decryptCalls.count).toBe(0);
@@ -144,6 +155,12 @@ describe("the render check detect_form_boxes reports", () => {
     const plain = await detect(files.plain, "native_with_system_fallback");
     expect(plain.result.render_check).toBe("available");
     expect(renderCheckNote(plain.result.render_check)).toBe("");
+  });
+
+  it("counts a file whose encryption pdf-lib misses, as the system renderer does", async () => {
+    pretendMacos();
+    const { result } = await detect(files.crafted, "native_with_system_fallback");
+    expect(result.render_check).toBe("unavailable_encrypted");
   });
 
   it("counts a file it had to decrypt even when the decryption failed", async () => {

@@ -2017,7 +2017,9 @@ export async function runRendererPolicy(policy, {
     throw new TypeError("renderer implementations must be functions.");
   }
   if (policy === "forced_unavailable") {
-    throw new Error("The requested system PDF renderer is unavailable.");
+    const unavailable = new Error("The requested system PDF renderer is unavailable.");
+    unavailable.code = "PDF_RENDERER_UNAVAILABLE";
+    throw unavailable;
   }
   if (policy === "system") {
     return await systemRenderer();
@@ -2323,6 +2325,9 @@ async function formBoxes(bytes, password, options) {
     canvasFactory = null;
   }
   return await withPdfjsDocument(bytes, password, async (document, pdfjs) => {
+    // Encrypted as PDF.js reads it too, so a file pdf-lib misreads as plain
+    // is reported as the system renderer will treat it.
+    const encrypted = decrypted || Boolean((await document.getMetadata())?.info?.EncryptFilterName);
     const pagesRead = Math.min(options.max_pages, document.numPages);
     const pages = [];
     const boxes = [];
@@ -2431,7 +2436,7 @@ async function formBoxes(bytes, password, options) {
       // Whether render_pdf_page can draw this file here: the native renderer
       // needs the canvas; without it the macOS system renderer is the only
       // one, and it takes no encrypted file.
-      render_check: renderCheck(canvasFactory !== null, options.renderer_policy, decrypted),
+      render_check: renderCheck(canvasFactory !== null, options.renderer_policy, encrypted),
       pages,
       boxes,
       page_geometry: pages.map(({ page: pageNumber }) => {

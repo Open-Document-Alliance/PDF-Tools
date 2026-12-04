@@ -153,3 +153,86 @@ describe("the macOS system renderer and encrypted files (source order)", () => {
     expect(write).toBeGreaterThan(geometry);
   });
 });
+
+describe("a server with no page renderer (stdio)", () => {
+  // On Linux, forcing the system renderer leaves no renderer at all.
+  const linux = process.platform === "linux";
+  let client;
+  let transport;
+  let directory;
+  let ownerLocked;
+  const text = result => result.content.map(block => block.text ?? "").join("\n");
+
+  beforeAll(async () => {
+    if (!linux) return;
+    directory = await createTestTempDirectory(REPO_ROOT, "render-no-renderer");
+    ownerLocked = path.join(directory, "owner-locked.pdf");
+    await fs.writeFile(ownerLocked, await encrypt(await form(), ["--user-password=", "--owner-password=owner-secret", "--bits=256", "--modify=none"]));
+    transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [path.join(REPO_ROOT, "server/index.js")],
+      cwd: REPO_ROOT,
+      env: { ...process.env, ALLOWED_DIRECTORIES: directory, DEFAULT_PROFILES_DIR: path.join(directory, "state"), PDF_TOOLS_FORCE_SYSTEM_RENDERER: "1" },
+      stderr: "pipe",
+    });
+    client = new Client({ name: "render-no-renderer-test", version: "1.0.0" });
+    await client.connect(transport);
+  }, 60_000);
+
+  afterAll(async () => {
+    if (!linux) return;
+    try {
+      await client?.close();
+      await transport?.close();
+    } finally {
+      await removeTestTempDirectory(directory);
+    }
+  });
+
+  it.skipIf(!linux)("says the render check cannot be done, and the render fails with its typed code", async () => {
+    const detected = await client.callTool({ name: "detect_form_boxes", arguments: { pdf_path: ownerLocked } });
+    expect(detected.isError, text(detected)).toBeFalsy();
+    expect(detected.structuredContent.render_check).toBe("unavailable");
+    expect(text(detected)).toMatch(/No page renderer is available in this host/);
+    for (const [name, args] of [
+      ["render_pdf_page", { pdf_path: ownerLocked, page: 1 }],
+      ["render_pdf_region", { pdf_path: ownerLocked, page: 1, x: 80, y: 120, width: 260, height: 60 }],
+    ]) {
+      const rendered = await client.callTool({ name, arguments: args });
+      expect(rendered.isError, name).toBe(true);
+      expect(rendered.structuredContent.error.code, name).toBe("PDF_RENDERER_UNAVAILABLE");
+      // The typed error passes the tool's output schema unchanged.
+      expect(validateStructuredToolResult(name, rendered).structuredContent.error.code, name).toBe("PDF_RENDERER_UNAVAILABLE");
+    }
+  });
+});
+
+describe("the render check with a forced system renderer", () => {
+  it("says an encrypted file cannot be checked even when a canvas exists", async () => {
+    const { createHash } = await import("node:crypto");
+    const { createPdfjsSubprocessRequest } = await import("../server/pdfjs-subprocess.js");
+    const { executePdfjsWorkerRequest } = await import("../server/pdfjs-worker.js");
+    const directory = await createTestTempDirectory(REPO_ROOT, "render-check-forced-system");
+    try {
+      const file = path.join(directory, "owner-locked.pdf");
+      const bytes = await encrypt(await form(), ["--user-password=", "--owner-password=owner-secret", "--bits=256", "--modify=none"]);
+      await fs.writeFile(file, bytes);
+      const stats = await fs.stat(file, { bigint: true });
+      const { result } = await executePdfjsWorkerRequest(createPdfjsSubprocessRequest({
+        operation: "detect_form_boxes",
+        source: {
+          canonical_path: file,
+          file_identity: { device: String(stats.dev), inode: String(stats.ino) },
+          sha256: createHash("sha256").update(bytes).digest("hex"),
+          size_bytes: bytes.length,
+        },
+        password: null,
+        options: { max_pages: 1, renderer_policy: "system" },
+        allowedDirectories: [directory],
+      }));
+      expect(result.render_check).toBe("unavailable_encrypted");
+    } finally {
+      await removeTestTempDirectory(directory);
+    }
+  });
+});
