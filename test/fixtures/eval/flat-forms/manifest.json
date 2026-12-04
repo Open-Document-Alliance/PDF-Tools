@@ -350,7 +350,7 @@
   "note": "Forms added 2026-12-04 for the table follow-up. The held-out three (set held_out_2026_12) were frozen in commit 6f704383 and annotated in bb66423e before any detector change; their first and only measurement is recorded below. Form 16 was added as a fifth tuning form during development because no other tuning form prints dotted answer lines."
  },
  "selected_fresh_held_out": {
-  "status": "frozen after the review of #295 and before any change made for it; no detector has been run on these files. Truth follows; measured once after the fixes.",
+  "status": "frozen in 261dc866 after the review of #295 and before any change made for it; truth committed here, also before any detector change. Measured once after the fixes.",
   "why": "The three held-out forms of the table work were examined in that review, so they count as seen.",
   "draw": "Form 2441 and Form 2106 (1996) are the two reserve forms of the earlier seeded draw (selection_2026_12_04.reserve), set aside before the table work and never run. Schedule H (1996) was drawn from the downloaded IRS 1996 forms never run by the detector or the review (1040 Schedule H, 4684, 5329, 6252, 8606, 8829), ordered by sha256('flat-form fresh held-out draw after the #295 review 2026-12-04' + name). All three are IRS 1996 forms, like most of the tuning set.",
   "forms": [
@@ -405,6 +405,18 @@
     "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
     "truth": "us-irs-1040sh-1996.json"
    }
-  ]
+  ],
+  "truth_boxes": {
+   "us-irs-2441-1996.pdf": 34,
+   "us-irs-2106-1996.pdf": 77,
+   "us-irs-1040sh-1996.pdf": 68
+  },
+  "second_annotation": {
+   "file": "us-irs-2441-1996.json",
+   "strict_f1_first_pass": 0.853,
+   "strict_f1_after_protocol_fix": 0.971,
+   "note": "The first pass disagreed on tall columns open above a line (row only or the whole rectangle) and on a cell printing a decimal point. ANNOTATION.md gained two rules for those (marked Added 2026-12-04), and both annotators revised only the boxes the rules cover. The remaining difference is line 10, which the second annotator read as closed by the rule above. Both annotators share the model and protocol, so this is agreement, not independent confirmation."
+  },
+  "blindness": "Annotators saw no detector code or output. Reading ANNOTATION.md inside the repository checkout loads its CLAUDE.md into the agent's context, which describes in words how detect_form_boxes reads tables (for example, cents columns joined to amounts). Two annotators reported it; both said it changed no box. The same exposure applied to the earlier sets annotated from a checkout."
  }
 }

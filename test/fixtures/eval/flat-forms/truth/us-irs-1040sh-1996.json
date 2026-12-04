@@ -1,0 +1,713 @@
+{
+ "file": "us-irs-1040sh-1996.pdf",
+ "pages_annotated": [
+  1,
+  2
+ ],
+ "pages_skipped": [],
+ "boxes": [
+  {
+   "id": "p1-01",
+   "page": 1,
+   "kind": "text",
+   "label": "Name of employer",
+   "x": 42,
+   "y": 89,
+   "width": 410.5,
+   "height": 40
+  },
+  {
+   "id": "p1-02",
+   "page": 1,
+   "kind": "text",
+   "label": "Social security number",
+   "x": 452.5,
+   "y": 89,
+   "width": 115,
+   "height": 16,
+   "note": "3-2-4 groups separated by dotted lines only, no per-digit cells: one text box"
+  },
+  {
+   "id": "p1-03",
+   "page": 1,
+   "kind": "comb",
+   "label": "Employer identification number (first 2 digits)",
+   "x": 452.5,
+   "y": 118,
+   "width": 25.5,
+   "height": 11,
+   "cells": 2
+  },
+  {
+   "id": "p1-04",
+   "page": 1,
+   "kind": "comb",
+   "label": "Employer identification number (last 7 digits)",
+   "x": 478,
+   "y": 118,
+   "width": 89.5,
+   "height": 11,
+   "cells": 7
+  },
+  {
+   "id": "p1-05",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "A Yes",
+   "x": 63.5,
+   "y": 193,
+   "width": 8,
+   "height": 8
+  },
+  {
+   "id": "p1-06",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "A No",
+   "x": 63.5,
+   "y": 205,
+   "width": 8,
+   "height": 8
+  },
+  {
+   "id": "p1-07",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "B Yes",
+   "x": 63.5,
+   "y": 253,
+   "width": 8,
+   "height": 8
+  },
+  {
+   "id": "p1-08",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "B No",
+   "x": 63.5,
+   "y": 265,
+   "width": 8,
+   "height": 8
+  },
+  {
+   "id": "p1-09",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "C No",
+   "x": 63.5,
+   "y": 325,
+   "width": 8,
+   "height": 8
+  },
+  {
+   "id": "p1-10",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "C Yes",
+   "x": 63.5,
+   "y": 337,
+   "width": 8,
+   "height": 8
+  },
+  {
+   "id": "p1-11",
+   "page": 1,
+   "kind": "text",
+   "label": "1 Total cash wages subject to social security taxes",
+   "x": 373,
+   "y": 393,
+   "width": 86.5,
+   "height": 11.5,
+   "note": "open-top inner amount box beside number box 1; spans dollars and cents tick"
+  },
+  {
+   "id": "p1-12",
+   "page": 1,
+   "kind": "text",
+   "label": "2 Social security taxes",
+   "x": 481,
+   "y": 404.5,
+   "width": 86.5,
+   "height": 24,
+   "note": "Amount cell spans dollars and cents columns (cents divider printed); top set at the end of the shaded number-column block / row top, not the full unruled column above."
+  },
+  {
+   "id": "p1-13",
+   "page": 1,
+   "kind": "text",
+   "label": "3 Total cash wages subject to Medicare taxes",
+   "x": 373,
+   "y": 442.5,
+   "width": 86.5,
+   "height": 10,
+   "note": "open-top inner amount box beside number box 3"
+  },
+  {
+   "id": "p1-14",
+   "page": 1,
+   "kind": "text",
+   "label": "4 Medicare taxes",
+   "x": 481,
+   "y": 452.5,
+   "width": 86.5,
+   "height": 24,
+   "note": "Amount cell spans dollars and cents columns (cents divider printed); top set at the end of the shaded number-column block / row top, not the full unruled column above."
+  },
+  {
+   "id": "p1-15",
+   "page": 1,
+   "kind": "text",
+   "label": "5 Federal income tax withheld",
+   "x": 481,
+   "y": 476.5,
+   "width": 86.5,
+   "height": 24
+  },
+  {
+   "id": "p1-16",
+   "page": 1,
+   "kind": "text",
+   "label": "6 Add lines 2, 4, and 5",
+   "x": 481,
+   "y": 500.5,
+   "width": 86.5,
+   "height": 24
+  },
+  {
+   "id": "p1-17",
+   "page": 1,
+   "kind": "text",
+   "label": "7 Advance earned income credit (EIC) payments",
+   "x": 481,
+   "y": 524.5,
+   "width": 86.5,
+   "height": 24
+  },
+  {
+   "id": "p1-18",
+   "page": 1,
+   "kind": "text",
+   "label": "8 Total social security, Medicare, and income taxes",
+   "x": 481,
+   "y": 548.5,
+   "width": 86.5,
+   "height": 24
+  },
+  {
+   "id": "p1-19",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "9 No",
+   "x": 63.5,
+   "y": 625,
+   "width": 8,
+   "height": 7.5
+  },
+  {
+   "id": "p1-20",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "9 Yes",
+   "x": 63.5,
+   "y": 661,
+   "width": 8,
+   "height": 7.5
+  },
+  {
+   "id": "p2-01",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "10 Yes",
+   "x": 524.5,
+   "y": 69,
+   "width": 21.5,
+   "height": 12,
+   "note": "Yes/No answer column cell (not a small square); marked with X"
+  },
+  {
+   "id": "p2-02",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "10 No",
+   "x": 546,
+   "y": 69,
+   "width": 21.5,
+   "height": 12,
+   "note": "Yes/No answer column cell (not a small square); marked with X"
+  },
+  {
+   "id": "p2-03",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "11 Yes",
+   "x": 524.5,
+   "y": 81,
+   "width": 21.5,
+   "height": 12,
+   "note": "Yes/No answer column cell (not a small square); marked with X"
+  },
+  {
+   "id": "p2-04",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "11 No",
+   "x": 546,
+   "y": 81,
+   "width": 21.5,
+   "height": 12,
+   "note": "Yes/No answer column cell (not a small square); marked with X"
+  },
+  {
+   "id": "p2-05",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "12 Yes",
+   "x": 524.5,
+   "y": 93,
+   "width": 21.5,
+   "height": 12,
+   "note": "Yes/No answer column cell (not a small square); marked with X"
+  },
+  {
+   "id": "p2-06",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "12 No",
+   "x": 546,
+   "y": 93,
+   "width": 21.5,
+   "height": 12,
+   "note": "Yes/No answer column cell (not a small square); marked with X"
+  },
+  {
+   "id": "p2-07",
+   "page": 2,
+   "kind": "text",
+   "label": "13 Name of the state",
+   "x": 341,
+   "y": 153,
+   "width": 107.5,
+   "height": 12,
+   "line": true
+  },
+  {
+   "id": "p2-08",
+   "page": 2,
+   "kind": "text",
+   "label": "14 State reporting number",
+   "x": 358.5,
+   "y": 165,
+   "width": 90,
+   "height": 12,
+   "line": true
+  },
+  {
+   "id": "p2-09",
+   "page": 2,
+   "kind": "text",
+   "label": "15 Contributions paid to your state unemployment fund",
+   "x": 373,
+   "y": 186,
+   "width": 86.5,
+   "height": 15,
+   "note": "open-top inner amount box beside number box 15"
+  },
+  {
+   "id": "p2-10",
+   "page": 2,
+   "kind": "text",
+   "label": "16 Total cash wages subject to FUTA tax",
+   "x": 481,
+   "y": 201,
+   "width": 86.5,
+   "height": 12,
+   "note": "Amount cell spans dollars and cents columns (cents divider printed); top set at the end of the shaded number-column block / row top, not the full unruled column above. Enclosed white cell runs 152.8-212.8 but the number column is shaded down to 200.8."
+  },
+  {
+   "id": "p2-11",
+   "page": 2,
+   "kind": "text",
+   "label": "17 FUTA tax",
+   "x": 481,
+   "y": 213,
+   "width": 86.5,
+   "height": 24
+  },
+  {
+   "id": "p2-12",
+   "page": 2,
+   "kind": "text",
+   "label": "(a) Name of state / row 1",
+   "x": 42,
+   "y": 308.5,
+   "width": 21.5,
+   "height": 24
+  },
+  {
+   "id": "p2-13",
+   "page": 2,
+   "kind": "text",
+   "label": "(b) State reporting number / row 1",
+   "x": 63.5,
+   "y": 308.5,
+   "width": 79.5,
+   "height": 24
+  },
+  {
+   "id": "p2-14",
+   "page": 2,
+   "kind": "text",
+   "label": "(c) Taxable wages / row 1",
+   "x": 143,
+   "y": 308.5,
+   "width": 79,
+   "height": 24
+  },
+  {
+   "id": "p2-15",
+   "page": 2,
+   "kind": "date",
+   "label": "(d) State experience rate period From / row 1",
+   "x": 222,
+   "y": 308.5,
+   "width": 39.5,
+   "height": 24
+  },
+  {
+   "id": "p2-16",
+   "page": 2,
+   "kind": "date",
+   "label": "(d) State experience rate period To / row 1",
+   "x": 261.5,
+   "y": 308.5,
+   "width": 39.5,
+   "height": 24
+  },
+  {
+   "id": "p2-17",
+   "page": 2,
+   "kind": "text",
+   "label": "(e) State experience rate / row 1",
+   "x": 301,
+   "y": 308.5,
+   "width": 43.5,
+   "height": 24
+  },
+  {
+   "id": "p2-18",
+   "page": 2,
+   "kind": "text",
+   "label": "(f) Multiply col. (c) by .054 / row 1",
+   "x": 344.5,
+   "y": 308.5,
+   "width": 57.5,
+   "height": 24
+  },
+  {
+   "id": "p2-19",
+   "page": 2,
+   "kind": "text",
+   "label": "(g) Multiply col. (c) by col. (e) / row 1",
+   "x": 402,
+   "y": 308.5,
+   "width": 57.5,
+   "height": 24
+  },
+  {
+   "id": "p2-20",
+   "page": 2,
+   "kind": "text",
+   "label": "(h) Subtract col. (g) from col. (f) / row 1",
+   "x": 459.5,
+   "y": 308.5,
+   "width": 57.5,
+   "height": 24
+  },
+  {
+   "id": "p2-21",
+   "page": 2,
+   "kind": "text",
+   "label": "(i) Contributions paid to state unemployment fund / row 1",
+   "x": 517,
+   "y": 308.5,
+   "width": 50.5,
+   "height": 24
+  },
+  {
+   "id": "p2-22",
+   "page": 2,
+   "kind": "text",
+   "label": "(a) Name of state / row 2",
+   "x": 42,
+   "y": 332.5,
+   "width": 21.5,
+   "height": 24.5
+  },
+  {
+   "id": "p2-23",
+   "page": 2,
+   "kind": "text",
+   "label": "(b) State reporting number / row 2",
+   "x": 63.5,
+   "y": 332.5,
+   "width": 79.5,
+   "height": 24.5
+  },
+  {
+   "id": "p2-24",
+   "page": 2,
+   "kind": "text",
+   "label": "(c) Taxable wages / row 2",
+   "x": 143,
+   "y": 332.5,
+   "width": 79,
+   "height": 24.5
+  },
+  {
+   "id": "p2-25",
+   "page": 2,
+   "kind": "date",
+   "label": "(d) State experience rate period From / row 2",
+   "x": 222,
+   "y": 332.5,
+   "width": 39.5,
+   "height": 24.5
+  },
+  {
+   "id": "p2-26",
+   "page": 2,
+   "kind": "date",
+   "label": "(d) State experience rate period To / row 2",
+   "x": 261.5,
+   "y": 332.5,
+   "width": 39.5,
+   "height": 24.5
+  },
+  {
+   "id": "p2-27",
+   "page": 2,
+   "kind": "text",
+   "label": "(e) State experience rate / row 2",
+   "x": 301,
+   "y": 332.5,
+   "width": 43.5,
+   "height": 24.5
+  },
+  {
+   "id": "p2-28",
+   "page": 2,
+   "kind": "text",
+   "label": "(f) Multiply col. (c) by .054 / row 2",
+   "x": 344.5,
+   "y": 332.5,
+   "width": 57.5,
+   "height": 24.5
+  },
+  {
+   "id": "p2-29",
+   "page": 2,
+   "kind": "text",
+   "label": "(g) Multiply col. (c) by col. (e) / row 2",
+   "x": 402,
+   "y": 332.5,
+   "width": 57.5,
+   "height": 24.5
+  },
+  {
+   "id": "p2-30",
+   "page": 2,
+   "kind": "text",
+   "label": "(h) Subtract col. (g) from col. (f) / row 2",
+   "x": 459.5,
+   "y": 332.5,
+   "width": 57.5,
+   "height": 24.5
+  },
+  {
+   "id": "p2-31",
+   "page": 2,
+   "kind": "text",
+   "label": "(i) Contributions paid to state unemployment fund / row 2",
+   "x": 517,
+   "y": 332.5,
+   "width": 50.5,
+   "height": 24.5
+  },
+  {
+   "id": "p2-32",
+   "page": 2,
+   "kind": "text",
+   "label": "19 Totals / (h)",
+   "x": 459.5,
+   "y": 357,
+   "width": 57.5,
+   "height": 24
+  },
+  {
+   "id": "p2-33",
+   "page": 2,
+   "kind": "text",
+   "label": "19 Totals / (i)",
+   "x": 517,
+   "y": 357,
+   "width": 50.5,
+   "height": 24
+  },
+  {
+   "id": "p2-34",
+   "page": 2,
+   "kind": "text",
+   "label": "20 Add columns (h) and (i) of line 19",
+   "x": 373,
+   "y": 384.5,
+   "width": 86.5,
+   "height": 20.5,
+   "note": "open-top inner amount box beside number box 20"
+  },
+  {
+   "id": "p2-35",
+   "page": 2,
+   "kind": "text",
+   "label": "21 Total cash wages subject to FUTA tax",
+   "x": 481,
+   "y": 405,
+   "width": 86.5,
+   "height": 12,
+   "note": "Amount cell spans dollars and cents columns (cents divider printed); top set at the end of the shaded number-column block / row top, not the full unruled column above."
+  },
+  {
+   "id": "p2-36",
+   "page": 2,
+   "kind": "text",
+   "label": "22 Multiply line 21 by 6.2%",
+   "x": 481,
+   "y": 417,
+   "width": 86.5,
+   "height": 23.5
+  },
+  {
+   "id": "p2-37",
+   "page": 2,
+   "kind": "text",
+   "label": "23 Multiply line 21 by 5.4%",
+   "x": 373,
+   "y": 450,
+   "width": 86.5,
+   "height": 14.5,
+   "note": "open-top inner amount box beside number box 23"
+  },
+  {
+   "id": "p2-38",
+   "page": 2,
+   "kind": "text",
+   "label": "24 Enter the smaller of line 20 or line 23",
+   "x": 481,
+   "y": 464.5,
+   "width": 86.5,
+   "height": 12.5,
+   "note": "Amount cell spans dollars and cents columns (cents divider printed); top set at the end of the shaded number-column block / row top, not the full unruled column above."
+  },
+  {
+   "id": "p2-39",
+   "page": 2,
+   "kind": "text",
+   "label": "25 FUTA tax",
+   "x": 481,
+   "y": 477,
+   "width": 86.5,
+   "height": 24
+  },
+  {
+   "id": "p2-40",
+   "page": 2,
+   "kind": "text",
+   "label": "26 Enter the amount from line 8",
+   "x": 481,
+   "y": 512.5,
+   "width": 86.5,
+   "height": 24
+  },
+  {
+   "id": "p2-41",
+   "page": 2,
+   "kind": "text",
+   "label": "27 Add line 17 (or line 25) and line 26",
+   "x": 481,
+   "y": 536.5,
+   "width": 86.5,
+   "height": 24
+  },
+  {
+   "id": "p2-42",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "28 Yes",
+   "x": 63.5,
+   "y": 577,
+   "width": 8,
+   "height": 8
+  },
+  {
+   "id": "p2-43",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "28 No",
+   "x": 63.5,
+   "y": 598,
+   "width": 8,
+   "height": 8
+  },
+  {
+   "id": "p2-44",
+   "page": 2,
+   "kind": "text",
+   "label": "Address (number and street) or P.O. box",
+   "x": 42,
+   "y": 629,
+   "width": 417.5,
+   "height": 15.5
+  },
+  {
+   "id": "p2-45",
+   "page": 2,
+   "kind": "text",
+   "label": "Apt., room, or suite no.",
+   "x": 459.5,
+   "y": 629,
+   "width": 108,
+   "height": 15.5
+  },
+  {
+   "id": "p2-46",
+   "page": 2,
+   "kind": "text",
+   "label": "City, town or post office, state, and ZIP code",
+   "x": 42,
+   "y": 653,
+   "width": 525.5,
+   "height": 15.5
+  },
+  {
+   "id": "p2-47",
+   "page": 2,
+   "kind": "signature",
+   "label": "Employer’s signature",
+   "x": 56.5,
+   "y": 716.5,
+   "width": 302.5,
+   "height": 12,
+   "line": true
+  },
+  {
+   "id": "p2-48",
+   "page": 2,
+   "kind": "date",
+   "label": "Date",
+   "x": 402,
+   "y": 716.5,
+   "width": 166.5,
+   "height": 12,
+   "line": true
+  }
+ ]
+}

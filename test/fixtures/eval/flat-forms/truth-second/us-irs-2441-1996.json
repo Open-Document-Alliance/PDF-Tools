@@ -1,0 +1,380 @@
+{
+ "file": "us-irs-2441-1996.pdf",
+ "pages_annotated": [
+  1,
+  2
+ ],
+ "pages_skipped": [],
+ "boxes": [
+  {
+   "id": "p1-01",
+   "page": 1,
+   "kind": "text",
+   "label": "Name(s) shown on Form 1040",
+   "x": 42,
+   "y": 89,
+   "width": 410.5,
+   "height": 16,
+   "note": "label printed inside top-left; box is the part below it"
+  },
+  {
+   "id": "p1-02",
+   "page": 1,
+   "kind": "text",
+   "label": "Your social security number",
+   "x": 452.5,
+   "y": 89,
+   "width": 115.5,
+   "height": 16,
+   "note": "label inside top-left; two short dotted ticks split it into 3 groups but no per-character cells, so one text box, not comb"
+  },
+  {
+   "id": "p1-03",
+   "page": 1,
+   "kind": "text",
+   "label": "(a) Care provider's name / row 1",
+   "x": 42,
+   "y": 213,
+   "width": 115.5,
+   "height": 24
+  },
+  {
+   "id": "p1-04",
+   "page": 1,
+   "kind": "text",
+   "label": "(b) Address / row 1",
+   "x": 157.5,
+   "y": 213,
+   "width": 230.5,
+   "height": 24,
+   "note": "dotted guide line splits the cell into two writing lines; kept as one cell"
+  },
+  {
+   "id": "p1-05",
+   "page": 1,
+   "kind": "text",
+   "label": "(c) Identifying number (SSN or EIN) / row 1",
+   "x": 388,
+   "y": 213,
+   "width": 86.5,
+   "height": 24
+  },
+  {
+   "id": "p1-06",
+   "page": 1,
+   "kind": "text",
+   "label": "(d) Amount paid / row 1",
+   "x": 474.5,
+   "y": 213,
+   "width": 93.5,
+   "height": 24,
+   "note": "dollars + cents column as one cell"
+  },
+  {
+   "id": "p1-07",
+   "page": 1,
+   "kind": "text",
+   "label": "(a) Care provider's name / row 2",
+   "x": 42,
+   "y": 237,
+   "width": 115.5,
+   "height": 24
+  },
+  {
+   "id": "p1-08",
+   "page": 1,
+   "kind": "text",
+   "label": "(b) Address / row 2",
+   "x": 157.5,
+   "y": 237,
+   "width": 230.5,
+   "height": 24,
+   "note": "dotted guide line splits the cell into two writing lines; kept as one cell"
+  },
+  {
+   "id": "p1-09",
+   "page": 1,
+   "kind": "text",
+   "label": "(c) Identifying number (SSN or EIN) / row 2",
+   "x": 388,
+   "y": 237,
+   "width": 86.5,
+   "height": 24
+  },
+  {
+   "id": "p1-10",
+   "page": 1,
+   "kind": "text",
+   "label": "(d) Amount paid / row 2",
+   "x": 474.5,
+   "y": 237,
+   "width": 93.5,
+   "height": 24,
+   "note": "dollars + cents column as one cell"
+  },
+  {
+   "id": "p1-11",
+   "page": 1,
+   "kind": "text",
+   "label": "2 Add the amounts in column (d) of line 1",
+   "x": 474.5,
+   "y": 261,
+   "width": 93.5,
+   "height": 24,
+   "note": "amount cell spans dollars and the printed cents column as one value; line-number cell to its left excluded"
+  },
+  {
+   "id": "p1-12",
+   "page": 1,
+   "kind": "text",
+   "label": "3 Enter the number of qualifying persons cared for in 1996",
+   "x": 452.5,
+   "y": 288.5,
+   "width": 21.5,
+   "height": 20.0,
+   "note": "small heavy square for a count; treated as text (a number), not a tick box"
+  },
+  {
+   "id": "p1-13",
+   "page": 1,
+   "kind": "text",
+   "label": "4 qualified expenses",
+   "x": 359,
+   "y": 404.5,
+   "width": 93.5,
+   "height": 48.0,
+   "note": "amount cell spans dollars and the printed cents column as one value; line-number cell to its left excluded"
+  },
+  {
+   "id": "p1-14",
+   "page": 1,
+   "kind": "text",
+   "label": "5 Enter YOUR earned income",
+   "x": 359,
+   "y": 452.5,
+   "width": 93.5,
+   "height": 24.0,
+   "note": "amount cell spans dollars and the printed cents column as one value; line-number cell to its left excluded"
+  },
+  {
+   "id": "p1-15",
+   "page": 1,
+   "kind": "text",
+   "label": "6 spouse's earned income",
+   "x": 359,
+   "y": 476.5,
+   "width": 93.5,
+   "height": 36.0,
+   "note": "amount cell spans dollars and the printed cents column as one value; line-number cell to its left excluded"
+  },
+  {
+   "id": "p1-16",
+   "page": 1,
+   "kind": "text",
+   "label": "7 Enter the smallest of line 4, 5, or 6",
+   "x": 474.5,
+   "y": 512.5,
+   "width": 93.5,
+   "height": 24.0,
+   "note": "open tall column: row only, from the end of the shading beside the line number (y 512.7) to the line 7 rule (Added 2026-12-04 rule); amount cell spans dollars and the printed cents column as one value; line-number cell to its left excluded"
+  },
+  {
+   "id": "p1-17",
+   "page": 1,
+   "kind": "text",
+   "label": "8 Enter the amount from Form 1040, line 32",
+   "x": 359,
+   "y": 542.5,
+   "width": 93.5,
+   "height": 18.0,
+   "note": "amount cell spans dollars and the printed cents column as one value; line-number cell to its left excluded"
+  },
+  {
+   "id": "p1-18",
+   "page": 1,
+   "kind": "text",
+   "label": "9 decimal amount",
+   "x": 474.5,
+   "y": 632.5,
+   "width": 93.5,
+   "height": 24.0,
+   "note": "open tall column: row only, from the end of the shading beside the line number (y 632.7) to the line 9 rule; pre-printed 'x .' is part of the answer format and does not shrink the box (both Added 2026-12-04 rules)"
+  },
+  {
+   "id": "p1-19",
+   "page": 1,
+   "kind": "text",
+   "label": "10 Multiply line 7 by the decimal amount on line 9",
+   "x": 474.5,
+   "y": 656.5,
+   "width": 93.5,
+   "height": 71.5,
+   "note": "amount cell spans dollars and the printed cents column as one value; line-number cell to its left excluded"
+  },
+  {
+   "id": "p2-01",
+   "page": 2,
+   "kind": "text",
+   "label": "11 dependent care benefits",
+   "x": 474,
+   "y": 69,
+   "width": 93.5,
+   "height": 36,
+   "note": "amount cell spans dollars and the printed cents column as one value; line-number cell to its left excluded"
+  },
+  {
+   "id": "p2-02",
+   "page": 2,
+   "kind": "text",
+   "label": "12 Enter the amount forfeited",
+   "x": 474,
+   "y": 105,
+   "width": 93.5,
+   "height": 23.5,
+   "note": "amount cell spans dollars and the printed cents column as one value; line-number cell to its left excluded"
+  },
+  {
+   "id": "p2-03",
+   "page": 2,
+   "kind": "text",
+   "label": "13 Subtract line 12 from line 11",
+   "x": 474,
+   "y": 128.5,
+   "width": 93.5,
+   "height": 24.0,
+   "note": "amount cell spans dollars and the printed cents column as one value; line-number cell to its left excluded"
+  },
+  {
+   "id": "p2-04",
+   "page": 2,
+   "kind": "text",
+   "label": "14 qualified expenses incurred in 1996",
+   "x": 359,
+   "y": 158.5,
+   "width": 93.5,
+   "height": 18.0,
+   "note": "amount cell spans dollars and the printed cents column as one value; line-number cell to its left excluded"
+  },
+  {
+   "id": "p2-05",
+   "page": 2,
+   "kind": "text",
+   "label": "15 Enter the smaller of line 13 or 14",
+   "x": 359,
+   "y": 176.5,
+   "width": 93.5,
+   "height": 24.0,
+   "note": "amount cell spans dollars and the printed cents column as one value; line-number cell to its left excluded"
+  },
+  {
+   "id": "p2-06",
+   "page": 2,
+   "kind": "text",
+   "label": "16 Enter YOUR earned income",
+   "x": 359,
+   "y": 200.5,
+   "width": 93.5,
+   "height": 24.0,
+   "note": "amount cell spans dollars and the printed cents column as one value; line-number cell to its left excluded"
+  },
+  {
+   "id": "p2-07",
+   "page": 2,
+   "kind": "text",
+   "label": "17 spouse's earned income",
+   "x": 359,
+   "y": 224.5,
+   "width": 93.5,
+   "height": 48.0,
+   "note": "amount cell spans dollars and the printed cents column as one value; line-number cell to its left excluded"
+  },
+  {
+   "id": "p2-08",
+   "page": 2,
+   "kind": "text",
+   "label": "18 Enter the smallest of line 15, 16, or 17",
+   "x": 359,
+   "y": 272.5,
+   "width": 93.5,
+   "height": 24.0,
+   "note": "amount cell spans dollars and the printed cents column as one value; line-number cell to its left excluded"
+  },
+  {
+   "id": "p2-09",
+   "page": 2,
+   "kind": "text",
+   "label": "19 Excluded benefits",
+   "x": 474,
+   "y": 308.5,
+   "width": 93.5,
+   "height": 36.0,
+   "note": "open tall column: row only, from the end of the shading beside the line number (y 308.7) to the line 19 rule (Added 2026-12-04 rule); amount cell spans dollars and the printed cents column as one value; line-number cell to its left excluded"
+  },
+  {
+   "id": "p2-10",
+   "page": 2,
+   "kind": "text",
+   "label": "20 Taxable benefits",
+   "x": 474,
+   "y": 344.5,
+   "width": 93.5,
+   "height": 48.0,
+   "note": "amount cell spans dollars and the printed cents column as one value; line-number cell to its left excluded"
+  },
+  {
+   "id": "p2-11",
+   "page": 2,
+   "kind": "text",
+   "label": "21 qualified expenses incurred and paid in 1996",
+   "x": 474,
+   "y": 440.5,
+   "width": 93.5,
+   "height": 36.0,
+   "note": "amount cell spans dollars and the printed cents column as one value; line-number cell to its left excluded"
+  },
+  {
+   "id": "p2-12",
+   "page": 2,
+   "kind": "text",
+   "label": "22 Enter $2,400 ($4,800 ...)",
+   "x": 359,
+   "y": 482.5,
+   "width": 93.5,
+   "height": 18.0,
+   "note": "amount cell spans dollars and the printed cents column as one value; line-number cell to its left excluded"
+  },
+  {
+   "id": "p2-13",
+   "page": 2,
+   "kind": "text",
+   "label": "23 Enter the amount from line 19",
+   "x": 359,
+   "y": 500.5,
+   "width": 93.5,
+   "height": 24.0,
+   "note": "amount cell spans dollars and the printed cents column as one value; line-number cell to its left excluded"
+  },
+  {
+   "id": "p2-14",
+   "page": 2,
+   "kind": "text",
+   "label": "24 Subtract line 23 from line 22",
+   "x": 474,
+   "y": 536.5,
+   "width": 93.5,
+   "height": 24.0,
+   "note": "open tall column: row only, from the end of the shading beside the line number (y 536.7) to the line 24 rule (Added 2026-12-04 rule); amount cell spans dollars and the printed cents column as one value; line-number cell to its left excluded"
+  },
+  {
+   "id": "p2-15",
+   "page": 2,
+   "kind": "text",
+   "label": "25 Enter the smaller of line 21 or 24",
+   "x": 474,
+   "y": 560.5,
+   "width": 93.5,
+   "height": 24.0,
+   "note": "amount cell spans dollars and the printed cents column as one value; line-number cell to its left excluded"
+  }
+ ]
+}
