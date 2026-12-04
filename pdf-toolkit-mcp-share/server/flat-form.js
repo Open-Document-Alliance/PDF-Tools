@@ -46,6 +46,11 @@ export function loadFlatFormFontBytes() {
 
 export const FLAT_FORM_MAX_ITEMS = 300;
 export const FLAT_FORM_MAX_TEXT_LENGTH = 1000;
+// All the text one call may carry. Drawing runs a full OpenType layout per
+// line (kerning and mark positioning), so a call's time grows with its text;
+// this keeps the slowest shape (unbroken random letters that wrap and shrink)
+// a small part of the worker's 30 seconds.
+export const FLAT_FORM_MAX_TOTAL_TEXT = 60_000;
 export const FLAT_FORM_MIN_FONT_SIZE = 6;
 export const FLAT_FORM_MAX_FONT_SIZE = 72;
 export const FLAT_FORM_MAX_COMB_CELLS = 64;
@@ -62,7 +67,7 @@ const MONTHS = [
 ];
 const DATE_TOKEN = /YYYY|YY|MMMM|MMM|MM|M|DD|D/g;
 const HAS_DATE_TOKEN = /YYYY|YY|MMMM|MMM|MM|M|DD|D/;
-const INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/;
+const INVISIBLE = /[\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\u3164\uFEFF\uFFA0]/;
 const DATE_FORMAT = /^(?:YYYY|YY|MMMM|MMM|MM|M|DD|D|[ /.,-])+$/;
 const TEXT_KEYS = ["value", "font_size", "fit", "align", "valign", "comb"];
 const ITEM_KEYS = {
@@ -132,7 +137,20 @@ export function normalizeFlatFormItems(items, { pageSizes = null } = {}) {
     error.code = "FLAT_FORM_ITEM_INVALID";
     throw error;
   }
-  return items.map((raw, index) => {
+  const normalized = items.map((raw, index) => normalizeItem(raw, index, pageSizes));
+  const total = normalized.reduce((sum, item) => sum + (item.value ? graphemes(item.value).length : 0), 0);
+  if (total > FLAT_FORM_MAX_TOTAL_TEXT) {
+    const error = new Error(
+      `The items carry ${total} characters of text in all; one call places at most ${FLAT_FORM_MAX_TOTAL_TEXT}. Split the fill into several calls.`,
+    );
+    error.code = "FLAT_FORM_ITEM_INVALID";
+    throw error;
+  }
+  return normalized;
+}
+
+function normalizeItem(raw, index, pageSizes) {
+  {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw itemError(index, "must be an object.");
     const kind = raw.kind;
     if (!KINDS.includes(kind)) throw itemError(index, `'kind' must be one of ${KINDS.join(", ")}.`);
@@ -206,7 +224,7 @@ export function normalizeFlatFormItems(items, { pageSizes = null } = {}) {
       valign: oneOf(raw.valign, VALIGNS, "middle", index, "valign"),
       comb,
     };
-  });
+  }
 }
 
 export function flatFormNeedsFont(items) {
@@ -250,22 +268,25 @@ function unitMeasure(font) {
 // Breaks a value into lines that fit `maxWidth` at `size`, at spaces where it
 // can and inside a word only when the word alone is too wide. Line breaks in
 // the value always start a new line. One pass over the words per size.
-function wrapLines(measure, value, size, maxWidth) {
+function wrapLines(measure, words, size, maxWidth) {
   const limit = maxWidth / size;
   const space = measure(" ");
   const lines = [];
-  for (const paragraph of value.split("\n")) {
+  const widths = [];
+  for (const paragraph of words) {
     let line = "";
     let lineWidth = 0;
-    for (const word of paragraph.split(/ +/)) {
-      const wordWidth = measure(word);
+    for (const { word, width: wordWidth, characters } of paragraph) {
       const joined = line ? lineWidth + space + wordWidth : wordWidth;
       if (joined <= limit) {
         line = line ? `${line} ${word}` : word;
         lineWidth = joined;
         continue;
       }
-      if (line) lines.push(line);
+      if (line) {
+        lines.push(line);
+        widths.push(lineWidth);
+      }
       line = "";
       lineWidth = 0;
       if (wordWidth <= limit) {
@@ -275,10 +296,11 @@ function wrapLines(measure, value, size, maxWidth) {
       }
       let piece = "";
       let pieceWidth = 0;
-      for (const character of graphemes(word)) {
+      for (const character of characters()) {
         const characterWidth = measure(character);
         if (piece && pieceWidth + characterWidth > limit) {
           lines.push(piece);
+          widths.push(pieceWidth);
           piece = "";
           pieceWidth = 0;
         }
@@ -289,8 +311,18 @@ function wrapLines(measure, value, size, maxWidth) {
       lineWidth = pieceWidth;
     }
     lines.push(line);
+    widths.push(lineWidth);
   }
-  return lines;
+  return { lines, widths };
+}
+
+// A value split once into paragraphs and words, with each word's width at
+// 1 pt and its characters on demand, for every size the layout tries.
+function wordsOf(measure, value) {
+  return value.split("\n").map(paragraph => paragraph.split(/ +/).map(word => {
+    let characters = null;
+    return { word, width: measure(word), characters: () => (characters ??= graphemes(word)) };
+  }));
 }
 
 function verticalMetrics(font, size) {
@@ -307,44 +339,66 @@ export function layoutFlatFormText(font, item) {
   const innerWidth = item.width - 2 * inset;
   const innerHeight = item.height;
   const cells = item.comb ? graphemes(item.value) : null;
+  const words = item.fit === "wrap" ? wordsOf(measure, item.value) : null;
+  const baseline = item.valign === "baseline";
   const cellWidth = item.comb ? item.width / item.comb : null;
   const requested = item.font_size ?? Math.min(item.height * 0.7, AUTO_FONT_SIZE_CAP);
   const start = Math.max(FLAT_FORM_MIN_FONT_SIZE, Math.min(requested, FLAT_FORM_MAX_FONT_SIZE));
-  // One line needs only its ascent inside the box: descenders may cross a
-  // printed line, as handwriting does. Several lines need the whole block.
+  // Text stays inside its box, descenders included, except on an answer
+  // line (valign "baseline"), where one line needs only its ascent above the
+  // line and its descenders may cross it, as handwriting does.
   const check = size => {
     const { ascent, descent, lineHeight } = verticalMetrics(font, size);
     if (cells) {
       const widest = Math.max(...cells.map(measure)) * size;
-      if (ascent > innerHeight + 1e-6) return { refused: "short" };
+      if ((baseline ? ascent : ascent + descent) > innerHeight + 1e-6) return { refused: "short" };
       return widest <= cellWidth * 0.9 ? { lines: [item.value] } : { refused: "narrow" };
     }
-    const lines = item.fit === "wrap" ? wrapLines(measure, item.value, size, innerWidth) : [item.value];
-    const blockHeight = lines.length === 1 ? ascent : ascent + descent + (lines.length - 1) * lineHeight;
+    const wrapped = words ? wrapLines(measure, words, size, innerWidth) : { lines: [item.value], widths: [measure(item.value)] };
+    const { lines, widths } = wrapped;
+    const blockHeight = lines.length === 1 && baseline ? ascent : ascent + descent + (lines.length - 1) * lineHeight;
     if (blockHeight > innerHeight + 1e-6) return { refused: lines.length === 1 ? "short" : "lines" };
-    if (lines.some(line => measure(line) * size > innerWidth + 1e-6)) return { refused: "narrow" };
-    return { lines };
+    if (widths.some(width => width * size > innerWidth + 1e-6)) return { refused: "narrow" };
+    return { lines, widths };
+  };
+  // Wrapped widths add up characters' own advances; the exact width of a
+  // line can differ by kerning, so the chosen size is checked line by line
+  // and stepped down a tenth of a point until every line fits.
+  const exact = result => {
+    if (!result.lines || !words) return result;
+    let { size, lines, widths } = result;
+    // Only a line near the limit can be pushed over it by kerning.
+    const over = () => lines.some((line, index) => widths[index] * size > innerWidth * 0.97
+      && font.widthOfTextAtSize(line, size) > innerWidth + 1e-6);
+    for (let step = 0; step < 20 && over(); step += 1) {
+      size = Math.round((size - 0.1) * 10) / 10;
+      if (size < FLAT_FORM_MIN_FONT_SIZE) return { refused: "narrow" };
+      const next = check(size);
+      if (!next.lines) return { refused: next.refused };
+      ({ lines, widths } = next);
+    }
+    return { size, lines, adjusted: result.adjusted || size !== result.size };
   };
   const first = check(start);
-  if (first.lines) return { size: start, lines: first.lines, adjusted: false };
+  if (first.lines) return exact({ size: start, lines: first.lines, widths: first.widths, adjusted: false });
   if (item.fit === "none") return { refused: first.refused === "narrow" ? "narrow_at_size" : "short_at_size" };
   const smallest = check(FLAT_FORM_MIN_FONT_SIZE);
   if (!smallest.lines) return { refused: smallest.refused };
   // Largest size that fits, in tenths of a point.
   let low = FLAT_FORM_MIN_FONT_SIZE * 10;
   let high = Math.floor(start * 10);
-  let best = { size: FLAT_FORM_MIN_FONT_SIZE, lines: smallest.lines };
+  let best = { size: FLAT_FORM_MIN_FONT_SIZE, lines: smallest.lines, widths: smallest.widths };
   while (high - low > 1) {
     const middle = Math.floor((low + high) / 2);
     const attempt = check(middle / 10);
     if (attempt.lines) {
       low = middle;
-      best = { size: middle / 10, lines: attempt.lines };
+      best = { size: middle / 10, lines: attempt.lines, widths: attempt.widths };
     } else {
       high = middle;
     }
   }
-  return { ...best, adjusted: true };
+  return exact({ ...best, adjusted: true });
 }
 
 function textOrigin(font, item, layout, geometry) {
@@ -393,6 +447,12 @@ function drawText(page, font, item, layout, geometry) {
       page.drawText(line, { x, y: firstBaseline - row * lineHeight, size: layout.size, font, color: INK });
     }
   });
+}
+
+// The start of a long text, cut between whole characters.
+function previewOf(value) {
+  const characters = graphemes(value);
+  return characters.length > 120 ? `${characters.slice(0, 117).join("")}...` : value;
 }
 
 // The part of the page a viewer shows (the CropBox, within the MediaBox), in
@@ -479,7 +539,7 @@ export async function drawFlatFormItems(pdfDoc, items, { font = null } = {}) {
     const layout = layoutFlatFormText(font, item);
     if (layout.refused) {
       const reasons = {
-        short: `does not fit: the box is ${item.height} pt tall, too short for text even at ${FLAT_FORM_MIN_FONT_SIZE} pt; use a taller box`,
+        short: `does not fit: the box is ${item.height} pt tall, too short for text even at ${FLAT_FORM_MIN_FONT_SIZE} pt; use a taller box${item.valign === "baseline" ? "" : ", or valign \"baseline\" if it is an answer line (descenders may then cross it)"}`,
         lines: `does not fit: its lines need more height than the box has even at ${FLAT_FORM_MIN_FONT_SIZE} pt; use a larger box or shorter text`,
         narrow: item.comb
           ? `has a character that does not fit its cell even at ${FLAT_FORM_MIN_FONT_SIZE} pt`
@@ -512,8 +572,8 @@ export async function drawFlatFormItems(pdfDoc, items, { font = null } = {}) {
       page: item.page,
       // The start of the text, enough to check which item this is; the whole of
       // a long answer would only make the report heavy.
-      text: [...item.value].length > 120 ? `${[...item.value].slice(0, 117).join("")}...` : item.value,
-      characters: [...item.value].length,
+      text: previewOf(item.value),
+      characters: graphemes(item.value).length,
       font_size: Math.round(layout.size * 10) / 10,
       lines: layout.lines.length,
       fit: layout.adjusted ? "shrunk" : "as_requested",
