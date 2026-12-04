@@ -5,7 +5,7 @@
     "name": "pdf-tools",
     "version": "0.17.1"
   },
-  "tools_sha256": "af4570e35b58bc5b0e7090b9867948345de5c952297249898a483cbe4c31a83d",
+  "tools_sha256": "b36ab03008e0e2b0c44dd9f0c9567e020b97fdbcba46a8ce52e6767c22d0dee8",
   "tools": [
     {
       "name": "add_signature_field",
@@ -707,6 +707,27 @@
       }
     },
     {
+      "name": "detect_form_boxes",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "pdf_path": {
+            "type": "string",
+            "description": "Path to the PDF file"
+          },
+          "max_pages": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20,
+            "description": "Pages to read from the start (default 10, at most 20)"
+          }
+        },
+        "required": [
+          "pdf_path"
+        ]
+      }
+    },
+    {
       "name": "detect_signature_zones",
       "input_schema": {
         "type": "object",
@@ -863,6 +884,182 @@
           "url"
         ],
         "additionalProperties": false
+      }
+    },
+    {
+      "name": "fill_flat_form",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "pdf_path": {
+            "type": "string",
+            "description": "Path to the input PDF"
+          },
+          "output_path": {
+            "type": "string",
+            "description": "Path to save the filled PDF. May be the same as pdf_path for in-place editing; the original will be backed up on the first mutation."
+          },
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 300,
+            "description": "What to place, 1 to 300 items with at most 60000 characters of text in all (split a longer fill into several calls). Each has a kind and a box (page, x, y, width, height).",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "date",
+                    "mark"
+                  ],
+                  "description": "text: a string. date: a calendar date written in a chosen format. mark: a tick, cross, fill or circle drawn as a shape."
+                },
+                "page": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Page number (1-indexed)"
+                },
+                "x": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Left edge of the box in points, TOP-LEFT origin"
+                },
+                "y": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Top edge of the box in points, TOP-LEFT origin"
+                },
+                "width": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "Box width in points"
+                },
+                "height": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "Box height in points"
+                },
+                "value": {
+                  "type": "string",
+                  "description": "text: the text, up to 1000 characters. date: the date as YYYY-MM-DD."
+                },
+                "format": {
+                  "type": "string",
+                  "description": "date only: how to write it, from YYYY, YY, MMMM (December), MMM (Dec), MM, M, DD and D separated by space, /, ., ',' or -. Default YYYY-MM-DD."
+                },
+                "font_size": {
+                  "type": "number",
+                  "minimum": 6,
+                  "maximum": 72,
+                  "description": "text and date: size in points. Default: 70% of the box height, at most 11."
+                },
+                "fit": {
+                  "type": "string",
+                  "enum": [
+                    "shrink",
+                    "wrap",
+                    "none"
+                  ],
+                  "description": "text and date: shrink (default) lowers the size until one line fits; wrap breaks lines at spaces (and line breaks in value) and shrinks if needed; none keeps the size and refuses text that overflows."
+                },
+                "align": {
+                  "type": "string",
+                  "enum": [
+                    "left",
+                    "center",
+                    "right"
+                  ],
+                  "description": "text and date: horizontal alignment (default left)."
+                },
+                "valign": {
+                  "type": "string",
+                  "enum": [
+                    "middle",
+                    "top",
+                    "bottom",
+                    "baseline"
+                  ],
+                  "description": "text and date: vertical alignment (default middle). baseline puts the text's baseline just above the box's bottom edge, for answers written on a printed line (descenders may cross the line)."
+                },
+                "comb": {
+                  "type": "integer",
+                  "minimum": 2,
+                  "maximum": 64,
+                  "description": "text and date: the box is a row of this many equal cells, one character per cell, each centred in its cell."
+                },
+                "mark": {
+                  "type": "string",
+                  "enum": [
+                    "tick",
+                    "cross",
+                    "fill",
+                    "circle"
+                  ],
+                  "description": "mark only: tick (default), cross, a filled square, or an ellipse around the box for 'circle one' answers."
+                },
+                "rotate": {
+                  "type": "integer",
+                  "enum": [
+                    0,
+                    90,
+                    180,
+                    270
+                  ],
+                  "description": "Turn the content to read upright on a page displayed rotated this far (its /Rotate) when the form's own print reads upright as displayed. Default 0. detect_form_boxes suggests it."
+                }
+              },
+              "required": [
+                "kind",
+                "page",
+                "x",
+                "y",
+                "width",
+                "height"
+              ]
+            }
+          },
+          "allow_resign": {
+            "type": "boolean",
+            "description": "Proceed even if the PDF has existing cryptographic signatures (default: false — saving would invalidate them)"
+          },
+          "force_xfa": {
+            "type": "boolean",
+            "description": "Proceed even if the PDF uses XFA forms (default: false — the XFA layer will be stripped)"
+          },
+          "expected_output_identity": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Exact current identity returned by get_pdf_identity. Required when replacing a distinct existing output_path, optional for the separately guarded same-document backup workflow, and omitted for a new destination.",
+            "properties": {
+              "canonical_path": {
+                "type": "string",
+                "description": "Exact canonical_path returned by get_pdf_identity for the existing destination."
+              },
+              "size_bytes": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Exact size_bytes returned by get_pdf_identity for the existing destination."
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$",
+                "description": "Exact SHA-256 returned by get_pdf_identity for the existing destination."
+              }
+            },
+            "required": [
+              "canonical_path",
+              "size_bytes",
+              "sha256"
+            ]
+          }
+        },
+        "required": [
+          "pdf_path",
+          "output_path",
+          "items"
+        ]
       }
     },
     {

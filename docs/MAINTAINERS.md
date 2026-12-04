@@ -492,7 +492,7 @@ mcp__<display_name, spaces underscored, non [A-Za-z0-9_-] stripped>__<tool_name>
 Identifiers over **64 characters** fail in the host. This shipped as a real
 defect (issue #44): the original benefit-led directory title
 `PDF Tools - Fill, Sign, Merge, Split, Extract` normalizes to 41 characters and
-pushes 32 of the current 62 packed tool identifiers past the ceiling.
+pushes 33 of the current 64 packed tool identifiers past the ceiling.
 
 The naming strategy is therefore **dual**:
 
@@ -508,7 +508,7 @@ Budgets are computed by `scripts/tool-identifier-budget.mjs` and gated in
 
 - `PDF Tools`: longest identifier 43, headroom 21
 - `PDF Tools: Fill, Sign & Edit`: longest identifier 59, headroom 5
-- Original long title: longest identifier 75, 32 identifiers over the limit
+- Original long title: longest identifier 75, 33 identifiers over the limit
 
 **The trap when adding a tool.** The shipped short brand has generous headroom,
 so a new long tool name will not break it and every host-facing check stays

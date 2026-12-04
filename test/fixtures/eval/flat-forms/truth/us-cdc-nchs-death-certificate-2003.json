@@ -1,0 +1,1580 @@
+{
+ "file": "us-cdc-nchs-death-certificate-2003.pdf",
+ "pages_annotated": [
+  1
+ ],
+ "pages_skipped": [
+  {
+   "page": 2,
+   "reason": "medical certifier instructions only"
+  },
+  {
+   "page": 3,
+   "reason": "cause-of-death background and pre-filled worked examples only; no blanks to fill"
+  },
+  {
+   "page": 4,
+   "reason": "funeral director instructions only"
+  }
+ ],
+ "boxes": [
+  {
+   "id": "p1-001",
+   "page": 1,
+   "kind": "text",
+   "label": "NAME OF DECEDENT (For use by physician or institution)",
+   "x": 20.5,
+   "y": 47.5,
+   "width": 12.0,
+   "height": 146.5,
+   "line": true,
+   "note": "rotated 90deg: underscores printed vertically at x~32.6 in left margin; box = 12pt to the left of the line (the 'above' side of the rotated text)"
+  },
+  {
+   "id": "p1-002",
+   "page": 1,
+   "kind": "text",
+   "label": "1. DECEDENT'S LEGAL NAME",
+   "x": 62.0,
+   "y": 34.5,
+   "width": 274.0,
+   "height": 15.0,
+   "note": "label printed inside the cell; box = cell area below the label"
+  },
+  {
+   "id": "p1-003",
+   "page": 1,
+   "kind": "text",
+   "label": "2. SEX",
+   "x": 336.5,
+   "y": 34.5,
+   "width": 44.5,
+   "height": 15.0
+  },
+  {
+   "id": "p1-004",
+   "page": 1,
+   "kind": "text",
+   "label": "3. SOCIAL SECURITY NUMBER",
+   "x": 381.5,
+   "y": 34.5,
+   "width": 211.5,
+   "height": 15.0
+  },
+  {
+   "id": "p1-005",
+   "page": 1,
+   "kind": "text",
+   "label": "4a. AGE-Last Birthday (Years)",
+   "x": 62.0,
+   "y": 62.5,
+   "width": 67.0,
+   "height": 12.5,
+   "note": "below both label lines; '(Years)' sits at right of label"
+  },
+  {
+   "id": "p1-006",
+   "page": 1,
+   "kind": "text",
+   "label": "4b. UNDER 1 YEAR / Months",
+   "x": 129.5,
+   "y": 68.0,
+   "width": 35.5,
+   "height": 7.0,
+   "note": "sub-cell; box below 'Months' label (about 7pt tall)"
+  },
+  {
+   "id": "p1-007",
+   "page": 1,
+   "kind": "text",
+   "label": "4b. UNDER 1 YEAR / Days",
+   "x": 165.5,
+   "y": 68.0,
+   "width": 32.5,
+   "height": 7.0,
+   "note": "sub-cell; box below 'Days' label"
+  },
+  {
+   "id": "p1-008",
+   "page": 1,
+   "kind": "text",
+   "label": "4c. UNDER 1 DAY / Hours",
+   "x": 198.5,
+   "y": 68.0,
+   "width": 30.0,
+   "height": 7.0,
+   "note": "sub-cell; box below 'Hours' label"
+  },
+  {
+   "id": "p1-009",
+   "page": 1,
+   "kind": "text",
+   "label": "4c. UNDER 1 DAY / Minutes",
+   "x": 229.0,
+   "y": 68.0,
+   "width": 35.0,
+   "height": 7.0,
+   "note": "sub-cell; box below 'Minutes' label"
+  },
+  {
+   "id": "p1-010",
+   "page": 1,
+   "kind": "date",
+   "label": "5. DATE OF BIRTH (Mo/Day/Yr)",
+   "x": 264.5,
+   "y": 55.5,
+   "width": 87.5,
+   "height": 19.5
+  },
+  {
+   "id": "p1-011",
+   "page": 1,
+   "kind": "text",
+   "label": "6. BIRTHPLACE (City and State or Foreign Country)",
+   "x": 352.5,
+   "y": 55.5,
+   "width": 240.5,
+   "height": 19.5
+  },
+  {
+   "id": "p1-012",
+   "page": 1,
+   "kind": "text",
+   "label": "7a. RESIDENCE-STATE",
+   "x": 62.0,
+   "y": 81.0,
+   "width": 136.0,
+   "height": 15.5
+  },
+  {
+   "id": "p1-013",
+   "page": 1,
+   "kind": "text",
+   "label": "7b. COUNTY",
+   "x": 198.5,
+   "y": 81.0,
+   "width": 130.0,
+   "height": 15.5
+  },
+  {
+   "id": "p1-014",
+   "page": 1,
+   "kind": "text",
+   "label": "7c. CITY OR TOWN",
+   "x": 329.0,
+   "y": 81.0,
+   "width": 264.0,
+   "height": 15.5
+  },
+  {
+   "id": "p1-015",
+   "page": 1,
+   "kind": "text",
+   "label": "7d. STREET AND NUMBER",
+   "x": 62.0,
+   "y": 102.5,
+   "width": 175.0,
+   "height": 8.5
+  },
+  {
+   "id": "p1-016",
+   "page": 1,
+   "kind": "text",
+   "label": "7e. APT. NO.",
+   "x": 237.5,
+   "y": 102.5,
+   "width": 53.5,
+   "height": 8.5
+  },
+  {
+   "id": "p1-017",
+   "page": 1,
+   "kind": "text",
+   "label": "7f. ZIP CODE",
+   "x": 291.5,
+   "y": 102.5,
+   "width": 134.5,
+   "height": 8.5
+  },
+  {
+   "id": "p1-018",
+   "page": 1,
+   "kind": "text",
+   "label": "10. SURVIVING SPOUSE'S NAME",
+   "x": 329.0,
+   "y": 117.0,
+   "width": 264.0,
+   "height": 18.5
+  },
+  {
+   "id": "p1-019",
+   "page": 1,
+   "kind": "text",
+   "label": "11. FATHER'S NAME (First, Middle, Last)",
+   "x": 62.0,
+   "y": 143.0,
+   "width": 274.0,
+   "height": 16.0
+  },
+  {
+   "id": "p1-020",
+   "page": 1,
+   "kind": "text",
+   "label": "12. MOTHER'S NAME PRIOR TO FIRST MARRIAGE",
+   "x": 336.5,
+   "y": 143.0,
+   "width": 256.5,
+   "height": 16.0
+  },
+  {
+   "id": "p1-021",
+   "page": 1,
+   "kind": "text",
+   "label": "13a. INFORMANT'S NAME",
+   "x": 62.0,
+   "y": 166.5,
+   "width": 111.0,
+   "height": 15.5
+  },
+  {
+   "id": "p1-022",
+   "page": 1,
+   "kind": "text",
+   "label": "13b. RELATIONSHIP TO DECEDENT",
+   "x": 173.5,
+   "y": 166.5,
+   "width": 162.5,
+   "height": 15.5
+  },
+  {
+   "id": "p1-023",
+   "page": 1,
+   "kind": "text",
+   "label": "13c. MAILING ADDRESS",
+   "x": 336.5,
+   "y": 166.5,
+   "width": 256.5,
+   "height": 15.5
+  },
+  {
+   "id": "p1-024",
+   "page": 1,
+   "kind": "text",
+   "label": "14. PLACE OF DEATH: Other (Specify):",
+   "x": 525.0,
+   "y": 197.5,
+   "width": 68.0,
+   "height": 11.5,
+   "note": "blank space after 'Other (Specify):' to the cell edge; no printed line"
+  },
+  {
+   "id": "p1-025",
+   "page": 1,
+   "kind": "text",
+   "label": "15. FACILITY NAME",
+   "x": 62.0,
+   "y": 215.0,
+   "width": 184.5,
+   "height": 15.0
+  },
+  {
+   "id": "p1-026",
+   "page": 1,
+   "kind": "text",
+   "label": "16. CITY OR TOWN, STATE, AND ZIP CODE",
+   "x": 247.0,
+   "y": 215.0,
+   "width": 239.5,
+   "height": 15.0
+  },
+  {
+   "id": "p1-027",
+   "page": 1,
+   "kind": "text",
+   "label": "17. COUNTY OF DEATH",
+   "x": 487.0,
+   "y": 215.0,
+   "width": 106.0,
+   "height": 15.0
+  },
+  {
+   "id": "p1-028",
+   "page": 1,
+   "kind": "text",
+   "label": "18. METHOD OF DISPOSITION: Other (Specify):",
+   "x": 123.0,
+   "y": 246.5,
+   "width": 97.0,
+   "height": 9.5,
+   "line": true,
+   "note": "underscore run; sits just above the cell's bottom rule"
+  },
+  {
+   "id": "p1-029",
+   "page": 1,
+   "kind": "text",
+   "label": "19. PLACE OF DISPOSITION",
+   "x": 241.0,
+   "y": 239.0,
+   "width": 352.0,
+   "height": 17.5
+  },
+  {
+   "id": "p1-030",
+   "page": 1,
+   "kind": "text",
+   "label": "20. LOCATION-CITY, TOWN, AND STATE",
+   "x": 62.0,
+   "y": 262.5,
+   "width": 171.0,
+   "height": 15.5
+  },
+  {
+   "id": "p1-031",
+   "page": 1,
+   "kind": "text",
+   "label": "21. NAME AND COMPLETE ADDRESS OF FUNERAL FACILITY",
+   "x": 233.5,
+   "y": 262.5,
+   "width": 359.5,
+   "height": 15.5
+  },
+  {
+   "id": "p1-032",
+   "page": 1,
+   "kind": "signature",
+   "label": "22. SIGNATURE OF FUNERAL SERVICE LICENSEE OR OTHER AGENT",
+   "x": 62.0,
+   "y": 284.0,
+   "width": 409.0,
+   "height": 15.0
+  },
+  {
+   "id": "p1-033",
+   "page": 1,
+   "kind": "text",
+   "label": "23. LICENSE NUMBER (Of Licensee)",
+   "x": 471.5,
+   "y": 284.0,
+   "width": 121.5,
+   "height": 15.0
+  },
+  {
+   "id": "p1-034",
+   "page": 1,
+   "kind": "date",
+   "label": "24. DATE PRONOUNCED DEAD (Mo/Day/Yr)",
+   "x": 273.5,
+   "y": 305.0,
+   "width": 225.0,
+   "height": 15.5
+  },
+  {
+   "id": "p1-035",
+   "page": 1,
+   "kind": "text",
+   "label": "25. TIME PRONOUNCED DEAD",
+   "x": 499.0,
+   "y": 305.0,
+   "width": 94.0,
+   "height": 15.5
+  },
+  {
+   "id": "p1-036",
+   "page": 1,
+   "kind": "signature",
+   "label": "26. SIGNATURE OF PERSON PRONOUNCING DEATH",
+   "x": 62.0,
+   "y": 326.5,
+   "width": 266.5,
+   "height": 15.5
+  },
+  {
+   "id": "p1-037",
+   "page": 1,
+   "kind": "text",
+   "label": "27. LICENSE NUMBER",
+   "x": 329.0,
+   "y": 326.5,
+   "width": 149.5,
+   "height": 15.5
+  },
+  {
+   "id": "p1-038",
+   "page": 1,
+   "kind": "date",
+   "label": "28. DATE SIGNED (Mo/Day/Yr)",
+   "x": 479.0,
+   "y": 326.5,
+   "width": 114.0,
+   "height": 15.5
+  },
+  {
+   "id": "p1-039",
+   "page": 1,
+   "kind": "date",
+   "label": "29. ACTUAL OR PRESUMED DATE OF DEATH",
+   "x": 62.0,
+   "y": 355.0,
+   "width": 188.5,
+   "height": 9.0
+  },
+  {
+   "id": "p1-040",
+   "page": 1,
+   "kind": "text",
+   "label": "30. ACTUAL OR PRESUMED TIME OF DEATH",
+   "x": 251.0,
+   "y": 348.0,
+   "width": 184.0,
+   "height": 16.0
+  },
+  {
+   "id": "p1-041",
+   "page": 1,
+   "kind": "text",
+   "label": "32. PART I. line a.",
+   "x": 161.5,
+   "y": 402.5,
+   "width": 363.5,
+   "height": 12.0,
+   "line": true
+  },
+  {
+   "id": "p1-042",
+   "page": 1,
+   "kind": "text",
+   "label": "32. PART I. line b.",
+   "x": 160.0,
+   "y": 423.0,
+   "width": 364.0,
+   "height": 12.0,
+   "line": true
+  },
+  {
+   "id": "p1-043",
+   "page": 1,
+   "kind": "text",
+   "label": "32. PART I. line c.",
+   "x": 160.0,
+   "y": 444.0,
+   "width": 363.5,
+   "height": 12.0,
+   "line": true
+  },
+  {
+   "id": "p1-044",
+   "page": 1,
+   "kind": "text",
+   "label": "32. PART I. line d.",
+   "x": 160.5,
+   "y": 464.5,
+   "width": 363.5,
+   "height": 12.0,
+   "line": true
+  },
+  {
+   "id": "p1-045",
+   "page": 1,
+   "kind": "text",
+   "label": "Approximate interval: Onset to death (line a)",
+   "x": 539.0,
+   "y": 400.0,
+   "width": 43.5,
+   "height": 12.0,
+   "line": true
+  },
+  {
+   "id": "p1-046",
+   "page": 1,
+   "kind": "text",
+   "label": "Approximate interval: Onset to death (line b)",
+   "x": 539.0,
+   "y": 421.0,
+   "width": 43.5,
+   "height": 12.0,
+   "line": true
+  },
+  {
+   "id": "p1-047",
+   "page": 1,
+   "kind": "text",
+   "label": "Approximate interval: Onset to death (line c)",
+   "x": 539.0,
+   "y": 441.5,
+   "width": 43.5,
+   "height": 12.0,
+   "line": true
+  },
+  {
+   "id": "p1-048",
+   "page": 1,
+   "kind": "text",
+   "label": "Approximate interval: Onset to death (line d)",
+   "x": 539.0,
+   "y": 462.0,
+   "width": 43.5,
+   "height": 12.0,
+   "line": true
+  },
+  {
+   "id": "p1-049",
+   "page": 1,
+   "kind": "text",
+   "label": "PART II. Enter other significant conditions contributing to death",
+   "x": 62.0,
+   "y": 491.0,
+   "width": 379.0,
+   "height": 25.0,
+   "note": "label underline at y~490.8 excluded"
+  },
+  {
+   "id": "p1-050",
+   "page": 1,
+   "kind": "date",
+   "label": "38. DATE OF INJURY (Mo/Day/Yr) (Spell Month)",
+   "x": 62.0,
+   "y": 607.0,
+   "width": 82.0,
+   "height": 15.0
+  },
+  {
+   "id": "p1-051",
+   "page": 1,
+   "kind": "text",
+   "label": "39. TIME OF INJURY",
+   "x": 144.5,
+   "y": 600.0,
+   "width": 84.0,
+   "height": 22.0
+  },
+  {
+   "id": "p1-052",
+   "page": 1,
+   "kind": "text",
+   "label": "40. PLACE OF INJURY",
+   "x": 229.0,
+   "y": 600.0,
+   "width": 278.0,
+   "height": 22.0
+  },
+  {
+   "id": "p1-053",
+   "page": 1,
+   "kind": "text",
+   "label": "42. LOCATION OF INJURY: State:",
+   "x": 163.0,
+   "y": 622.5,
+   "width": 104.5,
+   "height": 13.0,
+   "note": "blank space after the printed sub-label (no line)"
+  },
+  {
+   "id": "p1-054",
+   "page": 1,
+   "kind": "text",
+   "label": "42. LOCATION OF INJURY: City or Town:",
+   "x": 303.5,
+   "y": 622.5,
+   "width": 289.5,
+   "height": 13.0,
+   "note": "blank space after the printed sub-label (no line)"
+  },
+  {
+   "id": "p1-055",
+   "page": 1,
+   "kind": "text",
+   "label": "42. Street & Number:",
+   "x": 116.5,
+   "y": 635.5,
+   "width": 234.5,
+   "height": 8.0,
+   "note": "blank space after the printed sub-label (no line)"
+  },
+  {
+   "id": "p1-056",
+   "page": 1,
+   "kind": "text",
+   "label": "42. Apartment No.:",
+   "x": 392.0,
+   "y": 635.5,
+   "width": 69.5,
+   "height": 8.0,
+   "note": "blank space after the printed sub-label (no line)"
+  },
+  {
+   "id": "p1-057",
+   "page": 1,
+   "kind": "text",
+   "label": "42. Zip Code:",
+   "x": 488.0,
+   "y": 635.5,
+   "width": 105.0,
+   "height": 8.0,
+   "note": "blank space after the printed sub-label (no line)"
+  },
+  {
+   "id": "p1-058",
+   "page": 1,
+   "kind": "text",
+   "label": "43. DESCRIBE HOW INJURY OCCURRED",
+   "x": 62.0,
+   "y": 649.5,
+   "width": 382.0,
+   "height": 36.0
+  },
+  {
+   "id": "p1-059",
+   "page": 1,
+   "kind": "text",
+   "label": "44. IF TRANSPORTATION INJURY: Other (Specify)",
+   "x": 494.5,
+   "y": 674.0,
+   "width": 98.5,
+   "height": 11.5,
+   "note": "blank space after 'Other (Specify)' to the cell edge; no printed line"
+  },
+  {
+   "id": "p1-060",
+   "page": 1,
+   "kind": "signature",
+   "label": "Signature of certifier:",
+   "x": 118.5,
+   "y": 721.5,
+   "width": 257.0,
+   "height": 11.5,
+   "line": true
+  },
+  {
+   "id": "p1-061",
+   "page": 1,
+   "kind": "text",
+   "label": "46. NAME, ADDRESS, AND ZIP CODE OF PERSON COMPLETING CAUSE OF DEATH",
+   "x": 62.0,
+   "y": 746.5,
+   "width": 531.0,
+   "height": 15.5
+  },
+  {
+   "id": "p1-062",
+   "page": 1,
+   "kind": "text",
+   "label": "47. TITLE OF CERTIFIER",
+   "x": 62.0,
+   "y": 769.5,
+   "width": 82.0,
+   "height": 15.0
+  },
+  {
+   "id": "p1-063",
+   "page": 1,
+   "kind": "text",
+   "label": "48. LICENSE NUMBER",
+   "x": 144.5,
+   "y": 769.5,
+   "width": 106.0,
+   "height": 15.0
+  },
+  {
+   "id": "p1-064",
+   "page": 1,
+   "kind": "date",
+   "label": "49. DATE CERTIFIED (Mo/Day/Yr)",
+   "x": 251.0,
+   "y": 769.5,
+   "width": 175.0,
+   "height": 15.0
+  },
+  {
+   "id": "p1-065",
+   "page": 1,
+   "kind": "text",
+   "label": "52. Yes, other Spanish/Hispanic/Latino (Specify)",
+   "x": 235.0,
+   "y": 890.5,
+   "width": 87.0,
+   "height": 7.5,
+   "line": true
+  },
+  {
+   "id": "p1-066",
+   "page": 1,
+   "kind": "text",
+   "label": "53. American Indian or Alaska Native (Name of the enrolled or principal tribe)",
+   "x": 498.5,
+   "y": 817.0,
+   "width": 50.0,
+   "height": 12.0,
+   "line": true
+  },
+  {
+   "id": "p1-067",
+   "page": 1,
+   "kind": "text",
+   "label": "53. Other Asian (Specify)",
+   "x": 449.0,
+   "y": 859.0,
+   "width": 140.5,
+   "height": 12.0,
+   "line": true
+  },
+  {
+   "id": "p1-068",
+   "page": 1,
+   "kind": "text",
+   "label": "53. Other Pacific Islander (Specify)",
+   "x": 475.0,
+   "y": 883.0,
+   "width": 110.0,
+   "height": 12.0,
+   "line": true
+  },
+  {
+   "id": "p1-069",
+   "page": 1,
+   "kind": "text",
+   "label": "53. Other (Specify)",
+   "x": 433.0,
+   "y": 896.0,
+   "width": 143.5,
+   "height": 7.5,
+   "line": true
+  },
+  {
+   "id": "p1-070",
+   "page": 1,
+   "kind": "text",
+   "label": "54. DECEDENT'S USUAL OCCUPATION",
+   "x": 62.0,
+   "y": 932.5,
+   "width": 531.0,
+   "height": 8.5,
+   "note": "label runs to x~394; box = strip below label across the cell (only ~8pt tall)"
+  },
+  {
+   "id": "p1-071",
+   "page": 1,
+   "kind": "text",
+   "label": "55. KIND OF BUSINESS/INDUSTRY",
+   "x": 62.0,
+   "y": 947.0,
+   "width": 531.0,
+   "height": 8.5
+  },
+  {
+   "id": "p1-072",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "7g. INSIDE CITY LIMITS?: Yes",
+   "x": 508.0,
+   "y": 100.5,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-073",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "7g. INSIDE CITY LIMITS?: No",
+   "x": 529.5,
+   "y": 100.5,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-074",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "8. EVER IN US ARMED FORCES?: Yes",
+   "x": 72.0,
+   "y": 122.0,
+   "width": 3.5,
+   "height": 3.0
+  },
+  {
+   "id": "p1-075",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "8. EVER IN US ARMED FORCES?: No",
+   "x": 95.5,
+   "y": 122.0,
+   "width": 3.5,
+   "height": 3.0
+  },
+  {
+   "id": "p1-076",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "9. MARITAL STATUS: Married",
+   "x": 169.0,
+   "y": 122.0,
+   "width": 3.5,
+   "height": 3.0
+  },
+  {
+   "id": "p1-077",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "9. MARITAL STATUS: Married, but separated",
+   "x": 204.0,
+   "y": 122.0,
+   "width": 3.0,
+   "height": 3.0
+  },
+  {
+   "id": "p1-078",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "9. MARITAL STATUS: Widowed",
+   "x": 277.0,
+   "y": 122.0,
+   "width": 3.5,
+   "height": 3.0
+  },
+  {
+   "id": "p1-079",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "9. MARITAL STATUS: Divorced",
+   "x": 169.0,
+   "y": 130.5,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-080",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "9. MARITAL STATUS: Never Married",
+   "x": 204.0,
+   "y": 130.5,
+   "width": 3.0,
+   "height": 3.5
+  },
+  {
+   "id": "p1-081",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "9. MARITAL STATUS: Unknown",
+   "x": 253.0,
+   "y": 130.5,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-082",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "14. IF DEATH OCCURRED IN A HOSPITAL: Inpatient",
+   "x": 68.0,
+   "y": 204.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-083",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "14. IF DEATH OCCURRED IN A HOSPITAL: Emergency Room/Outpatient",
+   "x": 100.5,
+   "y": 204.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-084",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "14. IF DEATH OCCURRED IN A HOSPITAL: Dead on Arrival",
+   "x": 189.0,
+   "y": 204.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-085",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "14. IF DEATH OCCURRED SOMEWHERE OTHER THAN A HOSPITAL: Hospice facility",
+   "x": 259.5,
+   "y": 204.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-086",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "14. IF DEATH OCCURRED SOMEWHERE OTHER THAN A HOSPITAL: Nursing home/Long term care facility",
+   "x": 309.0,
+   "y": 204.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-087",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "14. IF DEATH OCCURRED SOMEWHERE OTHER THAN A HOSPITAL: Decedent’s home",
+   "x": 418.0,
+   "y": 204.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-088",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "14. IF DEATH OCCURRED SOMEWHERE OTHER THAN A HOSPITAL: Other (Specify):",
+   "x": 477.5,
+   "y": 204.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-089",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "18. METHOD OF DISPOSITION: Burial",
+   "x": 162.0,
+   "y": 234.0,
+   "width": 3.0,
+   "height": 4.0
+  },
+  {
+   "id": "p1-090",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "18. METHOD OF DISPOSITION: Cremation",
+   "x": 188.0,
+   "y": 234.0,
+   "width": 4.0,
+   "height": 4.0
+  },
+  {
+   "id": "p1-091",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "18. METHOD OF DISPOSITION: Donation",
+   "x": 75.5,
+   "y": 243.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-092",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "18. METHOD OF DISPOSITION: Entombment",
+   "x": 109.0,
+   "y": 243.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-093",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "18. METHOD OF DISPOSITION: Removal from State",
+   "x": 152.5,
+   "y": 243.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-094",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "18. METHOD OF DISPOSITION: Other (Specify):",
+   "x": 75.5,
+   "y": 251.5,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-095",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "31. MEDICAL EXAMINER OR CORONER CONTACTED?: Yes",
+   "x": 525.5,
+   "y": 353.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-096",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "31. MEDICAL EXAMINER OR CORONER CONTACTED?: No",
+   "x": 545.0,
+   "y": 353.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-097",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "33. WAS AN AUTOPSY PERFORMED?: Yes",
+   "x": 480.0,
+   "y": 495.0,
+   "width": 3.5,
+   "height": 3.0
+  },
+  {
+   "id": "p1-098",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "33. WAS AN AUTOPSY PERFORMED?: No",
+   "x": 504.5,
+   "y": 495.0,
+   "width": 3.5,
+   "height": 3.0
+  },
+  {
+   "id": "p1-099",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "34. AUTOPSY FINDINGS AVAILABLE?: Yes",
+   "x": 552.5,
+   "y": 511.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-100",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "34. AUTOPSY FINDINGS AVAILABLE?: No",
+   "x": 572.5,
+   "y": 511.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-101",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "36. IF FEMALE: Not pregnant within past year",
+   "x": 194.5,
+   "y": 527.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-102",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "37. MANNER OF DEATH: Natural",
+   "x": 391.5,
+   "y": 534.0,
+   "width": 3.5,
+   "height": 3.0
+  },
+  {
+   "id": "p1-103",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "37. MANNER OF DEATH: Homicide",
+   "x": 427.0,
+   "y": 534.0,
+   "width": 3.5,
+   "height": 3.0
+  },
+  {
+   "id": "p1-104",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "35. DID TOBACCO USE CONTRIBUTE TO DEATH?: Yes",
+   "x": 78.5,
+   "y": 542.5,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-105",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "35. DID TOBACCO USE CONTRIBUTE TO DEATH?: Probably",
+   "x": 99.5,
+   "y": 542.5,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-106",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "36. IF FEMALE: Pregnant at time of death",
+   "x": 194.5,
+   "y": 542.5,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-107",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "37. MANNER OF DEATH: Accident",
+   "x": 391.5,
+   "y": 549.0,
+   "width": 3.5,
+   "height": 4.0
+  },
+  {
+   "id": "p1-108",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "37. MANNER OF DEATH: Pending Investigation",
+   "x": 427.5,
+   "y": 549.0,
+   "width": 3.5,
+   "height": 4.0
+  },
+  {
+   "id": "p1-109",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "36. IF FEMALE: Not pregnant, but pregnant within 42 days of death",
+   "x": 194.5,
+   "y": 558.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-110",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "35. DID TOBACCO USE CONTRIBUTE TO DEATH?: No",
+   "x": 78.5,
+   "y": 559.5,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-111",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "35. DID TOBACCO USE CONTRIBUTE TO DEATH?: Unknown",
+   "x": 99.5,
+   "y": 559.5,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-112",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "37. MANNER OF DEATH: Suicide",
+   "x": 391.5,
+   "y": 565.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-113",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "37. MANNER OF DEATH: Could not be determined",
+   "x": 427.5,
+   "y": 565.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-114",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "36. IF FEMALE: Not pregnant, but pregnant 43 days to 1 year before death",
+   "x": 194.5,
+   "y": 573.5,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-115",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "36. IF FEMALE: Unknown if pregnant within the past year",
+   "x": 195.0,
+   "y": 589.0,
+   "width": 4.0,
+   "height": 3.5
+  },
+  {
+   "id": "p1-116",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "41. INJURY AT WORK?: Yes",
+   "x": 526.0,
+   "y": 605.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-117",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "41. INJURY AT WORK?: No",
+   "x": 546.0,
+   "y": 605.0,
+   "width": 3.0,
+   "height": 3.5
+  },
+  {
+   "id": "p1-118",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "44. IF TRANSPORTATION INJURY: Driver/Operator",
+   "x": 448.0,
+   "y": 654.0,
+   "width": 3.5,
+   "height": 4.0
+  },
+  {
+   "id": "p1-119",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "44. IF TRANSPORTATION INJURY: Passenger",
+   "x": 448.5,
+   "y": 663.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-120",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "44. IF TRANSPORTATION INJURY: Pedestrian",
+   "x": 448.5,
+   "y": 671.5,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-121",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "44. IF TRANSPORTATION INJURY: Other (Specify)",
+   "x": 448.5,
+   "y": 680.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-122",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "45. CERTIFIER: Certifying physician",
+   "x": 73.5,
+   "y": 697.5,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-123",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "45. CERTIFIER: Pronouncing & Certifying physician",
+   "x": 73.5,
+   "y": 706.0,
+   "width": 3.5,
+   "height": 4.0
+  },
+  {
+   "id": "p1-124",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "45. CERTIFIER: Medical Examiner/Coroner",
+   "x": 72.0,
+   "y": 715.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-125",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "53. DECEDENT'S RACE: White",
+   "x": 383.0,
+   "y": 807.0,
+   "width": 4.0,
+   "height": 3.5
+  },
+  {
+   "id": "p1-126",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "51. DECEDENT'S EDUCATION: 8th grade or less",
+   "x": 63.5,
+   "y": 813.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-127",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "53. DECEDENT'S RACE: Black or African American",
+   "x": 383.0,
+   "y": 813.0,
+   "width": 4.0,
+   "height": 3.5
+  },
+  {
+   "id": "p1-128",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "53. DECEDENT'S RACE: American Indian or Alaska Native",
+   "x": 383.0,
+   "y": 819.0,
+   "width": 4.0,
+   "height": 3.5
+  },
+  {
+   "id": "p1-129",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "51. DECEDENT'S EDUCATION: 9th - 12th grade; no diploma",
+   "x": 63.5,
+   "y": 825.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-130",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "52. DECEDENT OF HISPANIC ORIGIN?: No, not Spanish/Hispanic/Latino",
+   "x": 200.5,
+   "y": 829.0,
+   "width": 3.5,
+   "height": 4.0
+  },
+  {
+   "id": "p1-131",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "53. DECEDENT'S RACE: Asian Indian",
+   "x": 383.0,
+   "y": 831.0,
+   "width": 4.0,
+   "height": 3.5
+  },
+  {
+   "id": "p1-132",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "51. DECEDENT'S EDUCATION: High school graduate or GED completed",
+   "x": 63.5,
+   "y": 837.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-133",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "53. DECEDENT'S RACE: Chinese",
+   "x": 383.0,
+   "y": 837.0,
+   "width": 4.0,
+   "height": 3.5
+  },
+  {
+   "id": "p1-134",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "53. DECEDENT'S RACE: Filipino",
+   "x": 383.0,
+   "y": 843.0,
+   "width": 4.0,
+   "height": 3.5
+  },
+  {
+   "id": "p1-135",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "52. DECEDENT OF HISPANIC ORIGIN?: Yes, Mexican, Mexican American, Chicano",
+   "x": 200.5,
+   "y": 843.5,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-136",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "51. DECEDENT'S EDUCATION: Some college credit, but no degree",
+   "x": 63.5,
+   "y": 849.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-137",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "53. DECEDENT'S RACE: Japanese",
+   "x": 383.0,
+   "y": 849.0,
+   "width": 4.0,
+   "height": 3.5
+  },
+  {
+   "id": "p1-138",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "53. DECEDENT'S RACE: Korean",
+   "x": 383.0,
+   "y": 855.0,
+   "width": 4.0,
+   "height": 3.5
+  },
+  {
+   "id": "p1-139",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "52. DECEDENT OF HISPANIC ORIGIN?: Yes, Puerto Rican",
+   "x": 200.5,
+   "y": 858.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-140",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "51. DECEDENT'S EDUCATION: Associate degree (e.g., AA, AS)",
+   "x": 63.5,
+   "y": 861.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-141",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "53. DECEDENT'S RACE: Vietnamese",
+   "x": 383.0,
+   "y": 861.0,
+   "width": 4.0,
+   "height": 3.5
+  },
+  {
+   "id": "p1-142",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "53. DECEDENT'S RACE: Other Asian (Specify)",
+   "x": 383.0,
+   "y": 867.0,
+   "width": 4.0,
+   "height": 3.5
+  },
+  {
+   "id": "p1-143",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "52. DECEDENT OF HISPANIC ORIGIN?: Yes, Cuban",
+   "x": 200.5,
+   "y": 872.5,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-144",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "51. DECEDENT'S EDUCATION: Bachelor’s degree (e.g., BA, AB, BS)",
+   "x": 63.5,
+   "y": 873.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-145",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "53. DECEDENT'S RACE: Native Hawaiian",
+   "x": 383.0,
+   "y": 873.0,
+   "width": 4.0,
+   "height": 3.5
+  },
+  {
+   "id": "p1-146",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "53. DECEDENT'S RACE: Guamanian or Chamorro",
+   "x": 383.0,
+   "y": 879.0,
+   "width": 4.0,
+   "height": 3.5
+  },
+  {
+   "id": "p1-147",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "51. DECEDENT'S EDUCATION: Master’s degree (e.g., MA, MS, MEng,",
+   "x": 63.5,
+   "y": 885.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-148",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "53. DECEDENT'S RACE: Samoan",
+   "x": 383.0,
+   "y": 885.0,
+   "width": 4.0,
+   "height": 3.5
+  },
+  {
+   "id": "p1-149",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "52. DECEDENT OF HISPANIC ORIGIN?: Yes, other Spanish/Hispanic/Latino",
+   "x": 200.5,
+   "y": 887.0,
+   "width": 3.5,
+   "height": 3.5
+  },
+  {
+   "id": "p1-150",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "53. DECEDENT'S RACE: Other Pacific Islander (Specify)",
+   "x": 383.0,
+   "y": 891.0,
+   "width": 4.0,
+   "height": 3.5
+  },
+  {
+   "id": "p1-151",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "53. DECEDENT'S RACE: Other (Specify)",
+   "x": 383.0,
+   "y": 899.0,
+   "width": 4.0,
+   "height": 3.5
+  },
+  {
+   "id": "p1-152",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "51. DECEDENT'S EDUCATION: Doctorate (e.g., PhD, EdD) or",
+   "x": 63.5,
+   "y": 903.0,
+   "width": 3.5,
+   "height": 3.5
+  }
+ ],
+ "pages_without_answers": [
+  2,
+  3,
+  4
+ ]
+}

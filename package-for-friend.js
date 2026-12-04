@@ -17,6 +17,13 @@ import {
   QPDF_WASM_SBOM_DEPENDENCIES,
 } from "./scripts/qpdf-wasm-sbom.mjs";
 import {
+  FLAT_FORM_FONT_COMPONENT_BOM_REF,
+  FLAT_FORM_FONT_FILES,
+  FLAT_FORM_FONT_SBOM_COMPONENTS,
+  FLAT_FORM_FONT_SBOM_DEPENDENCIES,
+  verifyFlatFormFont,
+} from "./scripts/flat-form-font.mjs";
+import {
   deriveNpmComponentLicensing,
   licenseEntryForDeclaredString,
   verifyNpmLicenseProvenanceCoverage,
@@ -26,6 +33,11 @@ export {
   QPDF_WASM_RUNTIME_COMPONENT_BOM_REF,
   QPDF_WASM_SBOM_COMPONENTS,
 } from "./scripts/qpdf-wasm-sbom.mjs";
+export {
+  FLAT_FORM_FONT_COMPONENT_BOM_REF,
+  FLAT_FORM_FONT_FILES,
+  FLAT_FORM_FONT_SBOM_COMPONENTS,
+} from "./scripts/flat-form-font.mjs";
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const PROJECT_ROOT = path.dirname(SCRIPT_PATH);
@@ -61,6 +73,8 @@ export const SHARE_FILES = [
   "server/document-map.js",
   "server/download-transport.js",
   "server/extraction-review.js",
+  "server/flat-form.js",
+  "server/form-boxes.js",
   "server/helpers.js",
   "server/host-pdf-import.js",
   "server/index.js",
@@ -117,6 +131,12 @@ export const SHARE_FILES = [
    * decrypt password-protected documents.
    */
   ...QPDF_WASM_RUNTIME_FILES,
+  /*
+   * The font `server/flat-form.js` subsets into the PDFs `fill_flat_form`
+   * writes, with its licence and notice, derived from
+   * `vendor/fonts/fonts.provenance.json`.
+   */
+  ...FLAT_FORM_FONT_FILES,
 ];
 /**
  * The server modules the share bundle mirrors, derived from SHARE_FILES so the
@@ -135,6 +155,7 @@ export const SHARE_MIRRORED_FILES = [
   "scripts/verified-extraction-workspace.mjs",
   "dist-ui/index.html",
   ...QPDF_WASM_RUNTIME_FILES,
+  ...FLAT_FORM_FONT_FILES,
 ];
 const EXECUTABLE_SHARE_FILES = new Set([
   "configure-cursor.sh",
@@ -245,12 +266,14 @@ function dependencyPathsForPackage(lock, packagePath) {
 /**
  * What the application itself directly requires: its locked npm dependencies,
  * plus the QPDF WebAssembly runtime, which is not an npm package but does ship
- * inside both artifacts and is loaded by `server/qpdf-decrypt-worker.js`.
+ * inside both artifacts and is loaded by `server/qpdf-decrypt-worker.js`, and
+ * the vendored font that `server/flat-form.js` subsets into the PDFs it writes.
  */
 function rootDependsOn(lock) {
   return [
     ...dependencyPathsForPackage(lock, "").map(packageBomRef),
     QPDF_WASM_RUNTIME_COMPONENT_BOM_REF,
+    FLAT_FORM_FONT_COMPONENT_BOM_REF,
   ];
 }
 
@@ -344,7 +367,8 @@ function componentScope(packagePath, lockedPackage, installedPackagePaths) {
  * their licence terms come from
  * `vendor/npm-licenses/npm-license-provenance.json`; the native components
  * come from `vendor/qpdf-wasm/runtime.provenance.json` by way of
- * `scripts/qpdf-wasm-sbom.mjs`. None of it is written down here, because a
+ * `scripts/qpdf-wasm-sbom.mjs`; the vendored font comes from
+ * `vendor/fonts/fonts.provenance.json` by way of `scripts/flat-form-font.mjs`. None of it is written down here, because a
  * hand-maintained component list drifts from its lock the first time anyone
  * bumps a version — which is exactly how the QPDF WebAssembly runtime came to
  * ship with notices, hashes and provenance but no SBOM component at all, and
@@ -382,6 +406,7 @@ export function generateCycloneDxSbom(lock, sharePackage, options = {}) {
       dependsOn: dependencyPathsForPackage(lock, packagePath).map(packageBomRef),
     })),
     ...QPDF_WASM_SBOM_DEPENDENCIES.map(entry => ({ ref: entry.ref, dependsOn: [...entry.dependsOn] })),
+    ...FLAT_FORM_FONT_SBOM_DEPENDENCIES.map(entry => ({ ref: entry.ref, dependsOn: [...entry.dependsOn] })),
   ];
   /*
    * The identity seed is the reviewed graph plus the artifact inventory the
@@ -426,7 +451,7 @@ export function generateCycloneDxSbom(lock, sharePackage, options = {}) {
        */
       tools: { components: [QPDF_WASM_BUILD_TOOL_COMPONENT] },
     },
-    components: [...components, ...QPDF_WASM_SBOM_COMPONENTS],
+    components: [...components, ...QPDF_WASM_SBOM_COMPONENTS, ...FLAT_FORM_FONT_SBOM_COMPONENTS],
     dependencies,
   };
   validateCycloneDxSbom(sbom, lock, sharePackage, options);
@@ -452,7 +477,8 @@ export function validateCycloneDxSbom(sbom, lock, sharePackage, options = {}) {
    * The expected total is the npm graph plus the native graph, each counted
    * from its own pinned record. Neither number is written down.
    */
-  const expectedComponentCount = packagePaths.length + QPDF_WASM_SBOM_COMPONENTS.length;
+  const expectedComponentCount = packagePaths.length + QPDF_WASM_SBOM_COMPONENTS.length
+    + FLAT_FORM_FONT_SBOM_COMPONENTS.length;
   if (sbom.components?.length !== expectedComponentCount) {
     throw new Error(`SBOM component coverage mismatch: ${sbom.components?.length} != ${expectedComponentCount}.`);
   }
@@ -467,6 +493,15 @@ export function validateCycloneDxSbom(sbom, lock, sharePackage, options = {}) {
       throw new Error(
         `SBOM native component does not exactly cover ${nativeComponent["bom-ref"]}. `
         + "Regenerate it from vendor/qpdf-wasm/runtime.provenance.json rather than editing it.",
+      );
+    }
+  }
+  for (const fontComponent of FLAT_FORM_FONT_SBOM_COMPONENTS) {
+    const component = componentsByRef.get(fontComponent["bom-ref"]);
+    if (!component || !sameJson(component, fontComponent)) {
+      throw new Error(
+        `SBOM font component does not exactly cover ${fontComponent["bom-ref"]}. `
+        + "Regenerate it from vendor/fonts/fonts.provenance.json rather than editing it.",
       );
     }
   }
@@ -521,6 +556,11 @@ export function validateCycloneDxSbom(sbom, lock, sharePackage, options = {}) {
       dependsOn: dependencyPathsForPackage(lock, packagePath).map(packageBomRef),
     })),
     ...QPDF_WASM_SBOM_DEPENDENCIES.map(entry => ({
+      ref: entry.ref,
+      label: entry.ref,
+      dependsOn: entry.dependsOn,
+    })),
+    ...FLAT_FORM_FONT_SBOM_DEPENDENCIES.map(entry => ({
       ref: entry.ref,
       label: entry.ref,
       dependsOn: entry.dependsOn,
@@ -632,12 +672,14 @@ async function syncSharePackage() {
    * could not resolve its own imports.
    */
   verifyQpdfWasmRuntime(PROJECT_ROOT, "checkout");
+  verifyFlatFormFont(PROJECT_ROOT, "checkout");
   await Promise.all(SHARE_MIRRORED_FILES.map(async relativePath => {
     const target = path.join(SOURCE_DIR, ...relativePath.split("/"));
     await fs.mkdir(path.dirname(target), { recursive: true });
     await fs.copyFile(path.join(PROJECT_ROOT, ...relativePath.split("/")), target);
   }));
   verifyQpdfWasmRuntime(SOURCE_DIR, "share source tree");
+  verifyFlatFormFont(SOURCE_DIR, "share source tree");
 
   const sharePackage = {
     name: rootPackage.name,
@@ -652,6 +694,7 @@ async function syncSharePackage() {
       "yaml": rootPackage.dependencies["yaml"],
       "@napi-rs/canvas": rootPackage.dependencies["@napi-rs/canvas"],
       "pdf-lib": rootPackage.dependencies["pdf-lib"],
+      "@pdf-lib/fontkit": rootPackage.dependencies["@pdf-lib/fontkit"],
       "pdfjs-dist": rootPackage.dependencies["pdfjs-dist"],
     },
   };
@@ -679,6 +722,7 @@ async function stageSharePackage(stageRoot, sharePackage, shareLock) {
   // What the ZIP is built from, checked against the reproducible-build hash
   // contract rather than against another copy of the same file list.
   verifyQpdfWasmRuntime(stagedPackageRoot, "staged share package");
+  verifyFlatFormFont(stagedPackageRoot, "staged share package");
 
   const sbom = generateCycloneDxSbom(shareLock, sharePackage);
   const sbomPath = path.join(stagedPackageRoot, SBOM_FILENAME);
@@ -701,7 +745,8 @@ async function stageSharePackage(stageRoot, sharePackage, shareLock) {
       format: "CycloneDX",
       spec_version: "1.6",
       validation: "deterministic structural checks, exact lock component/dependency coverage, and exact "
-        + "coverage of the native components derived from vendor/qpdf-wasm/runtime.provenance.json; "
+        + "coverage of the native components derived from vendor/qpdf-wasm/runtime.provenance.json "
+        + "and of the font component derived from vendor/fonts/fonts.provenance.json; "
         + "not external schema validation",
       sha256: sha256(sbomBytes),
     },

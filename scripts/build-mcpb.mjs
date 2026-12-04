@@ -44,9 +44,16 @@ import {
   QPDF_WASM_RUNTIME_FILES,
   verifyQpdfWasmRuntime,
 } from "./qpdf-wasm-runtime.mjs";
+import {
+  FLAT_FORM_FONT_ASSETS,
+  FLAT_FORM_FONT_FILE,
+  FLAT_FORM_FONT_FILES,
+  verifyFlatFormFont,
+} from "./flat-form-font.mjs";
 import { generateCycloneDxSbom } from "../package-for-friend.js";
 export { isForbiddenArchivePath } from "./mcpb-packaging-policy.mjs";
 export { QPDF_WASM_RUNTIME_FILES } from "./qpdf-wasm-runtime.mjs";
+export { FLAT_FORM_FONT_FILES } from "./flat-form-font.mjs";
 
 import { SKILL_FILES } from "../server/skill-files.js";
 
@@ -86,6 +93,8 @@ export const SERVER_FILES = [
   "download-transport.js",
   "elicitation.js",
   "extraction-review.js",
+  "flat-form.js",
+  "form-boxes.js",
   "helpers.js",
   "host-pdf-import.js",
   "incremental-update.js",
@@ -282,6 +291,15 @@ export function copyRuntimeSource(stagingDir, { includeMcpbManifest = true } = {
    */
   verifyQpdfWasmRuntime(REPO_ROOT, "checkout");
   for (const relativePath of QPDF_WASM_RUNTIME_FILES) {
+    copyRegularFile(relativePath, relativePath, stagingDir);
+  }
+  /*
+   * The font `server/flat-form.js` subsets into the PDFs it writes, with its
+   * licence and notice. Bound to `vendor/fonts/fonts.provenance.json` before
+   * anything is copied, for the same reason as the runtime above.
+   */
+  verifyFlatFormFont(REPO_ROOT, "checkout");
+  for (const relativePath of FLAT_FORM_FONT_FILES) {
     copyRegularFile(relativePath, relativePath, stagingDir);
   }
   for (const filename of ["icon.png", "LICENSE", "README.md", "package-lock.json"]) {
@@ -906,11 +924,17 @@ function installLockedNativePackages(stagingDir, downloadDir) {
   return packages;
 }
 
+export const FONTKIT_UNUSED_BUILDS = Object.freeze(["fontkit.es.js", "fontkit.es.min.js", "fontkit.umd.min.js"]);
+
 export function trimStagedProductionGraph(stagingDir) {
   const pdfjsDir = path.join(stagingDir, "node_modules", "pdfjs-dist");
   for (const directory of PDFJS_EXCLUDED_DIRECTORIES) {
     rmSync(path.join(pdfjsDir, directory), { recursive: true, force: true });
   }
+  // fontkit ships four builds; Node loads only its package "main", the UMD
+  // build, so the ES-module and minified copies are dead weight in the MCPB.
+  const fontkitDist = path.join(stagingDir, "node_modules", "@pdf-lib", "fontkit", "dist");
+  for (const unused of FONTKIT_UNUSED_BUILDS) rmSync(path.join(fontkitDist, unused), { force: true });
   rmSync(path.join(stagingDir, "package-lock.json"), { force: true });
   rmSync(path.join(stagingDir, "node_modules", ".package-lock.json"), { force: true });
   // Production command shims are not used by the Node entry point and npm
@@ -1039,10 +1063,12 @@ function verifyStagedProductionGraph(stagingDir, packages) {
     throw new Error(`Staged QPDF WASM runtime inventory mismatch: ${stagedQpdfWasmFiles.join(", ")}`);
   }
   const stagedVendorFiles = paths.filter(filename => filename.startsWith("vendor/"));
-  if (JSON.stringify([...stagedVendorFiles].sort()) !== JSON.stringify([...QPDF_WASM_RUNTIME_FILES].sort())) {
+  if (JSON.stringify([...stagedVendorFiles].sort())
+    !== JSON.stringify([...QPDF_WASM_RUNTIME_FILES, ...FLAT_FORM_FONT_FILES].sort())) {
     throw new Error(`Staged vendor inventory carries unreviewed files: ${stagedVendorFiles.join(", ")}`);
   }
   verifyQpdfWasmRuntime(stagingDir, "staged MCPB");
+  verifyFlatFormFont(stagingDir, "staged MCPB");
   for (const required of [
     "manifest.json",
     "package.json",
@@ -1055,6 +1081,7 @@ function verifyStagedProductionGraph(stagingDir, packages) {
     "node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
     ...CMAP_ORACLE_ASSETS.map(asset => asset.path),
     ...QPDF_WASM_RUNTIME_FILES,
+    ...FLAT_FORM_FONT_FILES,
   ]) {
     if (!paths.includes(required)) throw new Error(`Staged MCPB is missing required runtime file: ${required}`);
   }
@@ -1072,6 +1099,12 @@ function verifyStagedProductionGraph(stagingDir, packages) {
     const file = expectedByPath.get(binding.path);
     if (!file || file.size !== binding.size_bytes || file.sha256 !== binding.sha256) {
       throw new Error(`Staged MCPB QPDF WASM asset does not match runtime provenance: ${binding.path}`);
+    }
+  }
+  for (const binding of FLAT_FORM_FONT_ASSETS) {
+    const file = expectedByPath.get(binding.path);
+    if (!file || file.size !== binding.size_bytes || file.sha256 !== binding.sha256) {
+      throw new Error(`Staged MCPB font file does not match font provenance: ${binding.path}`);
     }
   }
   for (const filename of paths) {
@@ -1244,6 +1277,7 @@ function verifyCandidateWithPinnedMcpb(candidatePath) {
       "dist-ui/index.html",
       QPDF_WASM_RUNTIME_ENTRY_POINT,
       QPDF_WASM_RUNTIME_BINARY,
+      FLAT_FORM_FONT_FILE,
       ...canvasPolicy.packages.flatMap(target =>
         target.assets.map(asset =>
           `node_modules/${target.packageName}/${asset}`,
@@ -1262,6 +1296,7 @@ function verifyCandidateWithPinnedMcpb(candidatePath) {
      * here rather than at first use.
      */
     verifyQpdfWasmRuntime(unpacked, "unpacked MCPB");
+    verifyFlatFormFont(unpacked, "unpacked MCPB");
     verifyCanvasNativeStageManifest(
       buildExpectedFileManifest(unpacked),
       canvasPolicy,

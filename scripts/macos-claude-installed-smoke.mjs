@@ -33,7 +33,7 @@ const textFixture = path.join(fixtureDirectory, "synthetic-text-two-page.pdf");
 const rasterFixture = path.join(fixtureDirectory, "synthetic-raster-only.pdf");
 const mutationDirectory = path.join(fixtureDirectory, "mutation-output");
 const toolNames = [];
-const EXPECTED_TOOL_CONTRACT_SHA256 = "ea336eed81637d36afbea335f226ee5a2c69ba1a98c2d904a6759b8f5d409292";
+const EXPECTED_TOOL_CONTRACT_SHA256 = "b6680c780a8246915d7cb667e9e69b20eb290cf5e80c1584c6da5d7e892b9d29";
 const ACCESSIBILITY_CONCLUSION_KEYS = Object.freeze([
   "certification",
   "document_accessibility",
@@ -80,8 +80,8 @@ let rasterHash;
 try {
   const tools = await first.client.listTools();
   toolNames.push(...tools.tools.map(tool => tool.name).sort());
-  assert(toolNames.length === 65, `Expected 65 tools, received ${toolNames.length}`);
-  assert(new Set(toolNames).size === 65, "Tool names were not unique");
+  assert(toolNames.length === 67, `Expected 67 tools, received ${toolNames.length}`);
+  assert(new Set(toolNames).size === 67, "Tool names were not unique");
   toolContractSha256 = createHash("sha256")
     .update(JSON.stringify(tools.tools))
     .digest("hex");
@@ -90,7 +90,7 @@ try {
     `Tool contract digest drifted: ${toolContractSha256}`,
   );
   structuredToolCount = tools.tools.filter(tool => tool.outputSchema).length;
-  assert(structuredToolCount === 58, `Expected 58 structured tools, received ${structuredToolCount}`);
+  assert(structuredToolCount === 60, `Expected 60 structured tools, received ${structuredToolCount}`);
 
   const listed = await first.client.callTool({
     name: "list_pdfs",
@@ -244,7 +244,7 @@ assert(mutationFiles.length === 2, `Expected two mutation outputs, received ${mu
 const fresh = await connect("fresh-session");
 try {
   const tools = await fresh.client.listTools();
-  assert(tools.tools.length === 65, "Fresh session did not discover 65 tools");
+  assert(tools.tools.length === 67, "Fresh session did not discover 67 tools");
   const info = await fresh.client.callTool({
     name: "get_pdf_info",
     arguments: { pdf_path: path.join(mutationDirectory, mutationFiles[1]) },

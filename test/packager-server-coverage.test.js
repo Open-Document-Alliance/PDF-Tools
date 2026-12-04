@@ -31,6 +31,15 @@ import {
   QPDF_WASM_RUNTIME_DIRECTORY,
   QPDF_WASM_RUNTIME_FILES,
 } from "../scripts/qpdf-wasm-runtime.mjs";
+import {
+  FLAT_FORM_FONT_ASSETS,
+  FLAT_FORM_FONT_DIRECTORY,
+  FLAT_FORM_FONT_FILE,
+  FLAT_FORM_FONT_FILES,
+  FLAT_FORM_FONT_PROVENANCE_PATH,
+  verifyFlatFormFont,
+} from "../scripts/flat-form-font.mjs";
+import { FLAT_FORM_FONT_SHA256, FLAT_FORM_FONT_URL } from "../server/flat-form.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SERVER_DIR = path.join(REPO_ROOT, "server");
@@ -86,6 +95,7 @@ describe("share packager server coverage", () => {
       ...VERIFIED_EXTRACTION_RUNTIME_FILES,
       "dist-ui/index.html",
       ...QPDF_WASM_RUNTIME_FILES,
+      ...FLAT_FORM_FONT_FILES,
     ]);
     for (const relativePath of SHARE_MIRRORED_FILES) expect(SHARE_FILES).toContain(relativePath);
   });
@@ -233,6 +243,52 @@ describe("qpdf-wasm runtime packager coverage", () => {
     expect(
       await runtimeRelativePaths(path.join(SHARE_ROOT, ...QPDF_WASM_RUNTIME_DIRECTORY.split("/"))),
     ).toEqual([...QPDF_WASM_RUNTIME_FILES].sort());
+  });
+});
+
+/**
+ * The vendored font `server/flat-form.js` subsets into the PDFs
+ * `fill_flat_form` writes. Like the qpdf runtime it ships from outside
+ * `server/`, at `vendor/fonts/` in the checkout, the MCPB and the share ZIP,
+ * and is loaded through a URL resolved against `import.meta.url`, which the
+ * import-graph walk below does not follow. The allow-list coverage here is
+ * what keeps it next to that module in every packaged tree.
+ */
+describe("vendored font packager coverage", () => {
+  async function fontDirectoryPaths(root) {
+    const entries = await fs.readdir(path.join(root, ...FLAT_FORM_FONT_DIRECTORY.split("/")), { withFileTypes: true });
+    for (const entry of entries) expect(entry.isFile(), `${entry.name} is not a regular file`).toBe(true);
+    return entries.map(entry => `${FLAT_FORM_FONT_DIRECTORY}/${entry.name}`).sort();
+  }
+
+  it("ships every file under vendor/fonts/ except the provenance record", async () => {
+    expect([...FLAT_FORM_FONT_FILES].sort()).toEqual(
+      (await fontDirectoryPaths(REPO_ROOT)).filter(relativePath => relativePath !== FLAT_FORM_FONT_PROVENANCE_PATH),
+    );
+    expect(FLAT_FORM_FONT_FILES).toContain("vendor/fonts/NotoSans-Regular.ttf");
+    expect(FLAT_FORM_FONT_FILES).toContain("vendor/fonts/OFL.txt");
+    expect(FLAT_FORM_FONT_FILES).toContain("vendor/fonts/NOTICE.md");
+  });
+
+  it("is shipped by both packagers", () => {
+    for (const relativePath of FLAT_FORM_FONT_FILES) {
+      expect(SHARE_FILES, `share packager does not archive ${relativePath}`).toContain(relativePath);
+      expect(SHARE_MIRRORED_FILES, `share packager does not mirror ${relativePath}`).toContain(relativePath);
+    }
+    expect(SHARE_FILES).not.toContain(FLAT_FORM_FONT_PROVENANCE_PATH);
+  });
+
+  it("carries exactly the reviewed bytes in the checkout and the checked-in share tree", async () => {
+    expect(verifyFlatFormFont(REPO_ROOT, "checkout")).toEqual(FLAT_FORM_FONT_ASSETS);
+    expect(verifyFlatFormFont(SHARE_ROOT, "share tree")).toEqual(FLAT_FORM_FONT_ASSETS);
+    expect(await fontDirectoryPaths(SHARE_ROOT)).toEqual([...FLAT_FORM_FONT_FILES].sort());
+  });
+
+  it("names the file and digest the server module loads", () => {
+    const loaded = path.relative(REPO_ROOT, fileURLToPath(FLAT_FORM_FONT_URL)).split(path.sep).join("/");
+    expect(loaded).toBe(FLAT_FORM_FONT_FILE);
+    expect(FLAT_FORM_FONT_ASSETS.find(asset => asset.path === FLAT_FORM_FONT_FILE)?.sha256)
+      .toBe(FLAT_FORM_FONT_SHA256);
   });
 });
 

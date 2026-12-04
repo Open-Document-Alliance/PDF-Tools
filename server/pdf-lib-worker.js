@@ -65,6 +65,13 @@ import {
 } from "./bounded-pdf-file.js";
 import { startPdfLibRssMonitor } from "./pdf-lib-rss-monitor.js";
 import {
+  drawFlatFormItems,
+  embedFlatFormFont,
+  flatFormNeedsFont,
+  loadFlatFormFontBytes,
+  normalizeFlatFormItems,
+} from "./flat-form.js";
+import {
   publicOutlineReport,
   readSourceOutline,
   writeCarriedOutline,
@@ -181,6 +188,7 @@ const OPERATIONS = new Set([
   "apply_signature",
   "apply_text",
   "bulk_fill_from_csv",
+  "fill_flat_form",
   "fill_pdf",
   "fill_with_profile",
   "inspect_pdf_accessibility",
@@ -197,7 +205,7 @@ const OPERATIONS = new Set([
   "split_pdf",
 ]);
 const METADATA_EDIT_FIELDS = Object.freeze(["title", "author", "subject", "keywords"]);
-const APPENDABLE_OPERATIONS = new Set(["add_signature_field", "apply_text"]);
+const APPENDABLE_OPERATIONS = new Set(["add_signature_field", "apply_text", "fill_flat_form"]);
 const MAX_METADATA_VALUE_LENGTH = 32_768;
 const OPTION_KEYS = new Map([
   ["fill_pdf", ["field_data"]],
@@ -227,6 +235,7 @@ const OPTION_KEYS = new Map([
     "allow_resign", "audit_line", "font_style", "modification_at", "placement",
     "record_audit_in_keywords", "text",
   ]],
+  ["fill_flat_form", ["allow_resign", "items", "modification_at"]],
 ]);
 
 function exactKeys(value, expected, label) {
@@ -374,6 +383,7 @@ function validateRequest(request) {
   if (["add_signature_field", "apply_signature", "apply_text"].includes(request.operation)) {
     placement(options.placement, "placement", { labelField: request.operation === "add_signature_field" });
   }
+  if (request.operation === "fill_flat_form") normalizeFlatFormItems(options.items);
   if (request.operation === "apply_signature") {
     const signature = options.signature;
     objectValue(signature, "signature");
@@ -3307,6 +3317,18 @@ async function execute(request, protection) {
         options.record_audit_in_keywords ? { keywords: document.getKeywords() } : {},
       );
       result = { audit_in_keywords: options.record_audit_in_keywords === true, form_info: formInfo(document) };
+    } else if (request.operation === "fill_flat_form") {
+      const items = normalizeFlatFormItems(options.items, {
+        pageSizes: document.getPages().map(page => getPageBoxGeometry(page)),
+      });
+      const font = flatFormNeedsFont(items)
+        ? await embedFlatFormFont(document, await loadFlatFormFontBytes())
+        : null;
+      const placed = await drawFlatFormItems(document, items, { font });
+      const modifiedAt = new Date(options.modification_at);
+      document.setModificationDate(modifiedAt);
+      refreshCatalogXmpDates(document, modifiedAt, {});
+      result = { placed, form_info: formInfo(document) };
     }
     let saveMode = "rewrite";
     if (appendable) {
@@ -3644,6 +3666,22 @@ async function threadMain() {
   threadParentPort.close();
 }
 
+// writeSync may take only part of a buffer when stdout is a pipe; the parent
+// reads the whole reply as one JSON document, so keep writing until every byte
+// is out, waiting briefly while the pipe is full.
+export function writeAllSync(fd, bytes) {
+  let offset = 0;
+  const wait = new Int32Array(new SharedArrayBuffer(4));
+  while (offset < bytes.length) {
+    try {
+      offset += writeSync(fd, bytes, offset, bytes.length - offset);
+    } catch (error) {
+      if (error?.code !== "EAGAIN") throw error;
+      Atomics.wait(wait, 0, 0, 2);
+    }
+  }
+}
+
 async function main() {
   const monitor = startPdfLibRssMonitor();
   let request = null;
@@ -3660,9 +3698,9 @@ async function main() {
     }
     request = JSON.parse(Buffer.concat(chunks).toString("utf8"));
     const response = await executePdfLibOperationRequest(request);
-    writeSync(1, boundedControlBytes(response));
+    writeAllSync(1, boundedControlBytes(response));
   } catch (error) {
-    writeSync(1, boundedControlBytes(errorResponse(error, request)));
+    writeAllSync(1, boundedControlBytes(errorResponse(error, request)));
     exitCode = 1;
   } finally {
     await monitor.stop();

@@ -1,0 +1,864 @@
+{
+ "file": "us-irs-940pr-1996-es.pdf",
+ "pages_annotated": [
+  1,
+  2
+ ],
+ "pages_skipped": [],
+ "boxes": [
+  {
+   "id": "p1-01",
+   "page": 1,
+   "kind": "text",
+   "label": "Nombre legal del patrono",
+   "x": 120.5,
+   "y": 110,
+   "width": 250,
+   "height": 13.5,
+   "note": "No printed rule; space below the label inside the corner-mark frame (label area / correction area)."
+  },
+  {
+   "id": "p1-02",
+   "page": 1,
+   "kind": "text",
+   "label": "Año calendario",
+   "x": 376.5,
+   "y": 110,
+   "width": 48,
+   "height": 13.5,
+   "note": "No printed rule; space below the label."
+  },
+  {
+   "id": "p1-03",
+   "page": 1,
+   "kind": "text",
+   "label": "Nombre comercial, si existe",
+   "x": 120.5,
+   "y": 131.5,
+   "width": 199.5,
+   "height": 12,
+   "note": "No printed rule; space below the label."
+  },
+  {
+   "id": "p1-04",
+   "page": 1,
+   "kind": "text",
+   "label": "Número de identificación patronal",
+   "x": 324.5,
+   "y": 141,
+   "width": 93.5,
+   "height": 11.5,
+   "note": "Single rectangle with a pre-printed hyphen; not divided into cells."
+  },
+  {
+   "id": "p1-05",
+   "page": 1,
+   "kind": "text",
+   "label": "Dirección y código postal “ZIP”",
+   "x": 120.5,
+   "y": 151,
+   "width": 199.5,
+   "height": 10.5,
+   "note": "No printed rule; space below the label down to the frame corner marks."
+  },
+  {
+   "id": "p1-06",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "A: Sí",
+   "x": 520,
+   "y": 193,
+   "width": 8,
+   "height": 8
+  },
+  {
+   "id": "p1-07",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "A: No",
+   "x": 556,
+   "y": 193,
+   "width": 8,
+   "height": 8
+  },
+  {
+   "id": "p1-08",
+   "page": 1,
+   "kind": "text",
+   "label": "Si contestó “Sí”, anote el importe de las contribuciones pagadas al fondo de Puerto Rico (dólares)",
+   "x": 469,
+   "y": 201,
+   "width": 87,
+   "height": 12,
+   "line": true
+  },
+  {
+   "id": "p1-09",
+   "page": 1,
+   "kind": "text",
+   "label": "Si contestó “Sí”, anote el importe de las contribuciones pagadas al fondo de Puerto Rico (centavos)",
+   "x": 556,
+   "y": 201,
+   "width": 21,
+   "height": 12,
+   "line": true,
+   "note": "Answer line split by a small printed dollars/cents tick at x=556."
+  },
+  {
+   "id": "p1-10",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "B: Sí",
+   "x": 520,
+   "y": 229,
+   "width": 8,
+   "height": 8
+  },
+  {
+   "id": "p1-11",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "B: No",
+   "x": 556,
+   "y": 229,
+   "width": 8,
+   "height": 8
+  },
+  {
+   "id": "p1-12",
+   "page": 1,
+   "kind": "text",
+   "label": "Si contestó “Sí”, anote el número de identificación que le fue asignado por el Negociado de Seguridad de Empleo",
+   "x": 469,
+   "y": 249,
+   "width": 108,
+   "height": 12,
+   "line": true
+  },
+  {
+   "id": "p1-13",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "C: marque este encasillado",
+   "x": 556,
+   "y": 275,
+   "width": 8,
+   "height": 8
+  },
+  {
+   "id": "p1-14",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "D: marque este encasillado",
+   "x": 556,
+   "y": 287,
+   "width": 8,
+   "height": 8
+  },
+  {
+   "id": "p1-15",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "E: marque este encasillado",
+   "x": 556,
+   "y": 299,
+   "width": 8,
+   "height": 8
+  },
+  {
+   "id": "p1-16",
+   "page": 1,
+   "kind": "text",
+   "label": "Parte I, línea 1: Total de remuneraciones (dólares)",
+   "x": 491.5,
+   "y": 333,
+   "width": 64.5,
+   "height": 23.5
+  },
+  {
+   "id": "p1-17",
+   "page": 1,
+   "kind": "text",
+   "label": "Parte I, línea 1: Total de remuneraciones (centavos)",
+   "x": 556,
+   "y": 333,
+   "width": 21.5,
+   "height": 23.5
+  },
+  {
+   "id": "p1-18",
+   "page": 1,
+   "kind": "text",
+   "label": "Remuneraciones exentas: explicación",
+   "x": 211.5,
+   "y": 382,
+   "width": 140,
+   "height": 10.5,
+   "line": true
+  },
+  {
+   "id": "p1-19",
+   "page": 1,
+   "kind": "text",
+   "label": "Cantidad pagada / línea 2: Remuneraciones exentas (dólares)",
+   "x": 383.5,
+   "y": 369,
+   "width": 64.5,
+   "height": 23.5
+  },
+  {
+   "id": "p1-20",
+   "page": 1,
+   "kind": "text",
+   "label": "Cantidad pagada / línea 2: Remuneraciones exentas (centavos)",
+   "x": 448,
+   "y": 369,
+   "width": 21.5,
+   "height": 23.5
+  },
+  {
+   "id": "p1-21",
+   "page": 1,
+   "kind": "text",
+   "label": "Cantidad pagada / línea 3: Remuneraciones por servicios que excedieron de $7,000 (dólares)",
+   "x": 383.5,
+   "y": 392.5,
+   "width": 64.5,
+   "height": 48
+  },
+  {
+   "id": "p1-22",
+   "page": 1,
+   "kind": "text",
+   "label": "Cantidad pagada / línea 3: Remuneraciones por servicios que excedieron de $7,000 (centavos)",
+   "x": 448,
+   "y": 392.5,
+   "width": 21.5,
+   "height": 48
+  },
+  {
+   "id": "p1-23",
+   "page": 1,
+   "kind": "text",
+   "label": "Parte I, línea 4: Total de remuneraciones exentas (dólares)",
+   "x": 491.5,
+   "y": 357,
+   "width": 64.5,
+   "height": 95.5,
+   "note": "Whole amount-column cell from line 1 bottom to line 4 rule (no rule separates it; grey shading only in the line-number column)."
+  },
+  {
+   "id": "p1-24",
+   "page": 1,
+   "kind": "text",
+   "label": "Parte I, línea 4: Total de remuneraciones exentas (centavos)",
+   "x": 556,
+   "y": 357,
+   "width": 21.5,
+   "height": 95.5
+  },
+  {
+   "id": "p1-25",
+   "page": 1,
+   "kind": "text",
+   "label": "Parte I, línea 5: Total de salarios sujetos a la contribución federal para el desempleo (dólares)",
+   "x": 491.5,
+   "y": 453,
+   "width": 64.5,
+   "height": 23.5
+  },
+  {
+   "id": "p1-26",
+   "page": 1,
+   "kind": "text",
+   "label": "Parte I, línea 5: Total de salarios sujetos a la contribución federal para el desempleo (centavos)",
+   "x": 556,
+   "y": 453,
+   "width": 21.5,
+   "height": 23.5
+  },
+  {
+   "id": "p1-27",
+   "page": 1,
+   "kind": "text",
+   "label": "Parte II, línea 1: Contribución federal para el desempleo (dólares)",
+   "x": 491.5,
+   "y": 573,
+   "width": 64.5,
+   "height": 23.5
+  },
+  {
+   "id": "p1-28",
+   "page": 1,
+   "kind": "text",
+   "label": "Parte II, línea 1: Contribución federal para el desempleo (centavos)",
+   "x": 556,
+   "y": 573,
+   "width": 21.5,
+   "height": 23.5
+  },
+  {
+   "id": "p1-29",
+   "page": 1,
+   "kind": "text",
+   "label": "Parte II, línea 2: Menos: El total de la contribución federal para el desempleo depositada (dólares)",
+   "x": 491.5,
+   "y": 597,
+   "width": 64.5,
+   "height": 23.5
+  },
+  {
+   "id": "p1-30",
+   "page": 1,
+   "kind": "text",
+   "label": "Parte II, línea 2: Menos: El total de la contribución federal para el desempleo depositada (centavos)",
+   "x": 556,
+   "y": 597,
+   "width": 21.5,
+   "height": 23.5
+  },
+  {
+   "id": "p1-31",
+   "page": 1,
+   "kind": "text",
+   "label": "Parte II, línea 3: Balance adeudado (dólares)",
+   "x": 491.5,
+   "y": 621,
+   "width": 64.5,
+   "height": 35.5
+  },
+  {
+   "id": "p1-32",
+   "page": 1,
+   "kind": "text",
+   "label": "Parte II, línea 3: Balance adeudado (centavos)",
+   "x": 556,
+   "y": 621,
+   "width": 21.5,
+   "height": 35.5
+  },
+  {
+   "id": "p1-33",
+   "page": 1,
+   "kind": "text",
+   "label": "Parte II, línea 4: Cantidad pagada de más (dólares)",
+   "x": 491.5,
+   "y": 657,
+   "width": 64.5,
+   "height": 23.5
+  },
+  {
+   "id": "p1-34",
+   "page": 1,
+   "kind": "text",
+   "label": "Parte II, línea 4: Cantidad pagada de más (centavos)",
+   "x": 556,
+   "y": 657,
+   "width": 21.5,
+   "height": 23.5
+  },
+  {
+   "id": "p1-35",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "Acreditar a la próxima planilla",
+   "x": 361.5,
+   "y": 661,
+   "width": 8,
+   "height": 8
+  },
+  {
+   "id": "p1-36",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "Para ser reembolsada",
+   "x": 102.5,
+   "y": 671,
+   "width": 8,
+   "height": 8
+  },
+  {
+   "id": "p2-01",
+   "page": 2,
+   "kind": "text",
+   "label": "Parte III, línea 1: Contribución bruta federal para el desempleo (dólares)",
+   "x": 490.5,
+   "y": 69,
+   "width": 65,
+   "height": 24
+  },
+  {
+   "id": "p2-02",
+   "page": 2,
+   "kind": "text",
+   "label": "Parte III, línea 1: Contribución bruta federal para el desempleo (centavos)",
+   "x": 555.5,
+   "y": 69,
+   "width": 24,
+   "height": 24
+  },
+  {
+   "id": "p2-03",
+   "page": 2,
+   "kind": "text",
+   "label": "Parte III, línea 2: Crédito máximo (dólares)",
+   "x": 382.5,
+   "y": 93,
+   "width": 65,
+   "height": 12
+  },
+  {
+   "id": "p2-04",
+   "page": 2,
+   "kind": "text",
+   "label": "Parte III, línea 2: Crédito máximo (centavos)",
+   "x": 447.5,
+   "y": 93,
+   "width": 21.5,
+   "height": 12
+  },
+  {
+   "id": "p2-05",
+   "page": 2,
+   "kind": "text",
+   "label": "(a) Estado / fila 1",
+   "x": 30,
+   "y": 177,
+   "width": 50.5,
+   "height": 12
+  },
+  {
+   "id": "p2-06",
+   "page": 2,
+   "kind": "text",
+   "label": "(b) Número(s) usado(s) en las planillas estatales / fila 1",
+   "x": 80.5,
+   "y": 177,
+   "width": 79,
+   "height": 12
+  },
+  {
+   "id": "p2-07",
+   "page": 2,
+   "kind": "text",
+   "label": "(c) Nómina sujeta a la contribución (según la ley estatal) / fila 1",
+   "x": 159.5,
+   "y": 177,
+   "width": 86.5,
+   "height": 12
+  },
+  {
+   "id": "p2-08",
+   "page": 2,
+   "kind": "text",
+   "label": "(d) Período del % de experiencia: Desde / fila 1",
+   "x": 246,
+   "y": 177,
+   "width": 50.5,
+   "height": 12
+  },
+  {
+   "id": "p2-09",
+   "page": 2,
+   "kind": "text",
+   "label": "(d) Período del % de experiencia: Hasta / fila 1",
+   "x": 296.5,
+   "y": 177,
+   "width": 50,
+   "height": 12
+  },
+  {
+   "id": "p2-10",
+   "page": 2,
+   "kind": "text",
+   "label": "(e) % de experiencia / fila 1",
+   "x": 346.5,
+   "y": 177,
+   "width": 22,
+   "height": 12
+  },
+  {
+   "id": "p2-11",
+   "page": 2,
+   "kind": "text",
+   "label": "(f) Contribuciones al 5.4% (col. c x .054) / fila 1",
+   "x": 368.5,
+   "y": 177,
+   "width": 50,
+   "height": 12
+  },
+  {
+   "id": "p2-12",
+   "page": 2,
+   "kind": "text",
+   "label": "(g) Contribuciones pagables al % de experiencia (col. c x col. e) / fila 1",
+   "x": 418.5,
+   "y": 177,
+   "width": 58,
+   "height": 12
+  },
+  {
+   "id": "p2-13",
+   "page": 2,
+   "kind": "text",
+   "label": "(h) Crédito adicional (col. f menos col. g) / fila 1",
+   "x": 476.5,
+   "y": 177,
+   "width": 50,
+   "height": 12
+  },
+  {
+   "id": "p2-14",
+   "page": 2,
+   "kind": "text",
+   "label": "(i) Contribuciones realmente pagadas al estado / fila 1",
+   "x": 526.5,
+   "y": 177,
+   "width": 53,
+   "height": 12
+  },
+  {
+   "id": "p2-15",
+   "page": 2,
+   "kind": "text",
+   "label": "(a) Estado / fila 2",
+   "x": 30,
+   "y": 189,
+   "width": 50.5,
+   "height": 12
+  },
+  {
+   "id": "p2-16",
+   "page": 2,
+   "kind": "text",
+   "label": "(b) Número(s) usado(s) en las planillas estatales / fila 2",
+   "x": 80.5,
+   "y": 189,
+   "width": 79,
+   "height": 12
+  },
+  {
+   "id": "p2-17",
+   "page": 2,
+   "kind": "text",
+   "label": "(c) Nómina sujeta a la contribución (según la ley estatal) / fila 2",
+   "x": 159.5,
+   "y": 189,
+   "width": 86.5,
+   "height": 12
+  },
+  {
+   "id": "p2-18",
+   "page": 2,
+   "kind": "text",
+   "label": "(d) Período del % de experiencia: Desde / fila 2",
+   "x": 246,
+   "y": 189,
+   "width": 50.5,
+   "height": 12
+  },
+  {
+   "id": "p2-19",
+   "page": 2,
+   "kind": "text",
+   "label": "(d) Período del % de experiencia: Hasta / fila 2",
+   "x": 296.5,
+   "y": 189,
+   "width": 50,
+   "height": 12
+  },
+  {
+   "id": "p2-20",
+   "page": 2,
+   "kind": "text",
+   "label": "(e) % de experiencia / fila 2",
+   "x": 346.5,
+   "y": 189,
+   "width": 22,
+   "height": 12
+  },
+  {
+   "id": "p2-21",
+   "page": 2,
+   "kind": "text",
+   "label": "(f) Contribuciones al 5.4% (col. c x .054) / fila 2",
+   "x": 368.5,
+   "y": 189,
+   "width": 50,
+   "height": 12
+  },
+  {
+   "id": "p2-22",
+   "page": 2,
+   "kind": "text",
+   "label": "(g) Contribuciones pagables al % de experiencia (col. c x col. e) / fila 2",
+   "x": 418.5,
+   "y": 189,
+   "width": 58,
+   "height": 12
+  },
+  {
+   "id": "p2-23",
+   "page": 2,
+   "kind": "text",
+   "label": "(h) Crédito adicional (col. f menos col. g) / fila 2",
+   "x": 476.5,
+   "y": 189,
+   "width": 50,
+   "height": 12
+  },
+  {
+   "id": "p2-24",
+   "page": 2,
+   "kind": "text",
+   "label": "(i) Contribuciones realmente pagadas al estado / fila 2",
+   "x": 526.5,
+   "y": 189,
+   "width": 53,
+   "height": 12
+  },
+  {
+   "id": "p2-25",
+   "page": 2,
+   "kind": "text",
+   "label": "(h) / 3a Totales",
+   "x": 476.5,
+   "y": 201,
+   "width": 50,
+   "height": 12
+  },
+  {
+   "id": "p2-26",
+   "page": 2,
+   "kind": "text",
+   "label": "(i) / 3a Totales",
+   "x": 526.5,
+   "y": 201,
+   "width": 53,
+   "height": 12
+  },
+  {
+   "id": "p2-27",
+   "page": 2,
+   "kind": "text",
+   "label": "Parte III, línea 3b: Total del crédito provisional (dólares)",
+   "x": 490.5,
+   "y": 213,
+   "width": 65,
+   "height": 35.5
+  },
+  {
+   "id": "p2-28",
+   "page": 2,
+   "kind": "text",
+   "label": "Parte III, línea 3b: Total del crédito provisional (centavos)",
+   "x": 555.5,
+   "y": 213,
+   "width": 24,
+   "height": 35.5
+  },
+  {
+   "id": "p2-29",
+   "page": 2,
+   "kind": "text",
+   "label": "Parte III, línea 6: Crédito permitido (dólares)",
+   "x": 382.5,
+   "y": 284.5,
+   "width": 65,
+   "height": 24
+  },
+  {
+   "id": "p2-30",
+   "page": 2,
+   "kind": "text",
+   "label": "Parte III, línea 6: Crédito permitido (centavos)",
+   "x": 447.5,
+   "y": 284.5,
+   "width": 21.5,
+   "height": 24
+  },
+  {
+   "id": "p2-31",
+   "page": 2,
+   "kind": "text",
+   "label": "Parte III, línea 7: Contribución federal para el desempleo total (dólares)",
+   "x": 490.5,
+   "y": 309,
+   "width": 65,
+   "height": 12
+  },
+  {
+   "id": "p2-32",
+   "page": 2,
+   "kind": "text",
+   "label": "Parte III, línea 7: Contribución federal para el desempleo total (centavos)",
+   "x": 555.5,
+   "y": 309,
+   "width": 24,
+   "height": 12
+  },
+  {
+   "id": "p2-33",
+   "page": 2,
+   "kind": "text",
+   "label": "Parte III, línea 8: Menos: El total de la contribución federal para el desempleo depositada (dólares)",
+   "x": 490.5,
+   "y": 321,
+   "width": 65,
+   "height": 23.5
+  },
+  {
+   "id": "p2-34",
+   "page": 2,
+   "kind": "text",
+   "label": "Parte III, línea 8: Menos: El total de la contribución federal para el desempleo depositada (centavos)",
+   "x": 555.5,
+   "y": 321,
+   "width": 24,
+   "height": 23.5
+  },
+  {
+   "id": "p2-35",
+   "page": 2,
+   "kind": "text",
+   "label": "Parte III, línea 9: Balance adeudado (dólares)",
+   "x": 490.5,
+   "y": 345,
+   "width": 65,
+   "height": 35.5
+  },
+  {
+   "id": "p2-36",
+   "page": 2,
+   "kind": "text",
+   "label": "Parte III, línea 9: Balance adeudado (centavos)",
+   "x": 555.5,
+   "y": 345,
+   "width": 24,
+   "height": 35.5
+  },
+  {
+   "id": "p2-37",
+   "page": 2,
+   "kind": "text",
+   "label": "Parte III, línea 10: Cantidad pagada de más (dólares)",
+   "x": 490.5,
+   "y": 381,
+   "width": 65,
+   "height": 23.5
+  },
+  {
+   "id": "p2-38",
+   "page": 2,
+   "kind": "text",
+   "label": "Parte III, línea 10: Cantidad pagada de más (centavos)",
+   "x": 555.5,
+   "y": 381,
+   "width": 24,
+   "height": 23.5
+  },
+  {
+   "id": "p2-39",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "Aplicarse a la próxima planilla",
+   "x": 390,
+   "y": 384.5,
+   "width": 8,
+   "height": 8
+  },
+  {
+   "id": "p2-40",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "Para ser reembolsada",
+   "x": 138,
+   "y": 394,
+   "width": 8,
+   "height": 8
+  },
+  {
+   "id": "p2-41",
+   "page": 2,
+   "kind": "text",
+   "label": "Primero / Obligación contributiva para el trimestre",
+   "x": 159.5,
+   "y": 429,
+   "width": 79,
+   "height": 11.5
+  },
+  {
+   "id": "p2-42",
+   "page": 2,
+   "kind": "text",
+   "label": "Segundo / Obligación contributiva para el trimestre",
+   "x": 238.5,
+   "y": 429,
+   "width": 79.5,
+   "height": 11.5
+  },
+  {
+   "id": "p2-43",
+   "page": 2,
+   "kind": "text",
+   "label": "Tercero / Obligación contributiva para el trimestre",
+   "x": 318,
+   "y": 429,
+   "width": 79,
+   "height": 11.5
+  },
+  {
+   "id": "p2-44",
+   "page": 2,
+   "kind": "text",
+   "label": "Cuarto / Obligación contributiva para el trimestre",
+   "x": 397,
+   "y": 429,
+   "width": 79.5,
+   "height": 11.5
+  },
+  {
+   "id": "p2-45",
+   "page": 2,
+   "kind": "text",
+   "label": "Total para el año / Obligación contributiva para el trimestre",
+   "x": 476.5,
+   "y": 429,
+   "width": 103,
+   "height": 11.5
+  },
+  {
+   "id": "p2-46",
+   "page": 2,
+   "kind": "signature",
+   "label": "Firma",
+   "x": 56.5,
+   "y": 476.5,
+   "width": 223.5,
+   "height": 12,
+   "line": true
+  },
+  {
+   "id": "p2-47",
+   "page": 2,
+   "kind": "text",
+   "label": "Título (Dueño, etc.)",
+   "x": 349.5,
+   "y": 476.5,
+   "width": 137,
+   "height": 12,
+   "line": true
+  },
+  {
+   "id": "p2-48",
+   "page": 2,
+   "kind": "date",
+   "label": "Fecha",
+   "x": 516,
+   "y": 476.5,
+   "width": 61,
+   "height": 12,
+   "line": true
+  }
+ ]
+}

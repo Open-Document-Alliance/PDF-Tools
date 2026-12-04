@@ -83,7 +83,9 @@ not idempotent.
 | `apply_signature` | F | T | F | F | Appends a visible mark/audit record and can overwrite a PDF destination. |
 | `prepare_signing_packet` | F | T | F | F | Adds boxes/field changes per call and can overwrite a PDF destination. |
 | `apply_text` | F | T | F | F | Appends text plus a timestamped audit record and can overwrite a PDF destination. |
+| `fill_flat_form` | F | T | F | F | Draws text, dates and marks onto a flat form in one write and can overwrite a PDF destination. Added 2026-12-03. |
 | `detect_signature_zones` | T | F | T | F | Reads/analyzes a local PDF without saving it. |
+| `detect_form_boxes` | T | F | T | F | Reads a local PDF and renders it in memory to find answer boxes, without saving anything. Added 2026-12-04. |
 | `fetch_pdf_from_url` | F | T | F | T | Reads untrusted network content; default retries create unique files and `overwrite=true` can replace a local file. |
 | `reveal_in_finder` | F | F | F | F | Launches/focuses local OS file-manager UI; it does not alter the selected file. |
 

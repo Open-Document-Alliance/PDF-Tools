@@ -667,6 +667,15 @@ import {
   PDF_LIB_GEOMETRY_PASSWORD_DESCRIPTION,
 } from "./helpers.js";
 import { describeOutlineReport } from "./outline-carry.js";
+import {
+  FLAT_FORM_MAX_COMB_CELLS,
+  FLAT_FORM_MAX_FONT_SIZE,
+  FLAT_FORM_MAX_ITEMS,
+  FLAT_FORM_MAX_TEXT_LENGTH,
+  FLAT_FORM_MAX_TOTAL_TEXT,
+  FLAT_FORM_MIN_FONT_SIZE,
+  normalizeFlatFormItems,
+} from "./flat-form.js";
 
 // How a fill was saved. A signed form, and a fresh fill of an unsigned one,
 // is appended; a fill that replaces values, or of an encrypted file, is
@@ -1124,6 +1133,21 @@ function normalizeAddSignatureFieldArguments(value) {
     fieldName = args.field_name;
   }
   return { ...normalized, label, field_name: fieldName };
+}
+
+function normalizeFillFlatFormArguments(value) {
+  const args = requireArgumentObject(value, "fill_flat_form");
+  normalizeFlatFormItems(args.items);
+  return {
+    pdf_path: requireStringArgument(args.pdf_path, "pdf_path"),
+    output_path: requireStringArgument(args.output_path, "output_path"),
+    allow_resign: optionalBooleanArgument(args.allow_resign, "allow_resign"),
+    force_xfa: optionalBooleanArgument(args.force_xfa, "force_xfa"),
+    password: optionalStringArgument(args.password, "password"),
+    expected_output_identity: normalizeExpectedOutputIdentity(args.expected_output_identity),
+    // The worker normalizes these again against the open document's pages.
+    items: args.items,
+  };
 }
 
 function normalizeApplyTextArguments(value) {
@@ -1943,6 +1967,7 @@ const PDFJS_TOOL_NAMES = new Set([
   "convert_pdf_to_markdown",
   "verify_table_proposal",
   "compare_pdfs",
+  "detect_form_boxes",
   "detect_signature_zones",
   "get_page_analysis",
   "get_pdf_info",
@@ -5034,6 +5059,56 @@ async function listTools(request) {
         }
       },
       {
+        name: "fill_flat_form",
+        description: "Fill a flat PDF form (one without fillable fields) in one pass: text, dates, and tick, cross, fill or circle marks, each placed in its own box, saved in one write. Use fill_pdf instead when the form has fillable fields (read_pdf_fields lists them). Coordinates use TOP-LEFT origin in points relative to the page's MediaBox, the same space as apply_text and detect_signature_zones. Never guess a box: take boxes from detect_form_boxes (candidates to check against a render of the page) or name, date and signature zones from detect_signature_zones, and use each detected box's suggested settings. Text is set in an embedded font that covers Latin (including Vietnamese), Greek and Cyrillic, left-aligned and vertically centred by default, and shrinks to fit its box unless fit says otherwise; a comb box (one character per printed cell) centres each character in its cell. Every item is checked before anything is drawn: if one cannot be placed (a box outside the page's visible area, text that does not fit even at 6 pt, a character the font lacks), nothing is written and the error names the item. The result lists each item placed with the font size used. This tool does not sign: use apply_signature for signatures.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            pdf_path: { type: "string", description: "Path to the input PDF" },
+            output_path: { type: "string", description: "Path to save the filled PDF. May be the same as pdf_path for in-place editing; the original will be backed up on the first mutation." },
+            items: {
+              type: "array",
+              minItems: 1,
+              maxItems: FLAT_FORM_MAX_ITEMS,
+              description: `What to place, 1 to ${FLAT_FORM_MAX_ITEMS} items with at most ${FLAT_FORM_MAX_TOTAL_TEXT} characters of text in all (split a longer fill into several calls). Each has a kind and a box (page, x, y, width, height).`,
+              items: {
+                type: "object",
+                properties: {
+                  kind: { type: "string", enum: ["text", "date", "mark"], description: "text: a string. date: a calendar date written in a chosen format. mark: a tick, cross, fill or circle drawn as a shape." },
+                  page: { type: "integer", minimum: 1, description: "Page number (1-indexed)" },
+                  x: { type: "number", minimum: 0, description: "Left edge of the box in points, TOP-LEFT origin" },
+                  y: { type: "number", minimum: 0, description: "Top edge of the box in points, TOP-LEFT origin" },
+                  width: { type: "number", exclusiveMinimum: 0, description: "Box width in points" },
+                  height: { type: "number", exclusiveMinimum: 0, description: "Box height in points" },
+                  value: { type: "string", description: `text: the text, up to ${FLAT_FORM_MAX_TEXT_LENGTH} characters. date: the date as YYYY-MM-DD.` },
+                  format: { type: "string", description: "date only: how to write it, from YYYY, YY, MMMM (December), MMM (Dec), MM, M, DD and D separated by space, /, ., ',' or -. Default YYYY-MM-DD." },
+                  font_size: { type: "number", minimum: FLAT_FORM_MIN_FONT_SIZE, maximum: FLAT_FORM_MAX_FONT_SIZE, description: "text and date: size in points. Default: 70% of the box height, at most 11." },
+                  fit: { type: "string", enum: ["shrink", "wrap", "none"], description: "text and date: shrink (default) lowers the size until one line fits; wrap breaks lines at spaces (and line breaks in value) and shrinks if needed; none keeps the size and refuses text that overflows." },
+                  align: { type: "string", enum: ["left", "center", "right"], description: "text and date: horizontal alignment (default left)." },
+                  valign: { type: "string", enum: ["middle", "top", "bottom", "baseline"], description: "text and date: vertical alignment (default middle). baseline puts the text's baseline just above the box's bottom edge, for answers written on a printed line (descenders may cross the line)." },
+                  comb: { type: "integer", minimum: 2, maximum: FLAT_FORM_MAX_COMB_CELLS, description: "text and date: the box is a row of this many equal cells, one character per cell, each centred in its cell." },
+                  mark: { type: "string", enum: ["tick", "cross", "fill", "circle"], description: "mark only: tick (default), cross, a filled square, or an ellipse around the box for 'circle one' answers." },
+                  rotate: { type: "integer", enum: [0, 90, 180, 270], description: "Turn the content to read upright on a page displayed rotated this far (its /Rotate) when the form's own print reads upright as displayed. Default 0. detect_form_boxes suggests it." },
+                },
+                required: ["kind", "page", "x", "y", "width", "height"],
+              },
+            },
+            allow_resign: { type: "boolean", description: "Proceed even if the PDF has existing cryptographic signatures (default: false — saving would invalidate them)" },
+            force_xfa: { type: "boolean", description: "Proceed even if the PDF uses XFA forms (default: false — the XFA layer will be stripped)" },
+            password: { type: "string", description: PDF_REPROTECTING_PASSWORD_DESCRIPTION },
+            expected_output_identity: EXPECTED_OUTPUT_IDENTITY_INPUT_SCHEMA
+          },
+          required: ["pdf_path", "output_path", "items"]
+        },
+        annotations: {
+          title: "Fill Flat Form",
+          readOnlyHint: false,
+          destructiveHint: true,
+          idempotentHint: false,
+          openWorldHint: false
+        }
+      },
+      {
         name: "detect_signature_zones",
         description: "Find places in a PDF where a signature, initials, printed name, or date should go. Returns typed zones with top-left coordinates in points. Use this before apply_signature and never guess coordinates. Apply signatures and initials with apply_signature. Apply names and dates with apply_text. Detection uses AcroForm widgets and text labels such as 'Signature', 'Witness', 'Print Name', and 'Dated'. Encrypted PDFs use the authenticated PDF.js text layer and report that AcroForm widgets were not scanned. Any widget whose page cannot be resolved is skipped with a warning instead of being assigned a fabricated location.",
         inputSchema: {
@@ -5046,6 +5121,26 @@ async function listTools(request) {
         },
         annotations: {
           title: "Detect Signature Zones",
+          readOnlyHint: true,
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false
+        }
+      },
+      {
+        name: "detect_form_boxes",
+        description: "Suggest candidate places to write, tick or sign on a flat PDF form (one without fillable fields), from what the page prints: ruled boxes and table cells, answer lines, rows of comb cells (one character per cell), checkbox squares and glyphs, and underscore blanks, each with the label printed beside it. Returns boxes in TOP-LEFT origin points, the exact space fill_flat_form takes, with a confidence (the share of boxes found from that kind of evidence that were real on six forms used to build the detector; it ranks boxes and is not a probability, and on four other measured forms the same kinds scored lower) and a suggested font size and alignment (or comb cell count, or a tick mark) for each. The boxes are candidates, not certainties: render the page (render_pdf_page) and check them before filling, leave out any box whose label does not fit, and add any the detector missed. Use it before fill_flat_form instead of guessing coordinates, then match the person's answers to the labels. Boxes a form reserves for official use are left out. A page without a text layer (a scan) returns no boxes and says so. For forms with fillable fields, use read_pdf_fields and fill_pdf.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            pdf_path: { type: "string", description: "Path to the PDF file" },
+            max_pages: { type: "integer", minimum: 1, maximum: 20, description: "Pages to read from the start (default 10, at most 20)" },
+            password: { type: "string", description: PDF_LIB_GEOMETRY_PASSWORD_DESCRIPTION }
+          },
+          required: ["pdf_path"]
+        },
+        annotations: {
+          title: "Detect Form Boxes",
           readOnlyHint: true,
           destructiveHint: false,
           idempotentHint: true,
@@ -8323,6 +8418,103 @@ async function handleToolCall(request) {
             page, x, y, width, height,
             text,
           },
+        };
+      }
+
+      case "fill_flat_form": {
+        const {
+          pdf_path, output_path, items,
+          allow_resign, force_xfa, password, expected_output_identity,
+        } = normalizeFillFlatFormArguments(args);
+        const resolvedOutput = resolvePath(output_path);
+        const resolvedInput = resolvePath(pdf_path);
+        const recoveredInput = await readPdfInputWithRecovery(pdf_path);
+        const { pdfBytes, inputRecoveryBinding } = recoveredInput;
+        assertXfaMutationAllowed(pdfBytes, { forceXfa: force_xfa });
+        const modificationAt = new Date().toISOString();
+        const { payload, backupPath, saveMode, placed } = await runPdfLibMutation({
+          operation: "fill_flat_form",
+          sources: [bindRecoveredMutationSource(recoveredInput)],
+          password,
+          force_xfa: force_xfa === true,
+          options: { items, modification_at: modificationAt, allow_resign },
+        }, async ({ result, outputs, atomicTransition }) => ({
+          ...(await persistPdfMutation({
+            mutationOutput: { ...outputs[0], atomicTransition },
+            formInfo: result.form_info,
+            inputPath: resolvedInput,
+            outputPath: resolvedOutput,
+            toolName: "fill_flat_form",
+            expectedInputSha256: sha256Bytes(pdfBytes),
+            expectedOutputIdentity: expected_output_identity,
+            inputRecoveryBinding,
+            initialPage: items[0].page,
+            extraPayload: { save_mode: result.save_mode },
+          })),
+          saveMode: result.save_mode,
+          placed: result.placed,
+        }));
+        const describe = entry => entry.kind === "mark"
+          ? `  ${entry.index + 1}. ${entry.mark} mark, page ${entry.page}`
+          : `  ${entry.index + 1}. ${entry.kind} ${JSON.stringify(entry.text)}, page ${entry.page}, ${entry.font_size} pt` +
+            (entry.lines > 1 ? `, ${entry.lines} lines` : "") +
+            (entry.fit === "shrunk" ? ", shrunk to fit" : "");
+        return {
+          content: [{
+            type: "text",
+            text:
+              `Placed ${placed.length} item${placed.length === 1 ? "" : "s"} on the form.\n` +
+              placed.map(describe).join("\n") + "\n" +
+              (backupPath ? `Original backed up to: ${backupPath}\n` : "") +
+              `Output: ${resolvedOutput}` +
+              (saveMode === "incremental" ? "\nAppended as an incremental update; the original bytes are unchanged." : "")
+          }],
+          structuredContent: {
+            ...payload,
+            pdf_path: resolvedOutput,
+            placed,
+          },
+        };
+      }
+
+      case "detect_form_boxes": {
+        const { pdf_path, password } = args;
+        const maxPages = args.max_pages === undefined ? 10 : requireIntegerArgument(args.max_pages, "max_pages", { min: 1 });
+        if (maxPages > 20) throw new Error("'max_pages' must be at most 20.");
+        const resolvedPath = resolvePath(requireStringArgument(pdf_path, "pdf_path"));
+        const { result } = await runPdfjsOperation(resolvedPath, {
+          operation: "detect_form_boxes",
+          password,
+          options: { max_pages: maxPages },
+        });
+        const byKind = result.boxes.reduce((counts, box) => ({ ...counts, [box.kind]: (counts[box.kind] ?? 0) + 1 }), {});
+        const pagesWith = state => result.pages.filter(page => page.evidence === state).map(page => page.page);
+        const scanned = [...pagesWith("none"), ...pagesWith("no_text")];
+        const sideways = pagesWith("no_upright_text");
+        const noGeometry = pagesWith("geometry_unavailable");
+        const truncated = result.pages.filter(page => page.evidence_truncated).map(page => page.page);
+        const rasterMissing = result.pages.some(page => page.raster === "unavailable" || page.raster === "page_too_large");
+        const listPages = list => `page${list.length === 1 ? "" : "s"} ${list.join(", ")}`;
+        const lines = result.boxes.slice(0, 60).map(box =>
+          `  ${box.id} ${box.kind}${box.cells ? ` (${box.cells} cells)` : ""} ${JSON.stringify(box.label)} at (${box.x}, ${box.y}) ${box.width}x${box.height}, confidence ${box.confidence}`);
+        return {
+          content: [{
+            type: "text",
+            text:
+              `Found ${result.boxes.length} candidate answer box${result.boxes.length === 1 ? "" : "es"} on ${result.pages_read} of ${result.total_pages} page${result.total_pages === 1 ? "" : "s"}` +
+              (result.boxes.length ? ` (${Object.entries(byKind).map(([kind, count]) => `${count} ${kind}`).join(", ")}).` : ".") +
+              (lines.length ? `\n${lines.join("\n")}` : "") +
+              (result.boxes.length > 60 ? `\n  ... ${result.boxes.length - 60} more in structuredContent.boxes` : "") +
+              (scanned.length ? `\nNo text layer on ${listPages(scanned)}: it looks scanned, so no boxes are returned there (they could not be labelled). Render it and place items by eye.` : "") +
+              (sideways.length ? `\nThe text on ${listPages(sideways)} runs sideways in both the page's own and its displayed orientation, so no boxes are returned there. Render it and place items by eye.` : "") +
+              (noGeometry.length ? `\nThe page geometry of ${listPages(noGeometry)} could not be read (an encrypted file this server could not decrypt), so no boxes are returned there rather than at a guessed position.` : "") +
+              (truncated.length ? `\n${listPages(truncated)} printed more lines and boxes than are read (512 boxes, 1,024 lines a page), so boxes there may be missing.` : "") +
+              (rasterMissing ? "\nBoxes painted as images could not be checked on every page (no native renderer, or a page too large to render), so some may be missing." : "") +
+              (result.boxes.length
+                ? "\nThese are candidates, not certainties: render the page (render_pdf_page) and check them before filling, especially any with lower confidence. Pass each confirmed box's x, y, width and height to fill_flat_form with its suggested settings, including any rotate."
+                : "")
+          }],
+          structuredContent: { pdf_path: resolvedPath, ...result },
         };
       }
 

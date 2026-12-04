@@ -33,10 +33,12 @@ import {
   QPDF_WASM_SBOM_COMPONENTS,
 } from "../scripts/qpdf-wasm-sbom.mjs";
 import { QPDF_WASM_RUNTIME_PROVENANCE } from "../scripts/qpdf-wasm-runtime.mjs";
+import { FLAT_FORM_FONT_COMPONENT_BOM_REF } from "../scripts/flat-form-font.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const RECIPE_DIR = path.join(REPO_ROOT, "vendor", "qpdf-wasm");
 const RUNTIME_DIR = path.join(RECIPE_DIR, "runtime");
+const FONT_DIR = path.join(REPO_ROOT, "vendor", "fonts");
 
 function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
@@ -254,11 +256,80 @@ describe("the native half of the bill hangs off the runtime that ships it", () =
       .toContain(QPDF_WASM_RUNTIME_COMPONENT_BOM_REF);
   });
 
-  it("counts the npm graph and the native graph, each from its own record", () => {
+  it("counts the npm graph, the native graph and the vendored fonts, each from its own record", async () => {
     const npmComponents = Object.keys(shareLock.packages).length - 1;
     const nativeComponents = sourcesLock.sources.length + toolchainNotices.length + 1;
-    expect(sbom.components.length).toBe(npmComponents + nativeComponents);
-    expect(sbom.dependencies.length).toBe(npmComponents + nativeComponents + 1);
+    const fontComponents = (await fs.readdir(FONT_DIR)).filter(name => /\.(ttf|otf)$/i.test(name)).length;
+    expect(fontComponents).toBe(1);
+    expect(sbom.components.length).toBe(npmComponents + nativeComponents + fontComponents);
+    expect(sbom.dependencies.length).toBe(npmComponents + nativeComponents + fontComponents + 1);
+  });
+});
+
+/*
+ * The vendored font, checked against the font and licence bytes on disk
+ * rather than against `vendor/fonts/fonts.provenance.json`, which is what the
+ * generator reads.
+ */
+const fontBytes = await fs.readFile(path.join(FONT_DIR, "NotoSans-Regular.ttf"));
+const licenceBytes = await fs.readFile(path.join(FONT_DIR, "OFL.txt"));
+const spdxIds = JSON.parse(
+  await fs.readFile(path.join(REPO_ROOT, "vendor", "npm-licenses", "spdx-license-ids.json"), "utf8"),
+).ids;
+
+describe("the vendored font reaches the bill of materials", () => {
+
+  it("lists the shipped font as a file component hashed against its bytes", () => {
+    const component = componentsByRef.get(FLAT_FORM_FONT_COMPONENT_BOM_REF);
+    expect(component).toBeTruthy();
+    expect(component.type).toBe("file");
+    expect(component.version).toBe("2.015");
+    expect(component.hashes).toEqual([{ alg: "SHA-256", content: sha256(fontBytes) }]);
+    const distribution = component.externalReferences.find(reference => reference.type === "distribution");
+    expect(distribution.url).toBe("vendor/fonts/NotoSans-Regular.ttf");
+    expect(distribution.hashes[0].content).toBe(sha256(fontBytes));
+  });
+
+  it("licenses it under the OFL text that ships beside it", () => {
+    expect(licenceBytes.toString("utf8")).toMatch(/SIL Open Font License, Version 1\.1/);
+    expect(spdxIds).toContain("OFL-1.1-no-RFN");
+    const component = componentsByRef.get(FLAT_FORM_FONT_COMPONENT_BOM_REF);
+    expect(component.licenses).toEqual([{ license: { id: "OFL-1.1-no-RFN" } }]);
+    const licence = component.externalReferences.find(reference => reference.type === "license");
+    expect(licence.url).toBe("vendor/fonts/OFL.txt");
+    expect(licence.hashes[0].content).toBe(sha256(licenceBytes));
+  });
+
+  it("points at the upstream release archive it was taken from", () => {
+    const component = componentsByRef.get(FLAT_FORM_FONT_COMPONENT_BOM_REF);
+    const source = component.externalReferences.find(reference => reference.type === "source-distribution");
+    expect(source.url).toBe(
+      "https://github.com/notofonts/latin-greek-cyrillic/releases/download/NotoSans-v2.015/NotoSans-v2.015.zip",
+    );
+    expect(source.hashes[0].content).toBe("0c34df072a3fa7efbb7cbf34950e1f971a4447cffe365d3a359e2d4089b958f5");
+  });
+
+  it("attaches the font to the application and gives it no children", () => {
+    const edges = new Map(sbom.dependencies.map(entry => [entry.ref, entry.dependsOn]));
+    expect(edges.get(sbom.metadata.component["bom-ref"])).toContain(FLAT_FORM_FONT_COMPONENT_BOM_REF);
+    expect(edges.get(FLAT_FORM_FONT_COMPONENT_BOM_REF)).toEqual([]);
+  });
+
+  it("rejects a bill whose font component was edited after generation", () => {
+    const tampered = structuredClone(sbom);
+    tampered.components.find(component => component["bom-ref"] === FLAT_FORM_FONT_COMPONENT_BOM_REF)
+      .licenses = [{ license: { id: "MIT" } }];
+    expect(() => validateCycloneDxSbom(tampered, shareLock, sharePackage))
+      .toThrow(/font component does not exactly cover/);
+  });
+
+  it("rejects a bill that detaches the font from the application", () => {
+    const tampered = structuredClone(sbom);
+    const rootRef = tampered.metadata.component["bom-ref"];
+    const rootEntry = tampered.dependencies.find(entry => entry.ref === rootRef);
+    rootEntry.dependsOn = rootEntry.dependsOn.filter(ref => ref !== FLAT_FORM_FONT_COMPONENT_BOM_REF);
+    expect(() => validateCycloneDxSbom(tampered, shareLock, sharePackage))
+      .toThrow(/dependency edges do not exactly cover root/);
   });
 });
 

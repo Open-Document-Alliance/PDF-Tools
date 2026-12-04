@@ -72,10 +72,13 @@ export const CHECKOUT_LOCAL_MUTATING_TEST_SUITES = Object.freeze([
   "test/csv-export-safety.test.js",
   "test/csv-roundtrip.test.js",
   "test/deep-malformed-campaign.test.js",
+  "test/detect-form-boxes-pages.test.js",
+  "test/detect-form-boxes.test.js",
   "test/detect-signature-zones-tool.test.js",
   "test/encrypted-pdf-password-truth.test.js",
   "test/eval/codex-comparison-controller.test.js",
   "test/fetch-pdf-from-url.test.js",
+  "test/fill-flat-form.test.js",
   "test/fuzz-malformed-pdfs.test.js",
   "test/get-page-analysis.test.js",
   "test/get-allowed-directories.test.js",
@@ -265,6 +268,17 @@ export const REVIEWED_COMPUTED_MODULE_LOADS = Object.freeze([
       + "test-time bundlers leave the Emscripten output alone; it resolves its own .wasm sibling. "
       + "This is the decryption worker thread rather than server/qpdf-decrypt.js: the runtime is "
       + "synchronous, so it has to be loaded somewhere that can be destroyed on a deadline.",
+  }),
+  Object.freeze({
+    file: "test/detect-form-boxes-pages.test.js",
+    count: 1,
+    kinds: Object.freeze(["dynamic-import"]),
+    fingerprints: Object.freeze([
+      "948c7080973dbfd1901b9e7904f3a2abcc2c968427f868cd50096046ad532df5",
+    ]),
+    reason: "Loads the committed QPDF runtime to make its own owner-locked encrypted fixture, so "
+      + "detect_form_boxes is checked on a real encrypted page with a CropBox without committing "
+      + "binaries.",
   }),
   Object.freeze({
     file: "test/eval/extraction-docling-handoff.js",

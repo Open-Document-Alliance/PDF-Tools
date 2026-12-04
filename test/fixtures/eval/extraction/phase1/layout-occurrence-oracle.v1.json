@@ -55,8 +55,8 @@
     {
       "role": "layout_extraction_module",
       "path": "server/layout-extraction.js",
-      "bytes": 278406,
-      "sha256": "73448ebadf2fc8f6dad6048334fea90450bcfd9a9ab7d174c930e292e129834e"
+      "bytes": 278413,
+      "sha256": "63342df18a4ef5f675230ae550ae6a462dcd170ea2d2e22fe43e32921ca167be"
     },
     {
       "role": "type3_cm_reference_module",
@@ -85,20 +85,20 @@
     {
       "role": "output_schemas_module",
       "path": "server/output-schemas.js",
-      "bytes": 88457,
-      "sha256": "718da5781819f098fcfdf0dcb2ffaeccd4935a34258fba4842308c2f82e2bb44"
+      "bytes": 90488,
+      "sha256": "99e0508059e267ac9b43bd763b22a05e929a934b820a38f2ff65d8a15f8049a8"
     },
     {
       "role": "package_json",
       "path": "package.json",
-      "bytes": 3264,
-      "sha256": "9d3387585ad8c7dcc54de812d0b0af94ca41a258b66f050121c08fe4d47e5a87"
+      "bytes": 3297,
+      "sha256": "3896c8325721c9418ca9589b92b35fdbf609901e3fe7eae6fc63a88dbf5935bd"
     },
     {
       "role": "package_lock",
       "path": "package-lock.json",
-      "bytes": 123798,
-      "sha256": "8f87cd808f476f158b49e944252e49a3ad7f4b989d64851aa0121d491fe043f9"
+      "bytes": 124191,
+      "sha256": "24f85838421c625d62130bac083f8c6231a6517e1314076efb7dfb144e6b6754"
     },
     {
       "role": "pdf_comparison_module",
@@ -131,7 +131,7 @@
       "sha256": "ef40501b2afbe4cd2adfa80480344783bbec1a00e8e9850086a5d044231d1f53"
     }
   ],
-  "validator_source_set_sha256": "fbfe0358201774cbd246521bbf937e2f57d29ba925a27f8c19edaa2e76e0cc30",
+  "validator_source_set_sha256": "76955ba0159c719679cf343a9a29915c04b0a1ea06a5b29064219d316eefc150",
   "pdfjs_version": "5.4.624",
   "generation_contract": {
     "source_path": "source.pdf",

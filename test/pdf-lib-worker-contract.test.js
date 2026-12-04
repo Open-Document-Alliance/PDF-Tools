@@ -1864,6 +1864,13 @@ describe("existing-signature resign guard coverage", () => {
       record_audit_in_keywords: false,
       text: "Alice Example",
     }],
+    ["fill_flat_form", {
+      items: [
+        { kind: "text", ...PLACEMENT, value: "Alice Example" },
+        { kind: "mark", ...PLACEMENT, y: 100, mark: "tick" },
+      ],
+      modification_at: "2026-09-21T08:00:00.000Z",
+    }],
   ]);
   const SOURCE_COPIES = new Map([["merge_pdfs", 2]]);
 

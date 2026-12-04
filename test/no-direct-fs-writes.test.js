@@ -142,7 +142,7 @@ const ALLOWED = [
   ["server/pdf-lib-subprocess.js", "inspectHostPdfBytes", "writeFile", 1, PRIVATE_STATE, "Writes the bytes under inspection into that temporary directory."],
   ["server/pdf-lib-subprocess.js", "inspectHostPdfBytes", "rm", 1, PRIVATE_STATE, "Removes that one-operation temporary directory."],
   ["server/pdf-lib-worker.js", "stageOutputs", "writeFile", 1, PRIVATE_STATE, "Stages output bytes in the operation's temporary directory; the parent commits them through the plan writer."],
-  ["server/pdf-lib-worker.js", "main", "writeSync", 2, PRIVATE_STATE, "Writes the protocol response to stdout (descriptor 1), the parent's pipe."],
+  ["server/pdf-lib-worker.js", "writeAllSync", "writeSync", 1, PRIVATE_STATE, "Writes the protocol response to stdout (descriptor 1), the parent's pipe, looping until every byte is out."],
   ["server/pdf-lib-worker.js", "<module>", "writeSync", 1, PRIVATE_STATE, "Writes a fatal error to stderr (descriptor 2), the parent's pipe."],
   ["server/pdfjs-bounded.js", "importPatchedWorker", "writeFileSync", 1, PRIVATE_STATE, "Writes the patched PDF.js worker module into its own temporary directory."],
   ["server/pdfjs-bounded.js", "importPatchedWorker", "rmSync", 1, PRIVATE_STATE, "Removes that one-operation temporary directory."],

@@ -1,0 +1,207 @@
+{
+ "purpose": "Public flat forms (no fillable fields) with hand-annotated answer boxes, to measure detect_form_boxes. Tuning forms were used to develop the detector; held-out forms were scored only after it was frozen and must never be used to tune it. The scanned form has no text layer.",
+ "annotation": "Annotated by eye from rendered pages by agents following ANNOTATION.md (no detector involved), edges snapped to the printed rules and boxes; each annotation was checked against overlays of the boxes on the page. Not yet spot-checked by a person.",
+ "matching": "test/eval/flat-form-scoring.js: same kind (combs with the same cell count) and same page, then IoU >= 0.5, or answer line to answer line with spans overlapping >= 70% and bottom edges within 4 pt, or checkbox centres within half the box side. Boxes found on pages with nothing to fill (truth pages_without_answers) count against precision; pages beyond the annotation protocol's two-page cap are not scored.",
+ "measured": {
+  "tuning": {
+   "precision": 0.827,
+   "recall": 0.893
+  },
+  "held_out": {
+   "precision": 0.721,
+   "recall": 0.65
+  },
+  "at": "2026-12-04",
+  "earlier": "Before kind, comb cells and no-fill pages were scored, the same detector measured tuning 0.885/0.906 and held out 0.808/0.729."
+ },
+ "floors": {
+  "tuning": {
+   "precision": 0.797,
+   "recall": 0.863
+  },
+  "held_out": {
+   "precision": 0.691,
+   "recall": 0.62
+  }
+ },
+ "second_annotation": {
+  "files": [
+   "us-irs-w4-1996.json",
+   "us-fec-form1.json",
+   "us-irs-940pr-1996-es.json",
+   "uk-hmrc-nrly-cont.json"
+  ],
+  "min_f1": 0.9,
+  "note": "Second agents with no access to the first annotations re-annotated two tuning-set-adjacent forms (W-4, FEC Form 1) and the two weakest held-out forms (940-PR, NRLY) under the same protocol (truth-second/). Agreement under the eval's own matching (kind and comb cells must agree): W-4 1.000, FEC Form 1 1.000, NRLY 1.000, 940-PR 0.969 (the second annotator added four unruled header fields and split one answer line). Agent against agent, not a person."
+ },
+ "forms": [
+  {
+   "file": "us-irs-1040ez-1995.pdf",
+   "set": "tuning",
+   "pages": 2,
+   "sha256": "7cf625c60e5d234f018dd412faa4ea5943dcc8365f5af69baf0919b325a73ff7",
+   "issuer": "Internal Revenue Service",
+   "title": "Form 1040EZ (1995)",
+   "source_url": "https://www.irs.gov/pub/irs-prior/f1040ez--1995.pdf",
+   "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
+   "licence": "US federal government work, public domain (17 U.S.C. 105)",
+   "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
+   "truth": "us-irs-1040ez-1995.json"
+  },
+  {
+   "file": "us-irs-w4-1996.pdf",
+   "set": "tuning",
+   "pages": 2,
+   "sha256": "21b25360be893f35e2a41458c9785a6f055c50e529c112e194212ed640392ce9",
+   "issuer": "Internal Revenue Service",
+   "title": "Form W-4 (1996)",
+   "source_url": "https://www.irs.gov/pub/irs-prior/fw4--1996.pdf",
+   "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
+   "licence": "US federal government work, public domain (17 U.S.C. 105)",
+   "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
+   "truth": "us-irs-w4-1996.json"
+  },
+  {
+   "file": "us-cdc-nchs-death-certificate-2003.pdf",
+   "set": "tuning",
+   "pages": 4,
+   "sha256": "9e789db5b152b2a7c5ea3d6989e0a68caee82cfbf082cf5cb206a0a7eee9303e",
+   "issuer": "CDC National Center for Health Statistics",
+   "title": "U.S. Standard Certificate of Death (rev. 11/2003)",
+   "source_url": "https://www.cdc.gov/nchs/data/dvs/DEATH11-03final-ACC.pdf",
+   "landing_url": "https://www.cdc.gov/nchs/nvss/revisions-of-the-us-standard-certificates-and-reports.htm",
+   "licence": "US federal government work, public domain (17 U.S.C. 105)",
+   "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
+   "truth": "us-cdc-nchs-death-certificate-2003.json"
+  },
+  {
+   "file": "us-usfs-fs-5100-31-hsq.pdf",
+   "set": "tuning",
+   "pages": 2,
+   "sha256": "6688e0424ca9dcb4e2f455d1ee4b9527e9d5ca52c35fa4d7a97fdabf4db8971e",
+   "issuer": "USDA Forest Service",
+   "title": "FS-5100-31 Health Screening Questionnaire",
+   "source_url": "https://fs.usda.gov/sites/default/files/2023-03/HSQ-Form-FS-5100-31.pdf",
+   "landing_url": "https://www.fs.usda.gov/managing-land/fire/safety/emedical",
+   "licence": "US federal government work, public domain (17 U.S.C. 105)",
+   "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
+   "truth": "us-usfs-fs-5100-31-hsq.json"
+  },
+  {
+   "file": "uk-dbs-continuation-sheet-cy.pdf",
+   "set": "tuning",
+   "pages": 2,
+   "sha256": "801fb5440ea7de149fe6ddbaec8e5d11a583f6986ac73722c912ff08d2794a7d",
+   "issuer": "Disclosure and Barring Service",
+   "title": "Continuation sheet (Welsh), version 4.0",
+   "source_url": "https://assets.publishing.service.gov.uk/media/6b0d7342dd1c746a6c9dc121/Welsh_Continuation_sheet_26.pdf",
+   "landing_url": "https://www.gov.uk/government/publications/dbs-continuation-sheet",
+   "licence": "Open Government Licence v3.0",
+   "licence_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+   "truth": "uk-dbs-continuation-sheet-cy.json"
+  },
+  {
+   "file": "uk-hmrc-eusd-swt1.pdf",
+   "set": "tuning",
+   "pages": 1,
+   "sha256": "5632f29464e0756b32a9fbbbc00094df00405163ee9c8b0575b8e8dcf0354239",
+   "issuer": "HM Revenue & Customs",
+   "title": "EUSD (SWT)1 (12/08)",
+   "source_url": "https://assets.publishing.service.gov.uk/media/5a7ea40940f0b6230268a99f/eusdswt.pdf",
+   "landing_url": "https://www.gov.uk/government/publications/european-directive-on-taxation-of-savings-tax-certificates",
+   "licence": "Open Government Licence v3.0",
+   "licence_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+   "truth": "uk-hmrc-eusd-swt1.json"
+  },
+  {
+   "file": "us-irs-940pr-1996-es.pdf",
+   "set": "held_out",
+   "pages": 4,
+   "sha256": "7149c8721a3aa8d89100f4b1a226997548af58bcdf7ecc403b0e69a59afbaf23",
+   "issuer": "Internal Revenue Service",
+   "title": "Formulario 940-PR (1996)",
+   "source_url": "https://www.irs.gov/pub/irs-prior/f940pr--1996.pdf",
+   "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
+   "licence": "US federal government work, public domain (17 U.S.C. 105)",
+   "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
+   "truth": "us-irs-940pr-1996-es.json"
+  },
+  {
+   "file": "us-fec-form1.pdf",
+   "set": "held_out",
+   "pages": 5,
+   "sha256": "4d956cb949b7068dd5169ed7a9338f5c43137599a73686f54c84a1ab09cfa411",
+   "issuer": "Federal Election Commission",
+   "title": "FEC Form 1, Statement of Organization (rev. 03/2022)",
+   "source_url": "https://www.fec.gov/resources/cms-content/documents/policy-guidance/fecfrm1.pdf",
+   "landing_url": "https://www.fec.gov/help-candidates-and-committees/forms/",
+   "licence": "US federal government work, public domain (17 U.S.C. 105)",
+   "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
+   "truth": "us-fec-form1.json"
+  },
+  {
+   "file": "uk-hmrc-nrly-cont.pdf",
+   "set": "held_out",
+   "pages": 2,
+   "sha256": "1fea6d971eda4c14b3d1f5161237eb7dcbc05af1db8810f481895f58bd708a61",
+   "issuer": "HM Revenue & Customs",
+   "title": "NRLY continuation sheet (02/06)",
+   "source_url": "https://assets.publishing.service.gov.uk/media/5a7de10eed915d2ac884e18c/nrl_p40_nrly_cont.pdf",
+   "landing_url": "https://www.gov.uk/government/publications/non-resident-landlord-annual-information-return-nrly",
+   "licence": "Open Government Licence v3.0",
+   "licence_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+   "truth": "uk-hmrc-nrly-cont.json"
+  },
+  {
+   "file": "us-usfs-of301-volunteer-app.pdf",
+   "set": "held_out",
+   "pages": 2,
+   "sha256": "0ef33ded8110d799eaab4c09ec19037341466b3bdf05ce3b50858ac4eb3df11a",
+   "issuer": "USDA Forest Service and US Department of the Interior",
+   "title": "Optional Form 301, Volunteer Application for Natural Resources Agencies (rev. 06/2007)",
+   "source_url": "https://www.fs.usda.gov/eng/pubs/htmlpubs/htm09672814/pdf/volunteerapp.pdf",
+   "landing_url": "https://www.fs.usda.gov/eng/pubs/htmlpubs/htm09672814/page27.htm",
+   "licence": "US federal government work, public domain (17 U.S.C. 105)",
+   "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
+   "truth": "us-usfs-of301-volunteer-app.json"
+  },
+  {
+   "file": "us-irs-1040a-1990-SCANNED.pdf",
+   "set": "scanned",
+   "pages": 2,
+   "sha256": "9dbcc6a546c1b749370573ff780f2b181938cc577fd3686515aeb30fb51d3366",
+   "issuer": "Internal Revenue Service",
+   "title": "Form 1040A (1990), scanned images only",
+   "source_url": "https://www.irs.gov/pub/irs-prior/f1040a--1990.pdf",
+   "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
+   "licence": "US federal government work, public domain (17 U.S.C. 105)",
+   "licence_url": "https://www.copyright.gov/title17/92chap1.html#105"
+  }
+ ],
+ "confidence_by_evidence": {
+  "note": "Precision of each kind of evidence, matched / found. The tool's confidence is the tuning column, smoothed (matched + 1) / (found + 2) and capped at 0.95; the held-out column is a check on it, never used to set it.",
+  "tuning": {
+   "ruled_cells (labelled)": "73/74",
+   "ruled_cells (unlabelled)": "19/19",
+   "ruled_square (labelled)": "12/12",
+   "ruled_square (unlabelled)": "2/3",
+   "checkbox_glyph (labelled)": "81/81",
+   "ruled_cell (labelled)": "11/15",
+   "ruled_cell (unlabelled)": "5/6",
+   "ruled_cell_with_label": "54/87",
+   "underscores (labelled)": "11/19",
+   "underscores (unlabelled)": "3/3",
+   "answer_line (labelled)": "72/95",
+   "answer_line (unlabelled)": "0/1"
+  },
+  "held_out": {
+   "ruled_cells (labelled)": "11/12",
+   "ruled_square (labelled)": "113/114",
+   "ruled_cell (labelled)": "30/32",
+   "ruled_cell (unlabelled)": "29/29",
+   "ruled_cell_with_label": "12/33",
+   "answer_line (labelled)": "4/39",
+   "answer_line (unlabelled)": "0/17"
+  }
+ }
+}

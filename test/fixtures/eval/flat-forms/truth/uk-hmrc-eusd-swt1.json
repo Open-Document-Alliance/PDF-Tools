@@ -1,0 +1,386 @@
+{
+ "file": "uk-hmrc-eusd-swt1.pdf",
+ "pages_annotated": [
+  1
+ ],
+ "pages_skipped": [],
+ "boxes": [
+  {
+   "id": "p1-01",
+   "page": 1,
+   "kind": "text",
+   "label": "Your title, enter MRS, MISS, MS, MR or other title",
+   "x": 46.0,
+   "y": 225.0,
+   "width": 216.5,
+   "height": 16.5
+  },
+  {
+   "id": "p1-02",
+   "page": 1,
+   "kind": "text",
+   "label": "Your surname",
+   "x": 46.0,
+   "y": 266.0,
+   "width": 216.5,
+   "height": 16.5
+  },
+  {
+   "id": "p1-03",
+   "page": 1,
+   "kind": "text",
+   "label": "Your first name(s)",
+   "x": 46.0,
+   "y": 306.5,
+   "width": 216.5,
+   "height": 17.0,
+   "note": "row 1 of 2"
+  },
+  {
+   "id": "p1-04",
+   "page": 1,
+   "kind": "text",
+   "label": "Your first name(s)",
+   "x": 46.0,
+   "y": 324.0,
+   "width": 216.5,
+   "height": 16.5,
+   "note": "row 2 of 2"
+  },
+  {
+   "id": "p1-05",
+   "page": 1,
+   "kind": "text",
+   "label": "Your address",
+   "x": 46.0,
+   "y": 364.5,
+   "width": 216.5,
+   "height": 17.0,
+   "note": "line 1"
+  },
+  {
+   "id": "p1-06",
+   "page": 1,
+   "kind": "text",
+   "label": "Your address",
+   "x": 46.0,
+   "y": 382.0,
+   "width": 216.5,
+   "height": 16.5,
+   "note": "line 2"
+  },
+  {
+   "id": "p1-07",
+   "page": 1,
+   "kind": "text",
+   "label": "Your address",
+   "x": 46.0,
+   "y": 399.0,
+   "width": 216.5,
+   "height": 16.5,
+   "note": "line 3"
+  },
+  {
+   "id": "p1-08",
+   "page": 1,
+   "kind": "text",
+   "label": "Postcode",
+   "x": 79.5,
+   "y": 416.0,
+   "width": 183.0,
+   "height": 16.5,
+   "note": "Your address; area right of the inline 'Postcode' label"
+  },
+  {
+   "id": "p1-09",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "No",
+   "x": 65.5,
+   "y": 456.0,
+   "width": 13.5,
+   "height": 16.5,
+   "note": "Do you have a National Insurance number?"
+  },
+  {
+   "id": "p1-10",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "Yes",
+   "x": 118.0,
+   "y": 456.0,
+   "width": 14.0,
+   "height": 16.5,
+   "note": "Do you have a National Insurance number?"
+  },
+  {
+   "id": "p1-11",
+   "page": 1,
+   "kind": "comb",
+   "label": "National Insurance number (group 1)",
+   "x": 46.0,
+   "y": 509.0,
+   "width": 29.5,
+   "height": 17.0,
+   "cells": 2
+  },
+  {
+   "id": "p1-12",
+   "page": 1,
+   "kind": "comb",
+   "label": "National Insurance number (group 2)",
+   "x": 84.0,
+   "y": 509.0,
+   "width": 30.0,
+   "height": 17.0,
+   "cells": 2
+  },
+  {
+   "id": "p1-13",
+   "page": 1,
+   "kind": "comb",
+   "label": "National Insurance number (group 3)",
+   "x": 122.5,
+   "y": 509.0,
+   "width": 30.0,
+   "height": 17.0,
+   "cells": 2
+  },
+  {
+   "id": "p1-14",
+   "page": 1,
+   "kind": "comb",
+   "label": "National Insurance number (group 4)",
+   "x": 160.5,
+   "y": 509.0,
+   "width": 29.5,
+   "height": 17.0,
+   "cells": 2
+  },
+  {
+   "id": "p1-15",
+   "page": 1,
+   "kind": "comb",
+   "label": "National Insurance number (group 5)",
+   "x": 199.0,
+   "y": 509.0,
+   "width": 14.0,
+   "height": 17.0,
+   "cells": 1
+  },
+  {
+   "id": "p1-16",
+   "page": 1,
+   "kind": "comb",
+   "label": "Your date of birth (DD)",
+   "x": 46.0,
+   "y": 578.0,
+   "width": 29.5,
+   "height": 17.0,
+   "cells": 2
+  },
+  {
+   "id": "p1-17",
+   "page": 1,
+   "kind": "comb",
+   "label": "Your date of birth (MM)",
+   "x": 84.0,
+   "y": 578.0,
+   "width": 30.0,
+   "height": 17.0,
+   "cells": 2
+  },
+  {
+   "id": "p1-18",
+   "page": 1,
+   "kind": "comb",
+   "label": "Your date of birth (YYYY)",
+   "x": 122.5,
+   "y": 578.0,
+   "width": 61.0,
+   "height": 17.0,
+   "cells": 4
+  },
+  {
+   "id": "p1-19",
+   "page": 1,
+   "kind": "text",
+   "label": "Your town of birth",
+   "x": 46.0,
+   "y": 618.5,
+   "width": 216.5,
+   "height": 16.5
+  },
+  {
+   "id": "p1-20",
+   "page": 1,
+   "kind": "text",
+   "label": "Your country of birth",
+   "x": 46.0,
+   "y": 659.5,
+   "width": 216.5,
+   "height": 16.5
+  },
+  {
+   "id": "p1-21",
+   "page": 1,
+   "kind": "text",
+   "label": "The account number(s) of the investments you hold with this account provider",
+   "x": 314.0,
+   "y": 250.5,
+   "width": 216.5,
+   "height": 16.5
+  },
+  {
+   "id": "p1-22",
+   "page": 1,
+   "kind": "text",
+   "label": "Name",
+   "x": 338.0,
+   "y": 316.0,
+   "width": 192.5,
+   "height": 17.0,
+   "note": "paying agent; area right of the inline 'Name' label"
+  },
+  {
+   "id": "p1-23",
+   "page": 1,
+   "kind": "text",
+   "label": "Address",
+   "x": 344.0,
+   "y": 333.5,
+   "width": 186.5,
+   "height": 16.5,
+   "note": "paying agent; area right of the inline 'Address' label"
+  },
+  {
+   "id": "p1-24",
+   "page": 1,
+   "kind": "text",
+   "label": "Address",
+   "x": 314.0,
+   "y": 350.5,
+   "width": 216.5,
+   "height": 16.5,
+   "note": "paying agent address line 2"
+  },
+  {
+   "id": "p1-25",
+   "page": 1,
+   "kind": "text",
+   "label": "Address",
+   "x": 314.0,
+   "y": 367.5,
+   "width": 216.5,
+   "height": 16.5,
+   "note": "paying agent address line 3"
+  },
+  {
+   "id": "p1-26",
+   "page": 1,
+   "kind": "text",
+   "label": "Address",
+   "x": 314.0,
+   "y": 384.5,
+   "width": 216.5,
+   "height": 16.5,
+   "note": "paying agent address line 4"
+  },
+  {
+   "id": "p1-27",
+   "page": 1,
+   "kind": "text",
+   "label": "Postcode",
+   "x": 349.5,
+   "y": 401.5,
+   "width": 181.0,
+   "height": 16.5,
+   "note": "paying agent; area right of the inline 'Postcode' label"
+  },
+  {
+   "id": "p1-28",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "Three years",
+   "x": 314.0,
+   "y": 454.5,
+   "width": 14.0,
+   "height": 16.5,
+   "note": "The period for which the certificate is to apply"
+  },
+  {
+   "id": "p1-29",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "Two years",
+   "x": 314.0,
+   "y": 479.5,
+   "width": 14.0,
+   "height": 16.5,
+   "note": "The period for which the certificate is to apply"
+  },
+  {
+   "id": "p1-30",
+   "page": 1,
+   "kind": "signature",
+   "label": "Signature",
+   "x": 314.0,
+   "y": 603.5,
+   "width": 216.0,
+   "height": 33.0
+  },
+  {
+   "id": "p1-31",
+   "page": 1,
+   "kind": "comb",
+   "label": "Date (DD)",
+   "x": 313.5,
+   "y": 661.0,
+   "width": 30.0,
+   "height": 17.0,
+   "cells": 2
+  },
+  {
+   "id": "p1-32",
+   "page": 1,
+   "kind": "comb",
+   "label": "Date (MM)",
+   "x": 352.0,
+   "y": 661.0,
+   "width": 30.0,
+   "height": 17.0,
+   "cells": 2
+  },
+  {
+   "id": "p1-33",
+   "page": 1,
+   "kind": "comb",
+   "label": "Date (YYYY)",
+   "x": 390.5,
+   "y": 661.0,
+   "width": 61.0,
+   "height": 17.0,
+   "cells": 4
+  },
+  {
+   "id": "p1-34",
+   "page": 1,
+   "kind": "text",
+   "label": "Name in capital letters",
+   "x": 314.0,
+   "y": 701.5,
+   "width": 216.5,
+   "height": 16.5
+  },
+  {
+   "id": "p1-35",
+   "page": 1,
+   "kind": "text",
+   "label": "Contact phone number",
+   "x": 314.0,
+   "y": 742.0,
+   "width": 216.5,
+   "height": 16.5
+  }
+ ]
+}

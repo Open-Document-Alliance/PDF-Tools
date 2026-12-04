@@ -198,6 +198,7 @@ const READ_CALL_RECIPES = Object.freeze({
       .replace(/[^a-z0-9_-]/gu, "-"),
     schema: { type: "object", properties: { value: { type: "string" } } },
   }),
+  detect_form_boxes: (doc, extras) => ({ pdf_path: doc, ...extras }),
   detect_signature_zones: (doc, extras) => ({ pdf_path: doc, ...extras }),
   display_pdf: doc => ({ pdf_path: doc }),
   extract_to_csv: (doc, extras) => ({
