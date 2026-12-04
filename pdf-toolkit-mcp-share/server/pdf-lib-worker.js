@@ -3666,6 +3666,22 @@ async function threadMain() {
   threadParentPort.close();
 }
 
+// writeSync may take only part of a buffer when stdout is a pipe; the parent
+// reads the whole reply as one JSON document, so keep writing until every byte
+// is out, waiting briefly while the pipe is full.
+export function writeAllSync(fd, bytes) {
+  let offset = 0;
+  const wait = new Int32Array(new SharedArrayBuffer(4));
+  while (offset < bytes.length) {
+    try {
+      offset += writeSync(fd, bytes, offset, bytes.length - offset);
+    } catch (error) {
+      if (error?.code !== "EAGAIN") throw error;
+      Atomics.wait(wait, 0, 0, 2);
+    }
+  }
+}
+
 async function main() {
   const monitor = startPdfLibRssMonitor();
   let request = null;
@@ -3682,9 +3698,9 @@ async function main() {
     }
     request = JSON.parse(Buffer.concat(chunks).toString("utf8"));
     const response = await executePdfLibOperationRequest(request);
-    writeSync(1, boundedControlBytes(response));
+    writeAllSync(1, boundedControlBytes(response));
   } catch (error) {
-    writeSync(1, boundedControlBytes(errorResponse(error, request)));
+    writeAllSync(1, boundedControlBytes(errorResponse(error, request)));
     exitCode = 1;
   } finally {
     await monitor.stop();
