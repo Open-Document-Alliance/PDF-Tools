@@ -70,3 +70,31 @@ export function precisionRecall(results) {
     recall: truth === 0 ? 0 : matched / truth,
   };
 }
+
+// How well a detected box's label names its answer: the share of the
+// hand-written label's content words (lower case, three or more letters or
+// any number, without a few filler words) that the detected label also
+// carries. 1 when every word is there, 0 when none is. A label carries the
+// words a person reads to decide what to write, so this is what Claude has to
+// go on when it matches answers to boxes.
+const FILLER = new Set(["the", "and", "for", "from", "with", "this", "that", "your", "you", "are", "line", "lines", "row", "part", "page", "see", "column", "enter", "here"]);
+function contentWords(label) {
+  return new Set(String(label ?? "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "")
+    .split(/[^a-z0-9]+/).filter(word => (word.length >= 3 || /^\d+$/.test(word)) && !FILLER.has(word)));
+}
+
+export function labelScore(truthLabel, foundLabel) {
+  const truth = contentWords(truthLabel);
+  if (truth.size === 0) return null;
+  const found = contentWords(foundLabel);
+  let shared = 0;
+  for (const word of truth) if (found.has(word)) shared += 1;
+  return shared / truth.size;
+}
+
+// The mean label score over every matched pair whose truth label has words.
+export function labelAgreement(results) {
+  const scores = results.flatMap(result => result.matches.map(([truth, found]) => labelScore(truth.label, found.label)))
+    .filter(score => score !== null);
+  return { scored: scores.length, mean: scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : 0 };
+}

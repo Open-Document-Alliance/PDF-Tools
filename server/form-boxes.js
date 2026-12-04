@@ -18,12 +18,16 @@ const TOLERANCE = 1.5;
 const MIN_LINE = 24;
 const MIN_SHORT_LINE = 9;
 const CHECKBOX_MIN = 4;
-const CHECKBOX_MAX = 24;
+const CHECKBOX_MAX = 22;
 const COMB_CELL_MAX = 26;
 const ANSWER_LINE_HEIGHT = 12;
 const LABEL_LEFT_REACH = 180;
 const OFFICIAL_USE = /\b(official use|office use|for (?:irs|hmrc|agency|office|official|department|staff)\b[^.]{0,20}\buse|staff only|do not write|leave blank)\b/i;
-const DATE_LABEL = /\b(date|dated|day|month|year|dob|d\.o\.b|dd\s*[/.-]?\s*mm|mm\s*[/.-]?\s*dd|yyyy|fecha|dyddiad|datum)\b/i;
+// A date: a date word, a format hint ("mm/dd/yyyy", "mo., day, yr."), "day
+// of", or a label that is only a part of a date ("Day", "(month)"). "Day",
+// "month" or "year" alone are not enough: "Amortization for this year" is
+// an amount.
+const DATE_LABEL = /\b(?:date|dated|dob|d\.o\.b|dd\s*[/.-]?\s*mm|mm\s*[/.-]?\s*dd|yyyy|fecha|dyddiad|datum)\b|\bmo\.?,?\s*day,?\s*(?:and\s*)?yr\b|\bday\s+of\b|^\W*(?:day|month|year)\W*$|\((?:day|month|year)\)/i;
 const SIGNATURE_LABEL = /\b(signature|sign here|signed|signer|firma|llofnod|unterschrift)\b/i;
 // Blanks printed as text (underscores, rows of dots): matching them and
 // splitting a run of text at them must use the same pattern, or the words
@@ -32,6 +36,19 @@ const BLANK_RUN = /_{3,}|[.\u2024\u00b7]{6,}|\u2026{2,}/gu;
 const CHECKBOX_GLYPHS = /[☐□❏❑▢⬜❒]/u;
 
 const round = value => Math.round(value * 10) / 10;
+
+// Index of the first item in `sorted` (ascending by `key`) whose key is at
+// least `value`.
+function lowerBound(sorted, value, key = item => item.pos) {
+  let low = 0;
+  let high = sorted.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (key(sorted[middle]) < value) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
 
 function mergeSegments(segments, orientation) {
   const along = orientation === "h" ? ["x1", "x2"] : ["y1", "y2"];
@@ -44,10 +61,19 @@ function mergeSegments(segments, orientation) {
     }))
     .sort((left, right) => left.pos - right.pos || left.from - right.from);
   // Joins segments on the same rule only where their spans overlap or touch.
+  // Merged rules keep the ascending order of their positions, so only those
+  // within the tolerance below this one can take it.
   const merged = [];
   for (const segment of sorted) {
-    const joined = merged.find(candidate => Math.abs(candidate.pos - segment.pos) <= TOLERANCE * 0.7
-      && segment.from <= candidate.to + TOLERANCE && segment.to >= candidate.from - TOLERANCE);
+    let joined = null;
+    for (let index = lowerBound(merged, segment.pos - TOLERANCE * 0.7); index < merged.length; index += 1) {
+      const candidate = merged[index];
+      if (Math.abs(candidate.pos - segment.pos) <= TOLERANCE * 0.7
+        && segment.from <= candidate.to + TOLERANCE && segment.to >= candidate.from - TOLERANCE) {
+        joined = candidate;
+        break;
+      }
+    }
     if (joined) {
       joined.to = Math.max(joined.to, segment.to);
       joined.from = Math.min(joined.from, segment.from);
@@ -95,20 +121,31 @@ function findCells(rules) {
   const { horizontal, vertical } = rules;
   const cells = [];
   const seen = new Set();
+  // Sorted by position (a stable sort, so equal positions keep their order),
+  // and searched by position rather than scanned whole.
+  const verticalByPos = [...vertical].sort((left, right) => left.pos - right.pos);
+  const horizontalByPos = [...horizontal].sort((left, right) => left.pos - right.pos);
   for (const top of horizontal) {
-    const hanging = vertical
-      .filter(rule => rule.pos >= top.from - TOLERANCE && rule.pos <= top.to + TOLERANCE
-        && rule.from <= top.pos + TOLERANCE && rule.to > top.pos + 2)
-      .sort((left, right) => left.pos - right.pos);
+    const hanging = [];
+    for (let index = lowerBound(verticalByPos, top.from - TOLERANCE); index < verticalByPos.length; index += 1) {
+      const rule = verticalByPos[index];
+      if (rule.pos > top.to + TOLERANCE) break;
+      if (rule.from <= top.pos + TOLERANCE && rule.to > top.pos + 2) hanging.push(rule);
+    }
     for (let index = 0; index + 1 < hanging.length; index += 1) {
       const left = hanging[index];
       const right = hanging[index + 1];
       if (right.pos - left.pos < 2) continue;
       const reach = Math.min(left.to, right.to);
-      const bottom = horizontal
-        .filter(rule => rule.pos > top.pos + 2 && rule.pos <= reach + TOLERANCE
-          && rule.from <= left.pos + TOLERANCE && rule.to >= right.pos - TOLERANCE)
-        .sort((first, second) => first.pos - second.pos)[0];
+      let bottom = null;
+      for (let index = lowerBound(horizontalByPos, top.pos + 2, rule => rule.pos - 1e-9); index < horizontalByPos.length; index += 1) {
+        const rule = horizontalByPos[index];
+        if (rule.pos > reach + TOLERANCE) break;
+        if (rule.pos > top.pos + 2 && rule.from <= left.pos + TOLERANCE && rule.to >= right.pos - TOLERANCE) {
+          bottom = rule;
+          break;
+        }
+      }
       if (!bottom) continue;
       const cell = { x: left.pos, y: top.pos, width: right.pos - left.pos, height: bottom.pos - top.pos };
       const key = [cell.x, cell.y, cell.width, cell.height].map(round).join(",");
@@ -125,21 +162,29 @@ function findCells(rules) {
 function findBands(rules) {
   const { horizontal, vertical } = rules;
   const bands = [];
+  const verticalByPos = [...vertical].sort((left, right) => left.pos - right.pos);
+  const horizontalByPos = [...horizontal].sort((left, right) => left.pos - right.pos);
   for (const top of horizontal) {
-    const bottom = horizontal
-      .filter(rule => rule.pos > top.pos + 7 && rule.pos - top.pos <= 80
-        && Math.min(rule.to, top.to) - Math.max(rule.from, top.from) >= 0.5 * (top.to - top.from))
-      .sort((first, second) => first.pos - second.pos)[0];
+    let bottom = null;
+    for (let index = lowerBound(horizontalByPos, top.pos + 7, rule => rule.pos - 1e-9); index < horizontalByPos.length; index += 1) {
+      const rule = horizontalByPos[index];
+      if (rule.pos - top.pos > 80) break;
+      if (rule.pos > top.pos + 7 && Math.min(rule.to, top.to) - Math.max(rule.from, top.from) >= 0.5 * (top.to - top.from)) {
+        bottom = rule;
+        break;
+      }
+    }
     if (!bottom) continue;
     const from = Math.max(top.from, bottom.from);
     const to = Math.min(top.to, bottom.to);
     if (to - from < 20) continue;
     const height = bottom.pos - top.pos;
-    const splits = vertical
-      .filter(rule => rule.pos > from + 2 && rule.pos < to - 2
-        && Math.min(rule.to, bottom.pos) - Math.max(rule.from, top.pos) >= height * 0.7)
-      .map(rule => rule.pos)
-      .sort((first, second) => first - second);
+    const splits = [];
+    for (let index = lowerBound(verticalByPos, from + 2, rule => rule.pos - 1e-9); index < verticalByPos.length; index += 1) {
+      const rule = verticalByPos[index];
+      if (rule.pos >= to - 2) break;
+      if (rule.pos > from + 2 && Math.min(rule.to, bottom.pos) - Math.max(rule.from, top.pos) >= height * 0.7) splits.push(rule.pos);
+    }
     const edges = [from, ...splits, to];
     for (let index = 0; index + 1 < edges.length; index += 1) {
       if (edges[index + 1] - edges[index] >= 8) {
@@ -192,21 +237,41 @@ function cleanLabel(value) {
 
 // Nearest text that names a box: inside its top-left, to its left on the same
 // line, above it, or (for an answer line) just below it.
+// Print that can name an answer has a letter or a digit; a comma, a leader
+// dot or a symbol does not.
+const WORDY = /[\p{L}\p{N}]/u;
+
 function labelFor(box, text, { line = false } = {}) {
   const middle = box.y + box.height / 2;
+  const onBand = item => item.y <= middle + 2 && item.y + item.height >= middle - 2 - (line ? box.height / 2 : 0);
   const left = text
-    .filter(item => item.x + item.width <= box.x + 2 && box.x - (item.x + item.width) <= LABEL_LEFT_REACH
-      && item.y <= middle + 2 && item.y + item.height >= middle - 2 - (line ? box.height / 2 : 0))
+    .filter(item => WORDY.test(item.text) && item.x + item.width <= box.x + 2 && box.x - (item.x + item.width) <= LABEL_LEFT_REACH
+      && onBand(item))
     .sort((first, second) => (box.x - first.x - first.width) - (box.x - second.x - second.width))[0];
-  if (left) return cleanLabel(left.text);
+  if (left) {
+    // The whole phrase: the words printed just before it on its line.
+    const phrase = [left];
+    let edge = left.x;
+    const baseline = left.y + left.height;
+    const before = text.filter(item => item !== left && item.x + item.width <= left.x + 1 && WORDY.test(item.text)
+      && Math.abs(item.y + item.height - baseline) <= 3).sort((first, second) => second.x - first.x);
+    for (const item of before) {
+      // A line number reads with the question a leader runs from.
+      const reach = phrase.length === 1 && LINE_NUMBER.test(phrase[0].text.trim()) ? 200 : 12;
+      if (edge - (item.x + item.width) > reach || phrase.length >= 12) break;
+      phrase.unshift(item);
+      edge = item.x;
+    }
+    return cleanLabel(phrase.map(item => item.text).join(" "));
+  }
   const above = text
-    .filter(item => item.y + item.height <= box.y + 2 && box.y - (item.y + item.height) <= 16
+    .filter(item => WORDY.test(item.text) && item.y + item.height <= box.y + 2 && box.y - (item.y + item.height) <= 16
       && overlapX(item, box) > 0)
     .sort((first, second) => (box.y - first.y - first.height) - (box.y - second.y - second.height))[0];
   if (above) return cleanLabel(above.text);
   if (line) {
     const below = text
-      .filter(item => item.y >= box.y + box.height - 1 && item.y - (box.y + box.height) <= 12 && overlapX(item, box) > 0)
+      .filter(item => WORDY.test(item.text) && item.y >= box.y + box.height - 1 && item.y - (box.y + box.height) <= 12 && overlapX(item, box) > 0)
       .sort((first, second) => first.y - second.y)[0];
     if (below) return cleanLabel(below.text);
   }
@@ -286,7 +351,7 @@ function groupCombs(cells) {
 // top-left viewport points: { text, x, y, width, height } for text,
 // { orientation, x1, y1, x2, y2 } for segments, { x, y, width, height } for
 // rects. Returns boxes in that same space.
-export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], rasterSegments = [], pageWidth = null }) {
+export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], rasterSegments = [], pageWidth = null, pageHeight = null }) {
   // Rotated print (margin notes) has no usable horizontal box; leave it out.
   const words = text.filter(item => typeof item.text === "string" && item.text.trim()
     && item.width > 0 && item.height > 0 && !item.rotated);
@@ -369,7 +434,7 @@ export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], ra
       });
     }
   }
-  const headerLabels = readTables(answerCells, rules, words);
+  const { headerLabels, rowLabels } = readTables(answerCells, rules, words);
   const smallEmpty = answerCells.filter(({ cell, label }) => label === null && cell.width <= COMB_CELL_MAX && cell.height <= 30);
   const { combs, grouped } = groupCombs(smallEmpty.map(({ cell }) => cell));
   for (const run of combs) {
@@ -398,9 +463,12 @@ export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], ra
       boxes.push({ kind: "checkbox", ...cell, label: column, source: "table_cell" });
       continue;
     }
-    const name = label ?? column ?? labelFor(cell, words);
+    // A table cell is named by its column and its row; its kind comes from
+    // the column alone, so a row's wording cannot make an amount a date.
+    const row = rowLabels.get(cell);
+    const name = label ?? (column !== undefined ? cleanLabel(row ? `${column} / ${row}` : column) : labelFor(cell, words));
     const source = headerRow ? "table_cell" : label !== null ? "ruled_cell_with_label" : column !== undefined ? "table_cell" : "ruled_cell";
-    boxes.push({ kind: kindFor(name, "text"), ...cell, label: name, source });
+    boxes.push({ kind: kindFor(label ?? column ?? name, "text"), ...cell, label: name, source });
   }
 
   // Answer lines: horizontal rules that are not a cell edge and have no print
@@ -552,52 +620,23 @@ export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], ra
     }
   }
 
-  return dropOfficialUse(dedupe([...joinDotted(boxes, words), ...unruledSpaces(boxes, words, rules, pageWidth)]), words);
+  return onPage(dropOfficialUse(dedupe(joinDotted(boxes, words)), words), pageWidth, pageHeight);
 }
 
-// A short label ending in ":" or "▶" with nothing after it on its line, no
-// rule or box there, and room below, leaves the rest of the line to write on.
-function unruledSpaces(boxes, words, rules, pageWidth) {
-  if (pageWidth === null) return [];
-  // The space runs to the page's printed right edge.
-  const right = Math.max(...words.map(item => item.x + item.width), ...rules.horizontal.map(rule => rule.to), pageWidth * 0.9);
-  const found = [];
-  const lines = [];
-  for (const item of [...words].sort((left, right) => left.y - right.y || left.x - right.x)) {
-    const line = lines.find(group => Math.abs(group[0].y + group[0].height - (item.y + item.height)) <= 2);
-    if (line) line.push(item);
-    else lines.push([item]);
+// A box is clipped to the page, and one mostly off it (drawn past the page
+// edge) is dropped.
+function onPage(boxes, pageWidth, pageHeight) {
+  if (pageWidth === null || pageHeight === null) return boxes;
+  const kept = [];
+  for (const box of boxes) {
+    const x = Math.max(0, box.x);
+    const y = Math.max(0, box.y);
+    const width = Math.min(pageWidth, box.x + box.width) - x;
+    const height = Math.min(pageHeight, box.y + box.height) - y;
+    if (width <= 0 || height <= 0 || width * height < 0.5 * area(box)) continue;
+    kept.push(width === box.width && height === box.height ? box : { ...box, x, y, width, height });
   }
-  for (const line of lines) {
-    line.sort((left, right) => left.x - right.x);
-    // Phrases: words closer than a few points belong together.
-    const phrases = [];
-    for (const item of line) {
-      const last = phrases.at(-1);
-      if (last && item.x - (last.at(-1).x + last.at(-1).width) <= Math.max(6, item.height * 0.6)) last.push(item);
-      else phrases.push([item]);
-    }
-    phrases.forEach((phrase, index) => {
-      const raw = phrase.map(item => item.text).join(" ").trim();
-      if (!/[:\u25b6\u25ba]\s*$/u.test(raw) || raw.length > 40 || raw.split(/\s+/).length > 6) return;
-      const text = cleanLabel(raw.replace(/[\u25b6\u25ba]\s*$/u, ""));
-      const end = phrase.at(-1).x + phrase.at(-1).width;
-      const next = phrases[index + 1];
-      const to = next ? next[0].x - 4 : right;
-      if (to - end < 100) return;
-      const baseline = phrase.at(-1).y + phrase.at(-1).height;
-      const height = Math.max(12, phrase.at(-1).height + 4);
-      const box = { x: end + 4, y: baseline + 2 - height, width: to - end - 4, height };
-      // Nothing printed just below, inside the space, within a line's height.
-      const crowded = words.some(item => overlapX(item, box) > 0 && item.y > baseline && item.y - baseline < 8);
-      const ruled = rules.horizontal.some(rule => overlapX({ x: rule.from, width: rule.to - rule.from }, box) > box.width * 0.3
-        && rule.pos >= box.y - 2 && rule.pos <= baseline + 6);
-      const taken = boxes.some(other => intersectionArea(other, box) > 0.2 * area(box));
-      if (crowded || ruled || taken) return;
-      found.push({ kind: kindFor(text, "text"), ...box, label: text, source: "unruled_space" });
-    });
-  }
-  return found;
+  return kept;
 }
 
 // PDF.js returns a long run of dots in pieces; pieces that touch on one
@@ -752,6 +791,16 @@ function readTables(answerCells, rules, words) {
   for (let index = answerCells.length - 1; index >= 0; index -= 1) {
     if (answerCells[index].merged) answerCells.splice(index, 1);
   }
+  // Neighbours through a grid index, in the cells' own order, so a dense
+  // table costs what is near each cell rather than every cell.
+  const position = new Map(answerCells.map((entry, index) => [entry, index]));
+  const byFrame = new Map(answerCells.map(entry => [entry.frame, entry]));
+  const framesNear = spatialIndex(answerCells.map(entry => entry.frame));
+  const near = box => framesNear({ x: box.x - 3, y: box.y - 3, width: box.width + 6, height: box.height + 6 })
+    .map(frame => byFrame.get(frame))
+    .filter(Boolean)
+    .sort((first, second) => position.get(first) - position.get(second));
+  const wordsNear = spatialIndex(words);
   // Headers, from the bottom up so a header over headers is found too.
   const headerLabels = new Map();
   let changed = true;
@@ -759,9 +808,9 @@ function readTables(answerCells, rules, words) {
     changed = false;
     for (const entry of answerCells) {
       if (entry.label === null || entry.header) continue;
-      const below = answerCells.filter(other => other !== entry && touchesBelow(entry.frame, other.frame) && under(entry.frame, other.frame));
+      const below = near(entry.frame).filter(other => other !== entry && touchesBelow(entry.frame, other.frame) && under(entry.frame, other.frame));
       const column = below.filter(other => other.header || (other.label === null && !other.lineNumber && !other.hint
-        && answerCells.some(next => next !== other && next.label === null && sameColumn(other.frame, next.frame)
+        && near(other.frame).some(next => next !== other && next.label === null && sameColumn(other.frame, next.frame)
           && touchesBelow(other.frame, next.frame))));
       if (column.length === 0 || column.length < below.length * 0.5) continue;
       entry.header = true;
@@ -772,7 +821,7 @@ function readTables(answerCells, rules, words) {
       // printed level with it, left of the table.
       const rowHeight = median(column.map(other => other.frame.height));
       const room = entry.cell;
-      const marked = words.some(item => item.x + item.width <= room.x + 1
+      const marked = wordsNear({ x: 0, y: room.y, width: room.x + 1, height: room.height }).some(item => item.x + item.width <= room.x + 1
         && item.y + item.height / 2 >= room.y && item.y + item.height / 2 <= room.y + room.height
         && /^(?:\d{1,2}[a-z]?|[A-Z])$/.test(item.text.trim()));
       if (room !== entry.frame && marked && room.height >= rowHeight * 0.8 && room.height <= rowHeight * 1.5) {
@@ -786,7 +835,7 @@ function readTables(answerCells, rules, words) {
     let current = entry.frame;
     let stacked = 1;
     for (let guard = 0; guard < 200; guard += 1) {
-      const above = answerCells.find(other => other !== entry && touchesBelow(other.frame, current) && under(other.frame, current)
+      const above = near(current).find(other => other !== entry && touchesBelow(other.frame, current) && under(other.frame, current)
         && (other.header || (other.label === null && sameColumn(other.frame, current))));
       if (!above) break;
       if (above.header) names.unshift(above.label);
@@ -796,9 +845,9 @@ function readTables(answerCells, rules, words) {
     // A column without a ruled header cell takes the words printed just
     // above its top cell, within its width.
     if (names.length === 0) {
-      const below = answerCells.some(other => other !== entry && other.label === null && sameColumn(other.frame, entry.frame)
+      const below = near(entry.frame).some(other => other !== entry && other.label === null && sameColumn(other.frame, entry.frame)
         && touchesBelow(entry.frame, other.frame));
-      const heading = words.filter(item => item.y + item.height <= current.y + 1 && current.y - (item.y + item.height) <= 10
+      const heading = wordsNear({ x: current.x - 2, y: current.y - 12, width: current.width + 4, height: 13 }).filter(item => item.y + item.height <= current.y + 1 && current.y - (item.y + item.height) <= 10
         && item.x >= current.x - 2 && item.x + item.width <= current.x + current.width + 2);
       if ((stacked >= 2 || below) && heading.length > 0) {
         names.push(heading.sort((first, second) => first.y - second.y || first.x - second.x).map(item => item.text).join(" "));
@@ -806,7 +855,22 @@ function readTables(answerCells, rules, words) {
     }
     if (names.length > 0) headerLabels.set(entry.cell, cleanLabel(names.join(" / ")));
   }
-  return headerLabels;
+  // Each table cell's row: what is printed to the left of the row's first
+  // cell (the line's question, or a row letter).
+  const rowLabels = new Map();
+  for (const entry of empty()) {
+    if (!headerLabels.has(entry.cell)) continue;
+    let first = entry.frame;
+    for (let guard = 0; guard < 200; guard += 1) {
+      const before = near(first).find(other => other.frame !== first && Math.abs(other.frame.y - first.y) <= 1.5
+        && Math.abs(other.frame.height - first.height) <= 1.5 && Math.abs(other.frame.x + other.frame.width - first.x) <= 1.5);
+      if (!before) break;
+      first = before.frame;
+    }
+    const row = labelFor(first, words);
+    if (row) rowLabels.set(entry.cell, row);
+  }
+  return { headerLabels, rowLabels };
 }
 
 function median(values) {
@@ -835,8 +899,8 @@ function checkboxLabel(box, words) {
 // forms, smoothed as (matched + 1) / (found + 2) and capped at 0.95. It ranks
 // boxes; it is not a probability for a new form, and on held-out forms the
 // same kinds have scored lower (recorded in test/fixtures/eval/flat-forms).
-// Kinds never seen on the tuning forms (bracket checkboxes, unruled spaces
-// after a label) get 0.5, meaning unmeasured.
+// Kinds never seen on the tuning forms (bracket checkboxes) get 0.5,
+// meaning unmeasured.
 const CONFIDENCE = {
   ruled_cells: [0.95, 0.91],
   ruled_square: [0.93, 0.5],
@@ -848,7 +912,6 @@ const CONFIDENCE = {
   underscores: [0.57, 0.8],
   dotted: [0.84, 0.67],
   answer_line: [0.66, 0.33],
-  unruled_space: [0.5, 0.5],
 };
 
 export function boxConfidence(box) {
@@ -856,17 +919,32 @@ export function boxConfidence(box) {
   return box.label ? labelled : unlabelled;
 }
 
-const PRIORITY = { unruled_space: 1, dotted: 2, ruled_cells: 6, ruled_square: 5, ruled_cell_with_label: 5, table_cell: 5, ruled_cell: 4, checkbox_glyph: 4, checkbox_brackets: 4, answer_line: 3, underscores: 2 };
+const PRIORITY = { dotted: 2, ruled_cells: 6, ruled_square: 5, ruled_cell_with_label: 5, table_cell: 5, ruled_cell: 4, checkbox_glyph: 4, checkbox_brackets: 4, answer_line: 3, underscores: 2 };
 
 function dedupe(boxes) {
   const ordered = [...boxes].sort((left, right) => (PRIORITY[right.source] ?? 0) - (PRIORITY[left.source] ?? 0));
   const kept = [];
+  const grid = new Map();
+  const tile = 24;
+  const tiles = box => {
+    const keys = [];
+    for (let x = Math.floor(box.x / tile); x <= Math.floor((box.x + box.width) / tile); x += 1) {
+      for (let y = Math.floor(box.y / tile); y <= Math.floor((box.y + box.height) / tile); y += 1) keys.push(`${x},${y}`);
+    }
+    return keys;
+  };
   for (const box of ordered) {
-    const clash = kept.some(other => {
+    const near = new Set(tiles(box).flatMap(key => grid.get(key) ?? []));
+    const clash = [...near].some(other => {
       const shared = intersectionArea(box, other);
       return shared > 0.5 * Math.min(area(box), area(other));
     });
-    if (!clash) kept.push(box);
+    if (clash) continue;
+    kept.push(box);
+    for (const key of tiles(box)) {
+      if (!grid.has(key)) grid.set(key, []);
+      grid.get(key).push(box);
+    }
   }
   return kept.sort((left, right) => left.y - right.y || left.x - right.x);
 }

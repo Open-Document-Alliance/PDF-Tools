@@ -318,7 +318,7 @@ describe("tables", () => {
   });
 });
 
-describe("dotted lines and unruled spaces", () => {
+describe("dotted lines", () => {
   it("reads a run of printed dots as an answer line, joining its pieces and taking the phrase around it", () => {
     const text = [word("on", 25, 289, 11), word("the", 39, 289, 14), word("(date", 56, 289, 20), word("of", 78, 289, 8), word("birth)", 88, 289, 22),
       word(".".repeat(50), 120, 289, 150), word(".".repeat(20), 270, 289, 60)];
@@ -334,17 +334,6 @@ describe("dotted lines and unruled spaces", () => {
     expect(leader).toEqual([]);
   });
 
-  it("offers the space after a short label ending in a colon when nothing is printed or ruled there", () => {
-    const boxes = detectPageAnswerBoxes({
-      text: [word("Marriage", 50, 460, 32), word("Certificate", 84, 460, 40), word("No.:", 126, 460, 16), word("Date of Marriage:", 340, 460, 70),
-        word("Spouse's details", 50, 500, 60)],
-      pageWidth: 612,
-    });
-    const spaces = boxes.filter(box => box.source === "unruled_space");
-    expect(spaces.map(box => [box.label, box.kind])).toEqual([["Marriage Certificate No", "text"], ["Date of Marriage", "date"]]);
-    expect(spaces[0].x).toBeGreaterThan(142);
-    expect(spaces[0].x + spaces[0].width).toBeLessThan(340);
-  });
 });
 
 describe("several blanks in one run of text", () => {

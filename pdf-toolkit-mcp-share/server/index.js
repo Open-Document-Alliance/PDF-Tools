@@ -5134,7 +5134,8 @@ async function listTools(request) {
           type: "object",
           properties: {
             pdf_path: { type: "string", description: "Path to the PDF file" },
-            max_pages: { type: "integer", minimum: 1, maximum: 20, description: "Pages to read from the start (default 10, at most 20)" },
+            first_page: { type: "integer", minimum: 1, description: "Page to start reading at (default 1)" },
+            max_pages: { type: "integer", minimum: 1, maximum: 20, description: "Pages to read from first_page (default 10, at most 20)" },
             password: { type: "string", description: PDF_LIB_GEOMETRY_PASSWORD_DESCRIPTION }
           },
           required: ["pdf_path"]
@@ -8481,11 +8482,12 @@ async function handleToolCall(request) {
         const { pdf_path, password } = args;
         const maxPages = args.max_pages === undefined ? 10 : requireIntegerArgument(args.max_pages, "max_pages", { min: 1 });
         if (maxPages > 20) throw new Error("'max_pages' must be at most 20.");
+        const firstPage = args.first_page === undefined ? 1 : requireIntegerArgument(args.first_page, "first_page", { min: 1 });
         const resolvedPath = resolvePath(requireStringArgument(pdf_path, "pdf_path"));
         const { result } = await runPdfjsOperation(resolvedPath, {
           operation: "detect_form_boxes",
           password,
-          options: { max_pages: maxPages },
+          options: { first_page: firstPage, max_pages: maxPages },
         });
         const byKind = result.boxes.reduce((counts, box) => ({ ...counts, [box.kind]: (counts[box.kind] ?? 0) + 1 }), {});
         const pagesWith = state => result.pages.filter(page => page.evidence === state).map(page => page.page);
@@ -8505,6 +8507,9 @@ async function handleToolCall(request) {
               (result.boxes.length ? ` (${Object.entries(byKind).map(([kind, count]) => `${count} ${kind}`).join(", ")}).` : ".") +
               (lines.length ? `\n${lines.join("\n")}` : "") +
               (result.boxes.length > 60 ? `\n  ... ${result.boxes.length - 60} more in structuredContent.boxes` : "") +
+              (result.stopped !== "none"
+                ? `\nStopped after page ${result.last_page_read}: ${result.stopped === "time_limit" ? "this call's time limit was reached" : "this call found 50,000 boxes"}, so later pages were not read. Call again with first_page ${result.last_page_read + 1} to read on.`
+                : "") +
               (scanned.length ? `\nNo text layer on ${listPages(scanned)}: it looks scanned, so no boxes are returned there (they could not be labelled). Render it and place items by eye.` : "") +
               (sideways.length ? `\nThe text on ${listPages(sideways)} runs sideways in both the page's own and its displayed orientation, so no boxes are returned there. Render it and place items by eye.` : "") +
               (noGeometry.length ? `\nThe page geometry of ${listPages(noGeometry)} could not be read (an encrypted file this server could not decrypt), so no boxes are returned there rather than at a guessed position.` : "") +

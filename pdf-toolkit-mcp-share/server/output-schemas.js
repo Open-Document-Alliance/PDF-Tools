@@ -2163,6 +2163,9 @@ export const TOOL_SUCCESS_OUTPUT_SCHEMAS = Object.freeze({
     pdf_path: string,
     total_pages: integer,
     pages_read: integer,
+    first_page: integer,
+    last_page_read: integer,
+    stopped: enumString(["none", "time_limit", "box_limit"]),
     pages: arrayOf(object({
       page: integer,
       text_items: integer,
