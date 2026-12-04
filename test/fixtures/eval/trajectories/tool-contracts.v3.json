@@ -3,7 +3,7 @@
   "contract_id": "pdf-tools.trajectory.tool-contracts.v3",
   "runtime": {
     "name": "pdf-tools",
-    "version": "0.17.0"
+    "version": "0.17.1"
   },
   "tools_sha256": "5178b95714e125a734746a0f7b784a0f243b17f2ae63be5df09211a1f372c0e8",
   "tools": [
