@@ -8510,6 +8510,9 @@ async function handleToolCall(request) {
               (noGeometry.length ? `\nThe page geometry of ${listPages(noGeometry)} could not be read (an encrypted file this server could not decrypt), so no boxes are returned there rather than at a guessed position.` : "") +
               (truncated.length ? `\n${listPages(truncated)} printed more lines and boxes than are read (512 boxes, 1,024 lines a page), so boxes there may be missing.` : "") +
               (rasterMissing ? "\nBoxes painted as images could not be checked on every page (no native renderer, or a page too large to render), so some may be missing." : "") +
+              (result.render_check === "unavailable_encrypted"
+                ? "\nThis file is encrypted, and render_pdf_page cannot render it in this host: only the native renderer reads encrypted files (the system renderer would need a decrypted copy on disk), and it is not available here. Check the boxes against the page in a PDF viewer instead."
+                : "") +
               (result.boxes.length
                 ? "\nThese are candidates, not certainties: render the page (render_pdf_page) and check them before filling, especially any with lower confidence. Pass each confirmed box's x, y, width and height to fill_flat_form with its suggested settings, including any rotate."
                 : "")

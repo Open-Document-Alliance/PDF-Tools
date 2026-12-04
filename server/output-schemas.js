@@ -2163,6 +2163,7 @@ export const TOOL_SUCCESS_OUTPUT_SCHEMAS = Object.freeze({
     pdf_path: string,
     total_pages: integer,
     pages_read: integer,
+    render_check: enumString(["available", "unavailable_encrypted"]),
     pages: arrayOf(object({
       page: integer,
       text_items: integer,

@@ -1825,7 +1825,7 @@ async function systemRenderPage(bytes, password, options) {
   if (process.platform !== "darwin") {
     throw new Error("The macOS system PDF renderer is unavailable on this platform.");
   }
-  const geometryDocument = await loadPdfLibGeometry(bytes, password);
+  const geometryDocument = await systemRenderGeometry(bytes, password);
   if (options.page > geometryDocument.getPageCount()) {
     throw new Error(
       `Page ${options.page} is out of range (1-${geometryDocument.getPageCount()}).`,
@@ -1889,8 +1889,40 @@ async function systemRenderPage(bytes, password, options) {
   });
 }
 
+export const ENCRYPTED_SYSTEM_RENDER_MESSAGE = "This PDF is encrypted, and the only page renderer available in this host "
+  + "is the macOS system renderer, which draws a copy of the page written to disk. PDF Tools never writes a "
+  + "decrypted copy of an encrypted document, so it cannot render this one here. Check the page in a PDF viewer "
+  + "instead, or use a host where the native renderer is available (such as Claude Code).";
+
+// Page geometry for the native renderer: pdf-lib reads it, and for an
+// encrypted file the qpdf read path decrypts it in memory first (no
+// password for an owner-locked file; a file that needs one is refused
+// without it). Nothing decrypted is written.
+async function renderGeometry(bytes, password, operation) {
+  try {
+    return await PDFDocument.load(bytes, password ? { password } : {});
+  } catch (error) {
+    if (!isPdfLibEncryptedError(error)) throw error;
+  }
+  const { plaintext } = await decryptPdfForRead(bytes, password, operation);
+  return await PDFDocument.load(plaintext, { updateMetadata: false });
+}
+
+// The macOS system renderer draws a one-page copy written to disk, and a
+// decrypted copy of an encrypted document is never written.
+export async function systemRenderGeometry(bytes, password) {
+  try {
+    return await PDFDocument.load(bytes, password ? { password } : {});
+  } catch (error) {
+    if (!isPdfLibEncryptedError(error)) throw error;
+    const refused = new Error(ENCRYPTED_SYSTEM_RENDER_MESSAGE);
+    refused.code = "PDF_RENDERER_UNAVAILABLE";
+    throw refused;
+  }
+}
+
 async function nativeRenderPage(bytes, password, options) {
-  const geometryDocument = await loadPdfLibGeometry(bytes, password);
+  const geometryDocument = await renderGeometry(bytes, password, "render_pdf_page");
   if (options.page > geometryDocument.getPageCount()) {
     throw new Error(
       `Page ${options.page} is out of range (1-${geometryDocument.getPageCount()}).`,
@@ -2044,7 +2076,7 @@ async function renderComparisonPage(bytes, password, options) {
 }
 
 async function nativeRenderRegion(bytes, password, options) {
-  const geometryDocument = await loadPdfLibGeometry(bytes, password);
+  const geometryDocument = await renderGeometry(bytes, password, "render_pdf_region");
   if (options.page > geometryDocument.getPageCount()) {
     throw new Error(
       `Page ${options.page} is out of range (1-${geometryDocument.getPageCount()}).`,
@@ -2214,7 +2246,7 @@ const FORM_BOX_RASTER_SCALE = 2;
 // it is never written. Null when the geometry cannot be read.
 async function formBoxGeometry(bytes, password) {
   try {
-    return await PDFDocument.load(bytes, { updateMetadata: false });
+    return { document: await PDFDocument.load(bytes, { updateMetadata: false }), decrypted: false };
   } catch (error) {
     if (!isPdfLibEncryptedError(error)) throw error;
   }
@@ -2222,9 +2254,9 @@ async function formBoxGeometry(bytes, password) {
     const { plaintext } = await decryptPdfForRead(bytes, password, "detect_form_boxes");
     const document = await PDFDocument.load(plaintext, { updateMetadata: false });
     document.getPages();
-    return document;
+    return { document, decrypted: true };
   } catch {
-    return null;
+    return { document: null, decrypted: true };
   }
 }
 
@@ -2254,7 +2286,7 @@ async function renderForRules(page, canvasFactory, rotation) {
 // render shows (boxes painted as images), read in PDF.js viewport space and
 // returned in the canonical top-left, MediaBox-relative space.
 async function formBoxes(bytes, password, options) {
-  const geometryDocument = await formBoxGeometry(bytes, password);
+  const { document: geometryDocument, decrypted } = await formBoxGeometry(bytes, password);
   let canvasFactory = null;
   try {
     canvasFactory = await loadCanvas();
@@ -2367,6 +2399,10 @@ async function formBoxes(bytes, password, options) {
     return {
       total_pages: document.numPages,
       pages_read: pagesRead,
+      // An encrypted file renders only through the native renderer (the
+      // system renderer never takes one), which this host lacks when there
+      // is no canvas.
+      render_check: decrypted && canvasFactory === null ? "unavailable_encrypted" : "available",
       pages,
       boxes,
       page_geometry: pages.map(({ page: pageNumber }) => {
