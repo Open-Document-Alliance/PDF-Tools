@@ -269,3 +269,32 @@ describe("several blanks in one run of text", () => {
     expect(labelled("Employee's signature ________________")).toEqual([["signature", "Employee's signature"]]);
   });
 });
+
+describe("signature and date keywords", () => {
+  const kindOf = label => detectPageAnswerBoxes({ text: [{ text: `${label} ____________`, x: 50, y: 100, width: 300, height: 8 }] })[0].kind;
+
+  it.each([
+    "Signature and date", "Date and signature", "Date & signature", "Signature/Date", "Signature / date",
+    "Fecha y firma", "Firma y fecha", "Llofnod a dyddiad", "Dyddiad ac llofnod", "Unterschrift und Datum",
+  ])("reads %j, a signature asked for with its date, as a signature", label => {
+    expect(kindOf(label)).toBe("signature");
+  });
+
+  it.each(["Signature date", "Date of signature", "Date of signing", "Date signed", "Fecha de firma", "Fecha de la firma", "Dyddiad llofnodi"])(
+    "reads %j, the date of a signature, as a date",
+    label => {
+      expect(kindOf(label)).toBe("date");
+    },
+  );
+
+  it("recognises plural signatures", () => {
+    expect(kindOf("Signatures of partners")).toBe("signature");
+    expect(kindOf("Firmas")).toBe("signature");
+  });
+
+  it("types other labels by the keyword that comes first", () => {
+    expect(kindOf("Date of birth")).toBe("date");
+    expect(kindOf("Employee signature")).toBe("signature");
+    expect(kindOf("Printed name")).toBe("text");
+  });
+});
