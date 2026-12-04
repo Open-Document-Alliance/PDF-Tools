@@ -77,7 +77,7 @@ describe("what the server says about storage", () => {
   it("remote-mcp.md describes file transfers as available and never says the public endpoint keeps nothing", () => {
     const page = readFileSync(new URL("../remote-mcp.md", import.meta.url), "utf8");
     const start = page.indexOf("## File transfers"), end = page.indexOf("## What this service does not do");
-    expect(start, "the File transfers section comes before What this service does not do").toBeGreaterThan(-1);
+    expect(start, "the File transfers section exists").toBeGreaterThan(-1);
     expect(end, "the File transfers section comes before What this service does not do").toBeGreaterThan(start);
     const files = page.slice(start, end);
     expect(files).toContain(F1);

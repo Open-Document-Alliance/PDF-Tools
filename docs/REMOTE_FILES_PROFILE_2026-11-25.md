@@ -1,6 +1,6 @@
 # Hosted file uploads and downloads (MCP Files extension)
 
-Status: approved 2026-11-25 (Mat approved Files and the retention wording, decision 2). Enabled in production in December 2026, after the storage account existed, the host was approved and the gates below passed. The "Until production is switched on" notes below record how the rollout was staged.
+Status: approved 2026-11-25 (Mat approved Files and the retention wording, decision 2). Enabled in production after the storage account existed, the host was approved and the gates below passed. The "Until production is switched on" note below records how the rollout was staged.
 
 Sources: Anthropic's connector guide (https://claude.com/docs/connectors/building/files, beta) and the draft extension spec (modelcontextprotocol/experimental-ext-file-uploads, `specification/draft/file-uploads.md`). Both may change.
 
@@ -82,7 +82,7 @@ Then the exact size and digest are checked, and the tool runs on those bytes ins
 
 Vercel counts per region, so a rule's effective ceiling is its limit times the number of regions that receive traffic. Over the limit, the call gets a retryable `UPLOAD_RATE_LIMITED` and no target. A missing rule, an SDK error or a 2-second timeout gives a retryable `UPLOAD_UNAVAILABLE` and an ERROR line; the SDK itself would fail open on a missing rule, and the quota closes it. Only issuance is affected. The SDK sends its check, with the project's automation-bypass secret, to the host it is given. That host is pinned from deployment configuration and never taken from the inbound request: `mcp.opendocuments.ai` in Production, and this deployment's own `VERCEL_URL` in Preview. A deployment with neither closes issuance. Only the client-address and JA4 headers are forwarded; no cookie, authorization or OIDC token is.
 
-Proposed production thresholds: per IP, 20 targets per 60 seconds; globally, 120 targets per 10 minutes per region. They are based on the last day of project traffic (505 allowed requests in all, peaking at 113 in an hour). At the global limit, the worst case is 3 GB of uploads per 10 minutes per region. Stored bytes stay bounded by the 75-minute sweep, and Vercel data transfer on `pdf-tools-files` is the cost that dominates.
+Original proposal: per IP, 20 targets per 60 seconds; globally, 120 targets per 10 minutes per region. Production was published with the global rule only (`PDF_TOOLS_FILES_QUOTA_RULES=files-upload-global:global`, 120 targets per 10 minutes per region), after a Preview proof showed that a per-IP key does not separate Claude's users, who arrive from shared egress; the threshold is to be reviewed after the first week of real traffic. The proposal was based on the last day of project traffic (505 allowed requests in all, peaking at 113 in an hour). At the global limit, the worst case is 3 GB of uploads per 10 minutes per region. Stored bytes stay bounded by the 75-minute sweep, and Vercel data transfer on `pdf-tools-files` is the cost that dominates.
 
 **Configuration** (`pdf-tools-remote`): `PDF_TOOLS_FILES_ENABLED=1`, `PDF_TOOLS_FILES_ORIGIN=https://files.opendocuments.ai`, `PDF_TOOLS_FILES_SEALING_KEYS`, `CRON_SECRET` and `PDF_TOOLS_FILES_QUOTA_RULES`, plus `S3_BUCKET_NAME`, `AWS_REGION` and `AWS_ROLE_ARN`, which the Marketplace integration sets. Without all of them, Files is not advertised.
 

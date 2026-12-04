@@ -122,7 +122,7 @@ own machine.
 | Document fetched from a URL | 25 MB |
 | Document sent inline (`pdf_base64`) | 3 MB |
 | Document uploaded through a file transfer | 25 MB, one PDF per call |
-| New upload targets | Rate limited across the service; over the limit a call gets `UPLOAD_RATE_LIMITED`, and if the limit cannot be checked, `UPLOAD_UNAVAILABLE`. Either way, a URL or inline PDF still works |
+| Starting a file transfer upload | Rate limited; over the limit a call gets `UPLOAD_RATE_LIMITED`, and if the limit cannot be checked, `UPLOAD_UNAVAILABLE`. Both can be retried, and a URL or inline PDF still works |
 | Maximum pages | 200 |
 | Merge input count | 2 to 5 PDFs |
 | Combined merge input | 25 MB and 200 pages across all inputs |
@@ -175,7 +175,7 @@ A second endpoint, `https://mcp.opendocuments.ai/mcp/sign`, lets a person send a
 ## Fair use
 
 The endpoint is unauthenticated and free. Please keep automated use
-proportionate. New file transfer uploads are always rate limited (see Limits and
+proportionate. Starting a file transfer upload is always rate limited (see Limits and
 refusals). Persistent abuse is answered with further rate limits, and if that
 proves insufficient the service will require a key.
 
