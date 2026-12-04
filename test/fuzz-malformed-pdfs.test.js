@@ -348,6 +348,14 @@ const MUTATING_PDF_TOOLS = [
       text: "safety fixture",
     }),
   },
+  {
+    name: "fill_flat_form",
+    argumentsFor: ({ inputPath, outputPath }) => ({
+      pdf_path: inputPath,
+      output_path: outputPath,
+      items: [{ kind: "text", page: 1, x: 72, y: 72, width: 160, height: 24, value: "safety fixture" }],
+    }),
+  },
 ];
 
 const SAME_PATH_MUTATING_TOOLS = new Set([
@@ -358,6 +366,7 @@ const SAME_PATH_MUTATING_TOOLS = new Set([
   "apply_signature",
   "prepare_signing_packet",
   "apply_text",
+  "fill_flat_form",
 ]);
 const SAME_FILE_REJECTING_TOOLS = new Set([
   "merge_pdfs",

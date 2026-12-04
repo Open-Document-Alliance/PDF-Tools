@@ -667,6 +667,15 @@ import {
   PDF_LIB_GEOMETRY_PASSWORD_DESCRIPTION,
 } from "./helpers.js";
 import { describeOutlineReport } from "./outline-carry.js";
+import {
+  FLAT_FORM_MAX_COMB_CELLS,
+  FLAT_FORM_MAX_FONT_SIZE,
+  FLAT_FORM_MAX_ITEMS,
+  FLAT_FORM_MAX_TEXT_LENGTH,
+  FLAT_FORM_MAX_TOTAL_TEXT,
+  FLAT_FORM_MIN_FONT_SIZE,
+  normalizeFlatFormItems,
+} from "./flat-form.js";
 
 // How a fill was saved. A signed form, and a fresh fill of an unsigned one,
 // is appended; a fill that replaces values, or of an encrypted file, is
@@ -1124,6 +1133,21 @@ function normalizeAddSignatureFieldArguments(value) {
     fieldName = args.field_name;
   }
   return { ...normalized, label, field_name: fieldName };
+}
+
+function normalizeFillFlatFormArguments(value) {
+  const args = requireArgumentObject(value, "fill_flat_form");
+  normalizeFlatFormItems(args.items);
+  return {
+    pdf_path: requireStringArgument(args.pdf_path, "pdf_path"),
+    output_path: requireStringArgument(args.output_path, "output_path"),
+    allow_resign: optionalBooleanArgument(args.allow_resign, "allow_resign"),
+    force_xfa: optionalBooleanArgument(args.force_xfa, "force_xfa"),
+    password: optionalStringArgument(args.password, "password"),
+    expected_output_identity: normalizeExpectedOutputIdentity(args.expected_output_identity),
+    // The worker normalizes these again against the open document's pages.
+    items: args.items,
+  };
 }
 
 function normalizeApplyTextArguments(value) {
@@ -5034,6 +5058,55 @@ async function listTools(request) {
         }
       },
       {
+        name: "fill_flat_form",
+        description: "Fill a flat PDF form (one without fillable fields) in one pass: text, dates, and tick, cross, fill or circle marks, each placed in its own box, saved in one write. Use fill_pdf instead when the form has fillable fields (read_pdf_fields lists them). Coordinates use TOP-LEFT origin in points relative to the page's MediaBox, the same space as apply_text and detect_signature_zones. Never guess a box: take name, date and signature zones from detect_signature_zones, and read other boxes off a render of the page (render_pdf_page), whose points match these on a page with no crop or rotation. Text is set in an embedded font that covers Latin (including Vietnamese), Greek and Cyrillic, left-aligned and vertically centred by default, and shrinks to fit its box unless fit says otherwise; a comb box (one character per printed cell) centres each character in its cell. Every item is checked before anything is drawn: if one cannot be placed (a box outside the page's visible area, text that does not fit even at 6 pt, a character the font lacks), nothing is written and the error names the item. The result lists each item placed with the font size used. This tool does not sign: use apply_signature for signatures.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            pdf_path: { type: "string", description: "Path to the input PDF" },
+            output_path: { type: "string", description: "Path to save the filled PDF. May be the same as pdf_path for in-place editing; the original will be backed up on the first mutation." },
+            items: {
+              type: "array",
+              minItems: 1,
+              maxItems: FLAT_FORM_MAX_ITEMS,
+              description: `What to place, 1 to ${FLAT_FORM_MAX_ITEMS} items with at most ${FLAT_FORM_MAX_TOTAL_TEXT} characters of text in all (split a longer fill into several calls). Each has a kind and a box (page, x, y, width, height).`,
+              items: {
+                type: "object",
+                properties: {
+                  kind: { type: "string", enum: ["text", "date", "mark"], description: "text: a string. date: a calendar date written in a chosen format. mark: a tick, cross, fill or circle drawn as a shape." },
+                  page: { type: "integer", minimum: 1, description: "Page number (1-indexed)" },
+                  x: { type: "number", minimum: 0, description: "Left edge of the box in points, TOP-LEFT origin" },
+                  y: { type: "number", minimum: 0, description: "Top edge of the box in points, TOP-LEFT origin" },
+                  width: { type: "number", exclusiveMinimum: 0, description: "Box width in points" },
+                  height: { type: "number", exclusiveMinimum: 0, description: "Box height in points" },
+                  value: { type: "string", description: `text: the text, up to ${FLAT_FORM_MAX_TEXT_LENGTH} characters. date: the date as YYYY-MM-DD.` },
+                  format: { type: "string", description: "date only: how to write it, from YYYY, YY, MMMM (December), MMM (Dec), MM, M, DD and D separated by space, /, ., ',' or -. Default YYYY-MM-DD." },
+                  font_size: { type: "number", minimum: FLAT_FORM_MIN_FONT_SIZE, maximum: FLAT_FORM_MAX_FONT_SIZE, description: "text and date: size in points. Default: 70% of the box height, at most 11." },
+                  fit: { type: "string", enum: ["shrink", "wrap", "none"], description: "text and date: shrink (default) lowers the size until one line fits; wrap breaks lines at spaces (and line breaks in value) and shrinks if needed; none keeps the size and refuses text that overflows." },
+                  align: { type: "string", enum: ["left", "center", "right"], description: "text and date: horizontal alignment (default left)." },
+                  valign: { type: "string", enum: ["middle", "top", "bottom", "baseline"], description: "text and date: vertical alignment (default middle). baseline puts the text's baseline just above the box's bottom edge, for answers written on a printed line (descenders may cross the line)." },
+                  comb: { type: "integer", minimum: 2, maximum: FLAT_FORM_MAX_COMB_CELLS, description: "text and date: the box is a row of this many equal cells, one character per cell, each centred in its cell." },
+                  mark: { type: "string", enum: ["tick", "cross", "fill", "circle"], description: "mark only: tick (default), cross, a filled square, or an ellipse around the box for 'circle one' answers." },
+                },
+                required: ["kind", "page", "x", "y", "width", "height"],
+              },
+            },
+            allow_resign: { type: "boolean", description: "Proceed even if the PDF has existing cryptographic signatures (default: false — saving would invalidate them)" },
+            force_xfa: { type: "boolean", description: "Proceed even if the PDF uses XFA forms (default: false — the XFA layer will be stripped)" },
+            password: { type: "string", description: PDF_REPROTECTING_PASSWORD_DESCRIPTION },
+            expected_output_identity: EXPECTED_OUTPUT_IDENTITY_INPUT_SCHEMA
+          },
+          required: ["pdf_path", "output_path", "items"]
+        },
+        annotations: {
+          title: "Fill Flat Form",
+          readOnlyHint: false,
+          destructiveHint: true,
+          idempotentHint: false,
+          openWorldHint: false
+        }
+      },
+      {
         name: "detect_signature_zones",
         description: "Find places in a PDF where a signature, initials, printed name, or date should go. Returns typed zones with top-left coordinates in points. Use this before apply_signature and never guess coordinates. Apply signatures and initials with apply_signature. Apply names and dates with apply_text. Detection uses AcroForm widgets and text labels such as 'Signature', 'Witness', 'Print Name', and 'Dated'. Encrypted PDFs use the authenticated PDF.js text layer and report that AcroForm widgets were not scanned. Any widget whose page cannot be resolved is skipped with a warning instead of being assigned a fabricated location.",
         inputSchema: {
@@ -8322,6 +8395,62 @@ async function handleToolCall(request) {
             pdf_path: resolvedOutput,
             page, x, y, width, height,
             text,
+          },
+        };
+      }
+
+      case "fill_flat_form": {
+        const {
+          pdf_path, output_path, items,
+          allow_resign, force_xfa, password, expected_output_identity,
+        } = normalizeFillFlatFormArguments(args);
+        const resolvedOutput = resolvePath(output_path);
+        const resolvedInput = resolvePath(pdf_path);
+        const recoveredInput = await readPdfInputWithRecovery(pdf_path);
+        const { pdfBytes, inputRecoveryBinding } = recoveredInput;
+        assertXfaMutationAllowed(pdfBytes, { forceXfa: force_xfa });
+        const modificationAt = new Date().toISOString();
+        const { payload, backupPath, saveMode, placed } = await runPdfLibMutation({
+          operation: "fill_flat_form",
+          sources: [bindRecoveredMutationSource(recoveredInput)],
+          password,
+          force_xfa: force_xfa === true,
+          options: { items, modification_at: modificationAt, allow_resign },
+        }, async ({ result, outputs, atomicTransition }) => ({
+          ...(await persistPdfMutation({
+            mutationOutput: { ...outputs[0], atomicTransition },
+            formInfo: result.form_info,
+            inputPath: resolvedInput,
+            outputPath: resolvedOutput,
+            toolName: "fill_flat_form",
+            expectedInputSha256: sha256Bytes(pdfBytes),
+            expectedOutputIdentity: expected_output_identity,
+            inputRecoveryBinding,
+            initialPage: items[0].page,
+            extraPayload: { save_mode: result.save_mode },
+          })),
+          saveMode: result.save_mode,
+          placed: result.placed,
+        }));
+        const describe = entry => entry.kind === "mark"
+          ? `  ${entry.index + 1}. ${entry.mark} mark, page ${entry.page}`
+          : `  ${entry.index + 1}. ${entry.kind} ${JSON.stringify(entry.text)}, page ${entry.page}, ${entry.font_size} pt` +
+            (entry.lines > 1 ? `, ${entry.lines} lines` : "") +
+            (entry.fit === "shrunk" ? ", shrunk to fit" : "");
+        return {
+          content: [{
+            type: "text",
+            text:
+              `Placed ${placed.length} item${placed.length === 1 ? "" : "s"} on the form.\n` +
+              placed.map(describe).join("\n") + "\n" +
+              (backupPath ? `Original backed up to: ${backupPath}\n` : "") +
+              `Output: ${resolvedOutput}` +
+              (saveMode === "incremental" ? "\nAppended as an incremental update; the original bytes are unchanged." : "")
+          }],
+          structuredContent: {
+            ...payload,
+            pdf_path: resolvedOutput,
+            placed,
           },
         };
       }

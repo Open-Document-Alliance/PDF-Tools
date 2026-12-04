@@ -102,6 +102,7 @@ const TOOLS = {
   fill_pdf: { input: "pdf_path", base: out => ({ pdf_path: P.form(), output_path: out, field_data: { [FIELD]: "1234567" } }) },
   set_pdf_metadata: { input: "pdf_path", base: out => ({ pdf_path: P.form(), output_path: out, title: "Synthetic title" }) },
   apply_text: { input: "pdf_path", base: out => ({ pdf_path: P.form(), output_path: out, page: 1, x: 100, y: 100, width: 120, height: 20, text: "Synthetic" }) },
+  fill_flat_form: { input: "pdf_path", base: out => ({ pdf_path: P.form(), output_path: out, items: [{ kind: "text", page: 1, x: 100, y: 100, width: 120, height: 20, value: "Synthetic" }, { kind: "mark", page: 1, x: 100, y: 130, width: 10, height: 10 }] }) },
   add_signature_field: { input: "pdf_path", base: out => ({ pdf_path: P.form(), output_path: out, page: 1, x: 100, y: 600, width: 150, height: 36 }) },
   rotate_pdf_pages: { input: "input_path", base: out => ({ input_path: P.form(), output_path: out, pages: [1], degrees: 90 }) },
   reorder_pdf_pages: { input: "input_path", base: out => ({ input_path: P.form(), output_path: out, page_order: [2, 1, 3, 4] }) },

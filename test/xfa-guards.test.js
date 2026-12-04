@@ -260,6 +260,11 @@ describe("XFA guard wiring: schema, source and behaviour name the same tools", (
       },
       prepare_signing_packet: { pdf_path: xfaPdfPath, output_path: out(tag) },
       apply_text: { pdf_path: xfaPdfPath, output_path: out(tag), ...box, text: "probe" },
+      fill_flat_form: {
+        pdf_path: xfaPdfPath,
+        output_path: out(tag),
+        items: [{ kind: "text", ...box, value: "probe" }],
+      },
     }[name];
     if (!base) {
       throw new Error(

@@ -13,6 +13,7 @@
     "yaml": "2.9.1",
     "@napi-rs/canvas": "^0.1.99",
     "pdf-lib": "1.17.1",
+    "@pdf-lib/fontkit": "1.1.1",
     "pdfjs-dist": "5.4.624"
   }
 }

@@ -40,6 +40,7 @@ export const PDF_LIB_MUTATION_TOOL_NAMES = new Set([
   "apply_signature",
   "apply_text",
   "bulk_fill_from_csv",
+  "fill_flat_form",
   "fill_pdf",
   "fill_with_profile",
   "merge_pdfs",
@@ -108,6 +109,7 @@ const OPTION_KEYS = new Map([
     "allow_resign", "audit_line", "font_style", "modification_at", "placement",
     "record_audit_in_keywords", "text",
   ]],
+  ["fill_flat_form", ["allow_resign", "items", "modification_at"]],
 ]);
 
 export function selectPdfLibIsolationMode({

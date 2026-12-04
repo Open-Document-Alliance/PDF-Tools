@@ -23,6 +23,7 @@ an `isError` result is never forced through a success schema.
 | `apply_page_plan` | active document plus page-plan outcome |
 | `apply_signature` | active document plus signature-stamp audit fields |
 | `apply_text` | active document plus text placement |
+| `fill_flat_form` | active document, save mode, and every item placed with the font size used |
 | `bulk_fill_from_csv` | row results and bounded record preview |
 | `check_lumin_status` | authenticated poll status, exact operation authority, retained observation digest, and explicit read-only retry safety |
 | `finish_lumin_authorization` | opaque connected-session identity, token expiry, and explicit no-persistence facts |
@@ -205,9 +206,9 @@ before loading the target PDF, writing output, or changing active-document
 state.
 
 The executable source of truth is `server/output-schemas.js`. The MCP contract
-tests assert this complete matrix of 62 structured tools and seven text-only
+tests assert this complete matrix of 63 structured tools and seven text-only
 tools, including the configured-only OCR contracts. Default discovery still
-has 58 structured tools and seven text-only tools; enabling local OCR adds four
+has 59 structured tools and seven text-only tools; enabling local OCR adds four
 structured tools. Tests compile every schema through the pinned SDK validator, reject newer
 unsupported JSON Schema keywords, exercise live success and error branches, and
 require byte-identical source/share runtime files.

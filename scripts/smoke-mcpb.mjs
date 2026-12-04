@@ -556,6 +556,29 @@ async function main() {
       })}`);
     }
 
+    // The packed embedded font and fontkit build: one Vietnamese name drawn,
+    // subset and written.
+    const filledPath = path.join(tempRoot, "filled-flat.pdf");
+    const filled = await client.callTool({
+      name: "fill_flat_form",
+      arguments: {
+        pdf_path: fixturePath,
+        output_path: filledPath,
+        items: [
+          { kind: "text", page: 1, x: 40, y: 40, width: 200, height: 20, value: "Nguyễn Thị Minh Khai" },
+          { kind: "mark", page: 1, x: 40, y: 70, width: 10, height: 10, mark: "tick" },
+        ],
+      },
+    });
+    if (
+      filled.isError
+      || filled.structuredContent?.placed?.length !== 2
+      || filled.structuredContent?.placed?.[0]?.text !== "Nguyễn Thị Minh Khai"
+      || !readFileSync(filledPath).includes(Buffer.from("/FontFile2"))
+    ) {
+      throw new Error(`Packed fill_flat_form smoke failed: ${JSON.stringify(filled).slice(0, 2000)}`);
+    }
+
     const uriResult = await client.callTool({
       name: "get_pdf_resource_uri",
       arguments: { pdf_path: fixturePath },
@@ -592,7 +615,7 @@ async function main() {
 
     console.log(
       `Packed MCPB smoke passed on ${process.platform}/${process.arch}: ${tools.tools.length} tools, ` +
-        `${prompts.prompts.length} prompts, canonical resources, verified PDF-lib mutation, ` +
+        `${prompts.prompts.length} prompts, canonical resources, verified PDF-lib mutation, embedded form font, ` +
         `source-bound accessibility and compare_pdfs, native raster image, ` +
         `${licenceEvidence.packed} packaged dependencies whose bill licences match their own ` +
         `manifests (${licenceEvidence.excluded} locked-but-not-shipped components marked excluded, ` +

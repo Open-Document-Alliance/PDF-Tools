@@ -46,6 +46,7 @@ import {
   verifyNpmLicenseProvenanceCoverage,
 } from "../scripts/npm-license-provenance.mjs";
 import { QPDF_WASM_SBOM_COMPONENTS } from "../scripts/qpdf-wasm-sbom.mjs";
+import { FLAT_FORM_FONT_SBOM_COMPONENTS } from "../scripts/flat-form-font.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -210,13 +211,14 @@ describe("the committed record agrees with the code installed on this machine", 
 describe("no component is silent, and none claims more than its package does", () => {
   const byPath = componentsByPackagePath(sbom);
 
-  it("gives every component in the bill a licence, npm and native alike", () => {
-    // Derived from the two records the bill is built out of. The native count
-    // is separately re-derived from the shipped notice manifest in
+  it("gives every component in the bill a licence, npm, native and font alike", () => {
+    // Derived from the three records the bill is built out of. The native and
+    // font counts are separately re-derived from the shipped files in
     // test/sbom-native-components.test.js; what matters here is that the
     // licence loop covers all of it and skips nothing.
     expect(sbom.components.length)
-      .toBe(Object.keys(shareLock.packages).length - 1 + QPDF_WASM_SBOM_COMPONENTS.length);
+      .toBe(Object.keys(shareLock.packages).length - 1 + QPDF_WASM_SBOM_COMPONENTS.length
+        + FLAT_FORM_FONT_SBOM_COMPONENTS.length);
     for (const component of sbom.components) {
       expect(component.licenses?.length, component.name).toBeGreaterThan(0);
     }
