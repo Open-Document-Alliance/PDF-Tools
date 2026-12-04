@@ -23,7 +23,7 @@ const COMB_CELL_MAX = 26;
 const ANSWER_LINE_HEIGHT = 12;
 const LABEL_LEFT_REACH = 180;
 const OFFICIAL_USE = /\b(official use|office use|for (?:irs|hmrc|agency|office|official|department|staff)\b[^.]{0,20}\buse|staff only|do not write|leave blank)\b/i;
-const DATE_LABEL = /\b(date|dated|dob|d\.o\.b|dd\s*[/.-]?\s*mm|mm\s*[/.-]?\s*dd|yyyy|fecha|dyddiad|datum)\b/i;
+const DATE_LABEL = /\b(date|dated|day|month|year|dob|d\.o\.b|dd\s*[/.-]?\s*mm|mm\s*[/.-]?\s*dd|yyyy|fecha|dyddiad|datum)\b/i;
 const SIGNATURE_LABEL = /\b(signature|sign here|signed|signer|firma|llofnod|unterschrift)\b/i;
 const CHECKBOX_GLYPHS = /[☐□❏❑▢⬜❒]/u;
 
@@ -234,19 +234,25 @@ function groupCombs(cells) {
     // them is a comb of its own.
     const flush = () => {
       const like = (left, right) => Math.abs(left.width - right.width) <= Math.max(1.5, Math.max(left.width, right.width) * 0.2);
+      const stretches = [];
       let stretch = [];
-      const close = () => {
-        if (stretch.length >= 2) {
-          combs.push(stretch);
-          for (const cell of stretch) grouped.add(cell);
-        }
-        stretch = [];
-      };
       for (const cell of run) {
-        if (stretch.length > 0 && !like(stretch[0], cell)) close();
+        if (stretch.length > 0 && !like(stretch[0], cell)) {
+          stretches.push(stretch);
+          stretch = [];
+        }
         stretch.push(cell);
       }
-      close();
+      stretches.push(stretch);
+      // Two cells make a comb when they are the whole run, or one of several
+      // groups split by separators (DD | MM | YYYY); a pair cut from a longer
+      // run of other cells is two separate answers.
+      const groups = stretches.filter(part => part.length >= 2);
+      for (const part of groups) {
+        if (part.length === 2 && stretches.length > 1 && groups.length < 2) continue;
+        combs.push(part);
+        for (const cell of part) grouped.add(cell);
+      }
     };
     for (let index = 1; index < row.length; index += 1) {
       const previous = run.at(-1);
@@ -458,7 +464,8 @@ export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], ra
   for (const item of words) {
     const characters = [...item.text];
     const perCharacter = item.width / Math.max(1, characters.length);
-    for (const match of item.text.matchAll(/_{3,}/g)) {
+    for (const match of item.text.matchAll(/_{3,}|[.\u2024\u00b7]{6,}|\u2026{2,}/gu)) {
+      const dotted = match[0][0] !== "_";
       const start = [...item.text.slice(0, match.index)].length;
       const box = {
         x: item.x + start * perCharacter,
@@ -480,9 +487,18 @@ export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], ra
         box.width = measuredRule.to - measuredRule.from;
       }
       if (box.width < 12) continue;
+      // Dots that run up to a line number or a box lead the eye there; the
+      // answer goes in the box.
+      if (dotted) {
+        const end = box.x + box.width;
+        const leadsTo = words.some(other => other !== item && other.x >= end - 1 && other.x - end <= 24
+          && Math.abs(other.y + other.height - baselineY) <= 4 && LINE_NUMBER.test(other.text.trim()))
+          || rules.vertical.some(rule => Math.abs(rule.pos - end) <= 6 && rule.from <= baselineY - 4 && rule.to >= baselineY - 2);
+        if (leadsTo) continue;
+      }
       const before = cleanLabel(item.text.slice(0, match.index));
       const label = before || labelFor(box, words.filter(other => other !== item), { line: true });
-      boxes.push({ kind: kindFor(label, "text"), ...box, label, line: true, source: "underscores" });
+      boxes.push({ kind: kindFor(label, "text"), ...box, label, line: true, source: dotted ? "dotted" : "underscores" });
     }
     characters.forEach((character, index) => {
       if (!CHECKBOX_GLYPHS.test(character)) return;
@@ -505,7 +521,55 @@ export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], ra
     }
   }
 
-  return dropOfficialUse(dedupe(boxes), words);
+  return dropOfficialUse(dedupe(joinDotted(boxes, words)), words);
+}
+
+// PDF.js returns a long run of dots in pieces; pieces that touch on one
+// baseline are one line. Its label is the text just before it on the line
+// (or, failing that, what labelFor finds).
+function joinDotted(boxes, words) {
+  const dotted = boxes.filter(box => box.source === "dotted").sort((left, right) => left.y - right.y || left.x - right.x);
+  const others = boxes.filter(box => box.source !== "dotted");
+  const joined = [];
+  for (const box of dotted) {
+    const last = joined.at(-1);
+    if (last && Math.abs(last.y - box.y) <= 1 && box.x - (last.x + last.width) <= 4) {
+      last.width = box.x + box.width - last.x;
+      last.label = last.label || box.label;
+      continue;
+    }
+    joined.push({ ...box });
+  }
+  const isDots = item => /^[.\u2024\u00b7\u2026\s]*$/u.test(item.text);
+  for (const box of joined) {
+    const baseline = box.y + box.height;
+    const onLine = words.filter(item => Math.abs(item.y + item.height - baseline) <= 4 && item.text.trim());
+    // The phrase before the line, back to the previous dotted run or a gap.
+    const before = [];
+    let edge = box.x;
+    for (const item of onLine.filter(item => item.x + item.width <= box.x + 2).sort((left, right) => right.x - left.x)) {
+      if (isDots(item) || edge - (item.x + item.width) > 12) break;
+      before.unshift(item.text);
+      edge = item.x;
+    }
+    // A short phrase after it ("day of", "Signature of Declarant").
+    const after = [];
+    edge = box.x + box.width;
+    for (const item of onLine.filter(item => item.x >= box.x + box.width - 2).sort((left, right) => left.x - right.x)) {
+      if (isDots(item) || item.x - edge > 12 || after.length >= 4) break;
+      after.push(item.text);
+      edge = item.x + item.width;
+    }
+    // A caption printed under the line ("(month)").
+    const caption = words
+      .filter(item => item.y >= baseline - 1 && item.y - baseline <= 10 && overlapX(item, box) > Math.min(item.width, box.width) * 0.3)
+      .sort((left, right) => left.y - right.y || left.x - right.x)[0];
+    const label = cleanLabel([before.join(" "), after.join(" "), caption ? caption.text : ""]
+      .map(text => text.replace(/[.\u2024\u00b7\u2026]{3,}/gu, " ").trim()).filter(Boolean).join(" ... "));
+    box.label = label || box.label;
+    box.kind = kindFor(box.label, "text");
+  }
+  return [...others, ...joined];
 }
 
 // Tables. A labelled cell with a column of empty cells under it (or a row of
@@ -636,12 +700,25 @@ function readTables(answerCells, rules, words) {
   for (const entry of empty()) {
     const names = [];
     let current = entry.frame;
+    let stacked = 1;
     for (let guard = 0; guard < 200; guard += 1) {
       const above = answerCells.find(other => other !== entry && touchesBelow(other.frame, current) && under(other.frame, current)
         && (other.header || (other.label === null && sameColumn(other.frame, current))));
       if (!above) break;
       if (above.header) names.unshift(above.label);
+      else stacked += 1;
       current = above.frame;
+    }
+    // A column without a ruled header cell takes the words printed just
+    // above its top cell, within its width.
+    if (names.length === 0) {
+      const below = answerCells.some(other => other !== entry && other.label === null && sameColumn(other.frame, entry.frame)
+        && touchesBelow(entry.frame, other.frame));
+      const heading = words.filter(item => item.y + item.height <= current.y + 1 && current.y - (item.y + item.height) <= 10
+        && item.x >= current.x - 2 && item.x + item.width <= current.x + current.width + 2);
+      if ((stacked >= 2 || below) && heading.length > 0) {
+        names.push(heading.sort((first, second) => first.y - second.y || first.x - second.x).map(item => item.text).join(" "));
+      }
     }
     if (names.length > 0) headerLabels.set(entry.cell, cleanLabel(names.join(" / ")));
   }
@@ -691,7 +768,7 @@ export function boxConfidence(box) {
   return box.label ? labelled : unlabelled;
 }
 
-const PRIORITY = { ruled_cells: 6, ruled_square: 5, ruled_cell_with_label: 5, ruled_cell: 4, checkbox_glyph: 4, checkbox_brackets: 4, answer_line: 3, underscores: 2 };
+const PRIORITY = { dotted: 2, ruled_cells: 6, ruled_square: 5, ruled_cell_with_label: 5, table_cell: 5, ruled_cell: 4, checkbox_glyph: 4, checkbox_brackets: 4, answer_line: 3, underscores: 2 };
 
 function dedupe(boxes) {
   const ordered = [...boxes].sort((left, right) => (PRIORITY[right.source] ?? 0) - (PRIORITY[left.source] ?? 0));

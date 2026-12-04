@@ -1,0 +1,221 @@
+{
+ "file": "uk-gro-form16-2026.pdf",
+ "pages_annotated": [
+  1,
+  2
+ ],
+ "pages_skipped": [],
+ "notes": "Page 2 is explanatory notes only (no lines, boxes or blanks); annotated as required with zero boxes.",
+ "boxes": [
+  {
+   "id": "p1-01",
+   "page": 1,
+   "kind": "text",
+   "label": "I, (your full name)",
+   "x": 110.0,
+   "y": 162.0,
+   "width": 434.5,
+   "height": 12.0,
+   "line": true
+  },
+  {
+   "id": "p1-02",
+   "page": 1,
+   "kind": "text",
+   "label": "of (address)",
+   "x": 87.0,
+   "y": 192.0,
+   "width": 458.5,
+   "height": 12.0,
+   "line": true
+  },
+  {
+   "id": "p1-03",
+   "page": 1,
+   "kind": "text",
+   "label": "born to me/(full name of child's mother)",
+   "x": 200.5,
+   "y": 253.5,
+   "width": 343.5,
+   "height": 12.0,
+   "line": true
+  },
+  {
+   "id": "p1-04",
+   "page": 1,
+   "kind": "date",
+   "label": "on the (date of child's birth in words)",
+   "x": 190.5,
+   "y": 283.5,
+   "width": 355.5,
+   "height": 12.0,
+   "line": true,
+   "note": "Date written in words on a dotted line, so kind date rather than text."
+  },
+  {
+   "id": "p1-05",
+   "page": 1,
+   "kind": "text",
+   "label": "at (precise place of child's birth)",
+   "x": 171.0,
+   "y": 313.5,
+   "width": 374.5,
+   "height": 12.0,
+   "line": true
+  },
+  {
+   "id": "p1-06",
+   "page": 1,
+   "kind": "text",
+   "label": "and that I/(full name of child's father/parent*)",
+   "x": 221.0,
+   "y": 343.5,
+   "width": 204.0,
+   "height": 12.0,
+   "line": true
+  },
+  {
+   "id": "p1-07",
+   "page": 1,
+   "kind": "text",
+   "label": "Declared by the said",
+   "x": 99.5,
+   "y": 430.5,
+   "width": 141.0,
+   "height": 12.0,
+   "line": true,
+   "note": "Name of declarant; continues on the next dotted line."
+  },
+  {
+   "id": "p1-08",
+   "page": 1,
+   "kind": "text",
+   "label": "Declared by the said (continuation line)",
+   "x": 25.0,
+   "y": 459.5,
+   "width": 213.5,
+   "height": 12.0,
+   "line": true,
+   "note": "Unlabelled second dotted line continuing 'Declared by the said'."
+  },
+  {
+   "id": "p1-09",
+   "page": 1,
+   "kind": "text",
+   "label": "at",
+   "x": 36.5,
+   "y": 494.0,
+   "width": 199.5,
+   "height": 12.0,
+   "line": true,
+   "note": "Place where the declaration is made."
+  },
+  {
+   "id": "p1-10",
+   "page": 1,
+   "kind": "date",
+   "label": "this ... day of",
+   "x": 39.0,
+   "y": 527.0,
+   "width": 175.5,
+   "height": 12.0,
+   "line": true,
+   "note": "Day part of the declaration date (this ___ day of ___ Two Thousand and ___); each dotted part is its own entry."
+  },
+  {
+   "id": "p1-11",
+   "page": 1,
+   "kind": "date",
+   "label": "day of ... (month)",
+   "x": 25.5,
+   "y": 557.0,
+   "width": 153.5,
+   "height": 12.0,
+   "line": true,
+   "note": "Month part of the declaration date, the dotted line before 'Two Thousand'."
+  },
+  {
+   "id": "p1-12",
+   "page": 1,
+   "kind": "date",
+   "label": "Two Thousand and",
+   "x": 42.5,
+   "y": 591.5,
+   "width": 188.5,
+   "height": 12.0,
+   "line": true,
+   "note": "Year part of the declaration date after 'Two Thousand and'."
+  },
+  {
+   "id": "p1-13",
+   "page": 1,
+   "kind": "signature",
+   "label": "Signature of Declarant",
+   "x": 308.0,
+   "y": 610.0,
+   "width": 171.5,
+   "height": 12.0,
+   "line": true
+  },
+  {
+   "id": "p1-14",
+   "page": 1,
+   "kind": "signature",
+   "label": "Signature",
+   "x": 61.5,
+   "y": 656.5,
+   "width": 174.0,
+   "height": 12.0,
+   "line": true,
+   "note": "Witness signature under 'before me'."
+  },
+  {
+   "id": "p1-15",
+   "page": 1,
+   "kind": "text",
+   "label": "Name",
+   "x": 49.5,
+   "y": 688.0,
+   "width": 185.5,
+   "height": 12.0,
+   "line": true,
+   "note": "Witness name."
+  },
+  {
+   "id": "p1-16",
+   "page": 1,
+   "kind": "text",
+   "label": "Designation",
+   "x": 69.5,
+   "y": 719.0,
+   "width": 166.0,
+   "height": 12.0,
+   "line": true,
+   "note": "Witness designation."
+  },
+  {
+   "id": "p1-17",
+   "page": 1,
+   "kind": "text",
+   "label": "Address",
+   "x": 57.0,
+   "y": 750.5,
+   "width": 181.0,
+   "height": 12.0,
+   "line": true,
+   "note": "Witness address."
+  },
+  {
+   "id": "p1-18",
+   "page": 1,
+   "kind": "text",
+   "label": "Address (continuation line)",
+   "x": 25.0,
+   "y": 779.0,
+   "width": 213.5,
+   "height": 12.0,
+   "line": true,
+   "note": "Unlabelled second dotted line continuing the witness address."
+  }
+ ]
+}

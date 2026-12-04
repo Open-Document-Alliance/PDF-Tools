@@ -331,6 +331,24 @@
     "licence": "Open Government Licence v3.0, Crown copyright",
     "licence_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
     "truth": "uk-ho-flrp-2026.json"
+   },
+   {
+    "file": "uk-gro-form16-2026.pdf",
+    "set": "tuning",
+    "pages": 2,
+    "annotate_pages": [
+     1,
+     2
+    ],
+    "sha256": "f717086c0fc9d782c2b14fa434e8df5c7687dcf739452afa4c5e357984bf3474",
+    "issuer": "General Register Office (HM Passport Office)",
+    "title": "Form 16: statutory declaration of acknowledgement of parentage",
+    "source_url": "https://assets.publishing.service.gov.uk/media/6ad885036ac759576e3bd352/Form_16_English.pdf",
+    "landing_url": "https://www.gov.uk/government/publications/statutory-declaration-of-acknowledgement-of-parentage-form",
+    "licence": "Open Government Licence v3.0, Crown copyright",
+    "licence_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+    "truth": "uk-gro-form16-2026.json",
+    "added": "2026-12-04, during development, as a fifth tuning form: none of the other tuning forms prints dotted answer lines. Tuning only."
    }
   ],
   "second_annotation": {
