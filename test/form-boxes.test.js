@@ -212,3 +212,27 @@ describe("labels and estimates", () => {
     expect(boxes).toEqual([expect.objectContaining({ source: "underscores", x: 92, width: 78, label: "WIDE NAME" })]);
   });
 });
+
+describe("several blanks in one run of text", () => {
+  const run = (value, x = 50) => ({ text: value, x, y: 100, width: value.length * 4.5, height: 8 });
+  const labelled = value => detectPageAnswerBoxes({ text: [run(value)] }).map(box => [box.kind, box.label]);
+
+  it("gives each of two blanks only the words since the previous blank", () => {
+    expect(labelled("Signature ____________ Date ____________")).toEqual([["signature", "Signature"], ["date", "Date"]]);
+    expect(labelled("Date ____________ Signature ____________")).toEqual([["date", "Date"], ["signature", "Signature"]]);
+  });
+
+  it("gives each of three blanks of mixed kinds its own label", () => {
+    expect(labelled("Printed name __________ Signature __________ Date signed __________"))
+      .toEqual([["text", "Printed name"], ["signature", "Signature"], ["date", "Date signed"]]);
+  });
+
+  it("gives blanks that open a run the words after them, as tick blanks are printed", () => {
+    expect(labelled("___ Yes ___ No")).toEqual([["text", "Yes"], ["text", "No"]]);
+    expect(labelled("____ I can lift 45 pounds ____ I cannot")).toEqual([["text", "I can lift 45 pounds"], ["text", "I cannot"]]);
+  });
+
+  it("keeps a single blank's label as before", () => {
+    expect(labelled("Employee's signature ________________")).toEqual([["signature", "Employee's signature"]]);
+  });
+});

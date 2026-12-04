@@ -178,9 +178,11 @@ function labelFor(box, text, { line = false } = {}) {
   return "";
 }
 
+// A label naming a date ("Date signed", "Signature date", "Date of
+// signature") asks for the date, not the signature.
 function kindFor(label, fallback) {
-  if (SIGNATURE_LABEL.test(label)) return "signature";
   if (DATE_LABEL.test(label)) return "date";
+  if (SIGNATURE_LABEL.test(label)) return "signature";
   return fallback;
 }
 
@@ -397,7 +399,15 @@ export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], ra
   for (const item of words) {
     const characters = [...item.text];
     const perCharacter = item.width / Math.max(1, characters.length);
-    for (const match of item.text.matchAll(/_{3,}/g)) {
+    // Each blank in a run of text takes only its own words: those since the
+    // previous blank ("Signature ____ Date ____"), or, when the run starts
+    // with a blank, those up to the next one ("____ Yes ____ No").
+    const blanks = [...item.text.matchAll(/_{3,}/g)];
+    const between = item.text.split(/_{3,}/);
+    const trailing = between.length > 1 && cleanLabel(between[0]) === "";
+    let blankIndex = -1;
+    for (const match of blanks) {
+      blankIndex += 1;
       const start = [...item.text.slice(0, match.index)].length;
       const box = {
         x: item.x + start * perCharacter,
@@ -419,8 +429,8 @@ export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], ra
         box.width = measuredRule.to - measuredRule.from;
       }
       if (box.width < 12) continue;
-      const before = cleanLabel(item.text.slice(0, match.index));
-      const label = before || labelFor(box, words.filter(other => other !== item), { line: true });
+      const own = cleanLabel(trailing ? between[blankIndex + 1] : between[blankIndex]);
+      const label = own || labelFor(box, words.filter(other => other !== item), { line: true });
       boxes.push({ kind: kindFor(label, "text"), ...box, label, line: true, source: "underscores" });
     }
     characters.forEach((character, index) => {
