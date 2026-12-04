@@ -203,5 +203,135 @@
    "answer_line (labelled)": "4/39",
    "answer_line (unlabelled)": "0/17"
   }
+ },
+ "selected_2026_12_04": {
+  "status": "frozen before any detector change or detector run on these files; moved into forms once annotated",
+  "purpose": "Table-heavy and dense pages for the follow-up on table headers, first-column cells, date kind from a column header, dotted and unruled answer spaces, and the evidence cap.",
+  "draw": "Pool of seven table-heavy IRS 1996 forms (1040 Schedule D and E, 1116, 2106, 2441, 4562, 4797), ordered by sha256('flat-form table follow-up held-out draw 2026-12-04' + name): first two held out, next three tuning, last two (2441, 2106) kept unused in reserve for a later held-out set. The two UK forms were assigned one each, held out and tuning; their two pages with the most printed paths are annotated.",
+  "reserve": [
+   "f2441--1996",
+   "f2106--1996"
+  ],
+  "forms": [
+   {
+    "file": "us-irs-4562-1996.pdf",
+    "set": "held_out",
+    "pages": 2,
+    "annotate_pages": [
+     1,
+     2
+    ],
+    "sha256": "c50c69d001b1d240e65c242b27cdaeabe470b25f9cf05b52f201a519762075df",
+    "issuer": "Internal Revenue Service",
+    "title": "Form 4562 (1996)",
+    "source_url": "https://www.irs.gov/pub/irs-prior/f4562--1996.pdf",
+    "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
+    "licence": "US federal government work, public domain (17 U.S.C. 105)",
+    "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
+    "truth": "us-irs-4562-1996.json"
+   },
+   {
+    "file": "us-irs-1040sd-1996.pdf",
+    "set": "held_out",
+    "pages": 2,
+    "annotate_pages": [
+     1,
+     2
+    ],
+    "sha256": "f14e4d006f4db6e16b872572938efcb3f10f57659fe8abe39c7cb52984ae7633",
+    "issuer": "Internal Revenue Service",
+    "title": "Schedule D (Form 1040) (1996)",
+    "source_url": "https://www.irs.gov/pub/irs-prior/f1040sd--1996.pdf",
+    "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
+    "licence": "US federal government work, public domain (17 U.S.C. 105)",
+    "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
+    "truth": "us-irs-1040sd-1996.json"
+   },
+   {
+    "file": "uk-ho-ukf-2026.pdf",
+    "set": "held_out",
+    "pages": 6,
+    "annotate_pages": [
+     5,
+     6
+    ],
+    "sha256": "4a6242b8dc19585515b3444df66a3b1917fdb2d3d76b223e3e3774d8abcc3519",
+    "issuer": "Home Office (UK Visas and Immigration)",
+    "title": "Form UKF application form (version 02/26)",
+    "source_url": "https://assets.publishing.service.gov.uk/media/6996ed7c339ee33f3ad0b919/form-ukf-02-26.pdf",
+    "landing_url": "https://www.gov.uk/government/publications/application-to-register-as-a-british-citizen-form-ukf",
+    "licence": "Open Government Licence v3.0, Crown copyright",
+    "licence_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+    "truth": "uk-ho-ukf-2026.json"
+   },
+   {
+    "file": "us-irs-1116-1996.pdf",
+    "set": "tuning",
+    "pages": 2,
+    "annotate_pages": [
+     1,
+     2
+    ],
+    "sha256": "08aa8a2cd87c2c6e5e7a03133bb63d77bc7860039ece19b10fd94dad33551b2d",
+    "issuer": "Internal Revenue Service",
+    "title": "Form 1116 (1996)",
+    "source_url": "https://www.irs.gov/pub/irs-prior/f1116--1996.pdf",
+    "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
+    "licence": "US federal government work, public domain (17 U.S.C. 105)",
+    "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
+    "truth": "us-irs-1116-1996.json"
+   },
+   {
+    "file": "us-irs-1040se-1996.pdf",
+    "set": "tuning",
+    "pages": 2,
+    "annotate_pages": [
+     1,
+     2
+    ],
+    "sha256": "73bdc2985839016bb9ff1c843e1f6cac08ed8b902e6e04767243b186ad9cae5f",
+    "issuer": "Internal Revenue Service",
+    "title": "Schedule E (Form 1040) (1996)",
+    "source_url": "https://www.irs.gov/pub/irs-prior/f1040se--1996.pdf",
+    "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
+    "licence": "US federal government work, public domain (17 U.S.C. 105)",
+    "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
+    "truth": "us-irs-1040se-1996.json"
+   },
+   {
+    "file": "us-irs-4797-1996.pdf",
+    "set": "tuning",
+    "pages": 2,
+    "annotate_pages": [
+     1,
+     2
+    ],
+    "sha256": "454fdeac538ed10859a56a129ab4aca2dc5aec155a45874acd3622720e6440d0",
+    "issuer": "Internal Revenue Service",
+    "title": "Form 4797 (1996)",
+    "source_url": "https://www.irs.gov/pub/irs-prior/f4797--1996.pdf",
+    "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
+    "licence": "US federal government work, public domain (17 U.S.C. 105)",
+    "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
+    "truth": "us-irs-4797-1996.json"
+   },
+   {
+    "file": "uk-ho-flrp-2026.pdf",
+    "set": "tuning",
+    "pages": 6,
+    "annotate_pages": [
+     4,
+     6
+    ],
+    "sha256": "2b3e5659258e315ef733c69da6b44be446d31782d3828ec718059bb5bf19f649",
+    "issuer": "Home Office (UK Visas and Immigration)",
+    "title": "Form FLR(P) application form (version 02/2026)",
+    "source_url": "https://assets.publishing.service.gov.uk/media/699831f9b33a4db7ff889ea3/FLR_P__02-26.pdf",
+    "landing_url": "https://www.gov.uk/government/publications/application-to-extend-stay-in-uk-as-child-of-a-refugee",
+    "licence": "Open Government Licence v3.0, Crown copyright",
+    "licence_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+    "truth": "uk-ho-flrp-2026.json"
+   }
+  ]
  }
 }
