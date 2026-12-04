@@ -212,7 +212,10 @@ When `read_pdf_fields` finds no fields to fill:
    rotation, take positions from `detect_form_boxes`, not from the render.
 3. Place every answer in one `fill_flat_form` call, using each box's suggested
    settings (`comb` cells, `valign: "baseline"` for answer lines, a `mark`
-   for checkboxes).
+   for checkboxes, and `rotate` on a rotated page so the answer reads upright
+   as displayed). Confidence ranks boxes by how often that kind was right on
+   the forms the detector was measured on; it is not a promise for this form,
+   so a high one still needs the render check.
 4. In Validate, render the filled pages again and confirm each answer landed
    in its box. Report any you could not confirm.
 
