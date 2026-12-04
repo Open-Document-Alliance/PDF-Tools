@@ -1,26 +1,27 @@
 {
  "purpose": "Public flat forms (no fillable fields) with hand-annotated answer boxes, to measure detect_form_boxes. Tuning forms were used to develop the detector; held-out forms were scored only after it was frozen and must never be used to tune it. The scanned form has no text layer.",
  "annotation": "Annotated by eye from rendered pages by agents following ANNOTATION.md (no detector involved), edges snapped to the printed rules and boxes; each annotation was checked against overlays of the boxes on the page. Not yet spot-checked by a person.",
- "matching": "test/eval/flat-form-scoring.js: IoU >= 0.5, or answer lines whose spans overlap >= 70% with bottom edges within 4 pt, or checkboxes whose centres are within half the box side.",
+ "matching": "test/eval/flat-form-scoring.js: same kind (combs with the same cell count) and same page, then IoU >= 0.5, or answer line to answer line with spans overlapping >= 70% and bottom edges within 4 pt, or checkbox centres within half the box side. Boxes found on pages with nothing to fill (truth pages_without_answers) count against precision; pages beyond the annotation protocol's two-page cap are not scored.",
  "measured": {
   "tuning": {
-   "precision": 0.885,
-   "recall": 0.906
+   "precision": 0.827,
+   "recall": 0.893
   },
   "held_out": {
-   "precision": 0.808,
-   "recall": 0.729
+   "precision": 0.721,
+   "recall": 0.65
   },
-  "at": "2026-12-04"
+  "at": "2026-12-04",
+  "earlier": "Before kind, comb cells and no-fill pages were scored, the same detector measured tuning 0.885/0.906 and held out 0.808/0.729."
  },
  "floors": {
   "tuning": {
-   "precision": 0.855,
-   "recall": 0.876
+   "precision": 0.797,
+   "recall": 0.863
   },
   "held_out": {
-   "precision": 0.778,
-   "recall": 0.699
+   "precision": 0.691,
+   "recall": 0.62
   }
  },
  "second_annotation": {
@@ -176,5 +177,31 @@
    "licence": "US federal government work, public domain (17 U.S.C. 105)",
    "licence_url": "https://www.copyright.gov/title17/92chap1.html#105"
   }
- ]
+ ],
+ "confidence_by_evidence": {
+  "note": "Precision of each kind of evidence, matched / found. The tool's confidence is the tuning column, smoothed (matched + 1) / (found + 2) and capped at 0.95; the held-out column is a check on it, never used to set it.",
+  "tuning": {
+   "ruled_cells (labelled)": "73/74",
+   "ruled_cells (unlabelled)": "19/19",
+   "ruled_square (labelled)": "12/12",
+   "ruled_square (unlabelled)": "2/3",
+   "checkbox_glyph (labelled)": "81/81",
+   "ruled_cell (labelled)": "11/15",
+   "ruled_cell (unlabelled)": "5/6",
+   "ruled_cell_with_label": "54/87",
+   "underscores (labelled)": "11/19",
+   "underscores (unlabelled)": "3/3",
+   "answer_line (labelled)": "72/95",
+   "answer_line (unlabelled)": "0/1"
+  },
+  "held_out": {
+   "ruled_cells (labelled)": "11/12",
+   "ruled_square (labelled)": "113/114",
+   "ruled_cell (labelled)": "30/32",
+   "ruled_cell (unlabelled)": "29/29",
+   "ruled_cell_with_label": "12/33",
+   "answer_line (labelled)": "4/39",
+   "answer_line (unlabelled)": "0/17"
+  }
+ }
 }

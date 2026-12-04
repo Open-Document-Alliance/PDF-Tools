@@ -405,6 +405,19 @@ export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], ra
         width: match[0].length * perCharacter,
         height: ANSWER_LINE_HEIGHT,
       };
+      // Average character width only estimates where the run sits; a rule
+      // the page prints (or a render shows) along the text's baseline under
+      // that estimate gives its real extent.
+      const baselineY = item.y + item.height;
+      const measuredRule = rules.horizontal
+        .filter(rule => Math.abs(rule.pos - baselineY) <= 3
+          && overlapX({ x: rule.from, width: rule.to - rule.from }, box) > 0
+          && rule.from >= item.x - 2 && rule.to <= item.x + item.width + 2)
+        .sort((first, second) => (second.to - second.from) - (first.to - first.from))[0];
+      if (measuredRule) {
+        box.x = measuredRule.from;
+        box.width = measuredRule.to - measuredRule.from;
+      }
       if (box.width < 12) continue;
       const before = cleanLabel(item.text.slice(0, match.index));
       const label = before || labelFor(box, words.filter(other => other !== item), { line: true });
@@ -431,12 +444,7 @@ export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], ra
     }
   }
 
-  // An underscore blank placed by average character width yields to the
-  // measured rule a render shows on the same baseline.
-  const measured = boxes.filter(box => box.source === "answer_line");
-  const kept = boxes.filter(box => box.source !== "underscores" || !measured.some(line =>
-    overlapX(line, box) > 0 && Math.abs(line.y + line.height - (box.y + box.height)) <= 4));
-  return dropOfficialUse(dedupe(kept), words);
+  return dropOfficialUse(dedupe(boxes), words);
 }
 
 function median(values) {
@@ -460,18 +468,21 @@ function checkboxLabel(box, words) {
   return before ? cleanLabel(before.text) : "";
 }
 
-// How often each kind of evidence was a real answer box on the six-form tuning
-// set ((right + 1) / (found + 2), capped at 0.95): a box is a candidate to
-// check against a render, never a certainty.
+// Confidence: the share of boxes of each kind of evidence (labelled or not)
+// that matched a hand-annotated box of the same kind on the six tuning forms,
+// smoothed as (matched + 1) / (found + 2) and capped at 0.95. It ranks boxes;
+// it is not a probability for a new form, and on the four held-out forms the
+// same kinds scored lower (recorded in test/fixtures/eval/flat-forms). Kinds
+// never seen on the tuning forms get 0.5, meaning unmeasured.
 const CONFIDENCE = {
   ruled_cells: [0.95, 0.95],
-  ruled_square: [0.93, 0.8],
+  ruled_square: [0.93, 0.6],
   checkbox_glyph: [0.95, 0.95],
-  checkbox_brackets: [0.8, 0.8],
-  ruled_cell: [0.88, 0.75],
-  ruled_cell_with_label: [0.73, 0.73],
-  underscores: [0.92, 0.8],
-  answer_line: [0.76, 0.33],
+  checkbox_brackets: [0.5, 0.5],
+  ruled_cell: [0.71, 0.75],
+  ruled_cell_with_label: [0.62, 0.62],
+  underscores: [0.57, 0.8],
+  answer_line: [0.75, 0.33],
 };
 
 export function boxConfidence(box) {

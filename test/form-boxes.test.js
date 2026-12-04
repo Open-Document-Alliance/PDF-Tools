@@ -195,3 +195,20 @@ describe("suggested placement", () => {
     expect(suggestedPlacement({ kind: "checkbox", height: 10 }, 9)).toEqual({ mark: "tick" });
   });
 });
+
+describe("labels and estimates", () => {
+  it("strips control characters from labels", () => {
+    const boxes = detectPageAnswerBoxes({ text: [word("Name\u0000:", 50, 90, 40)], rects: [rect(50, 100, 200, 18)] });
+    expect(boxes[0].label).toBe("Name");
+  });
+
+  it("takes an underscore blank's extent from the rule printed along its baseline", () => {
+    // Average character width puts this run at about 75..170; the rule a
+    // render shows runs 92..170 (a wide label before it).
+    const boxes = detectPageAnswerBoxes({
+      text: [word("WIDE NAME __________________", 50, 100, 120)],
+      rasterSegments: [h(92, 170, 107)],
+    });
+    expect(boxes).toEqual([expect.objectContaining({ source: "underscores", x: 92, width: 78, label: "WIDE NAME" })]);
+  });
+});
