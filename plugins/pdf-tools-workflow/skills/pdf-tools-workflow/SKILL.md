@@ -199,6 +199,28 @@ The safe replacement sequence is therefore:
 5. call `get_pdf_identity` again, then obtain new approval for that new
    identity before constructing another mutation call.
 
+### Flat forms (no fillable fields)
+
+When `read_pdf_fields` finds no fields to fill:
+
+1. Call `detect_form_boxes`. Treat its boxes as candidates, not facts.
+2. Render every page you will fill with `render_pdf_page` and check each box
+   you plan to use against the render: its label names the answer, and it
+   sits where a person would write. Drop a box that does not fit, and add a
+   missed one from the render. Coordinates are top-left points in the page's
+   MediaBox, as `detect_form_boxes` returns them; on a page with a crop or a
+   rotation, take positions from `detect_form_boxes`, not from the render.
+3. Place every answer in one `fill_flat_form` call, using each box's suggested
+   settings (`comb` cells, `valign: "baseline"` for answer lines, a `mark`
+   for checkboxes, and `rotate` on a rotated page so the answer reads upright
+   as displayed). Confidence ranks boxes by how often that kind was right on
+   the forms the detector was measured on; it is not a promise for this form,
+   so a high one still needs the render check.
+4. In Validate, render the filled pages again and confirm each answer landed
+   in its box. Report any you could not confirm.
+
+Signatures still go through `apply_signature` and its authorization.
+
 ## 6. Validate
 
 Validate through a fresh read, not the mutation response:

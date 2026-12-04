@@ -262,6 +262,10 @@
       "description": "Stamp a plain text string at a location (for date zones or arbitrary text fills; no intent required)"
     },
     {
+      "name": "detect_form_boxes",
+      "description": "Suggest candidate places to write, tick or sign on a flat PDF form (ruled boxes, answer lines, comb cells, checkboxes), each with its label, a confidence and suggested fill settings, in the coordinates fill_flat_form takes. Check them against a render before filling."
+    },
+    {
       "name": "fill_flat_form",
       "description": "Fill a flat PDF form (no fillable fields) in one pass: text, dates, and tick, cross, fill or circle marks, each in its own box, saved in one write (no intent required; does not sign)"
     },

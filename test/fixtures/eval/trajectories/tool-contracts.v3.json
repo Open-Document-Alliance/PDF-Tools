@@ -5,7 +5,7 @@
     "name": "pdf-tools",
     "version": "0.17.1"
   },
-  "tools_sha256": "5178b95714e125a734746a0f7b784a0f243b17f2ae63be5df09211a1f372c0e8",
+  "tools_sha256": "b36ab03008e0e2b0c44dd9f0c9567e020b97fdbcba46a8ce52e6767c22d0dee8",
   "tools": [
     {
       "name": "add_signature_field",
@@ -707,6 +707,27 @@
       }
     },
     {
+      "name": "detect_form_boxes",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "pdf_path": {
+            "type": "string",
+            "description": "Path to the PDF file"
+          },
+          "max_pages": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20,
+            "description": "Pages to read from the start (default 10, at most 20)"
+          }
+        },
+        "required": [
+          "pdf_path"
+        ]
+      }
+    },
+    {
       "name": "detect_signature_zones",
       "input_schema": {
         "type": "object",
@@ -977,6 +998,16 @@
                     "circle"
                   ],
                   "description": "mark only: tick (default), cross, a filled square, or an ellipse around the box for 'circle one' answers."
+                },
+                "rotate": {
+                  "type": "integer",
+                  "enum": [
+                    0,
+                    90,
+                    180,
+                    270
+                  ],
+                  "description": "Turn the content to read upright on a page displayed rotated this far (its /Rotate) when the form's own print reads upright as displayed. Default 0. detect_form_boxes suggests it."
                 }
               },
               "required": [

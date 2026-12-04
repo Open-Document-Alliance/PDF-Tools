@@ -15,7 +15,13 @@
 // gives a stray control character in place of the mark).
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
-import { LineCapStyle, rgb } from "pdf-lib";
+import {
+  LineCapStyle,
+  concatTransformationMatrix,
+  popGraphicsState,
+  pushGraphicsState,
+  rgb,
+} from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import { getPageBoxGeometry } from "./helpers.js";
 
@@ -71,9 +77,9 @@ const INVISIBLE = /[\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B-\u200
 const DATE_FORMAT = /^(?:YYYY|YY|MMMM|MMM|MM|M|DD|D|[ /.,-])+$/;
 const TEXT_KEYS = ["value", "font_size", "fit", "align", "valign", "comb"];
 const ITEM_KEYS = {
-  text: ["kind", "page", "x", "y", "width", "height", ...TEXT_KEYS],
-  date: ["kind", "page", "x", "y", "width", "height", ...TEXT_KEYS, "format"],
-  mark: ["kind", "page", "x", "y", "width", "height", "mark"],
+  text: ["kind", "page", "x", "y", "width", "height", "rotate", ...TEXT_KEYS],
+  date: ["kind", "page", "x", "y", "width", "height", "rotate", ...TEXT_KEYS, "format"],
+  mark: ["kind", "page", "x", "y", "width", "height", "rotate", "mark"],
 };
 
 function itemError(index, message) {
@@ -175,6 +181,11 @@ function normalizeItem(raw, index, pageSizes) {
         );
       }
     }
+    // The turn that makes the content read upright: the page's /Rotate
+    // when its printed text reads upright as displayed (detect_form_boxes
+    // suggests it), 0 when it reads upright unrotated.
+    box.rotate = raw.rotate === undefined ? 0 : raw.rotate;
+    if (![0, 90, 180, 270].includes(box.rotate)) throw itemError(index, "'rotate' must be 0, 90, 180 or 270.");
     if (kind === "mark") {
       return { kind, ...box, mark: oneOf(raw.mark, MARKS, "tick", index, "mark") };
     }
@@ -487,6 +498,31 @@ function previewOf(value) {
   return `${preview}...`;
 }
 
+// Where an item is laid out. Unturned, that is its own box on the page. Turned
+// by `rotate`, it is a box of its own at the origin (width and height swapped
+// for a quarter turn), drawn through a matrix that maps it onto the item's box
+// in page space, so its text reads upright on a page displayed at that turn.
+function turnedFrame(item, geometry) {
+  if (!item.rotate) return { item, geometry, matrix: null };
+  const quarter = item.rotate === 90 || item.rotate === 270;
+  const width = quarter ? item.height : item.width;
+  const height = quarter ? item.width : item.height;
+  const left = geometry.originX + item.x;
+  const bottom = geometry.originY + geometry.height - item.y - item.height;
+  const right = left + item.width;
+  const top = bottom + item.height;
+  const matrix = {
+    90: [0, 1, -1, 0, right, bottom],
+    180: [-1, 0, 0, -1, right, top],
+    270: [0, -1, 1, 0, left, top],
+  }[item.rotate];
+  return {
+    item: { ...item, x: 0, y: 0, width, height },
+    geometry: { originX: 0, originY: 0, width, height },
+    matrix,
+  };
+}
+
 // The part of the page a viewer shows (the CropBox, within the MediaBox), in
 // top-left MediaBox points.
 function visibleArea(page, geometry) {
@@ -562,13 +598,14 @@ export async function drawFlatFormItems(pdfDoc, items, { font = null } = {}) {
       || item.x + item.width > visible.x + visible.width + 0.5 || item.y + item.height > visible.y + visible.height + 0.5) {
       throw itemError(index, `the box falls outside the visible part of page ${item.page} (its CropBox runs from (${visible.x.toFixed(0)}, ${visible.y.toFixed(0)}) to (${(visible.x + visible.width).toFixed(0)}, ${(visible.y + visible.height).toFixed(0)}), top-left origin), so it would not show.`);
     }
-    if (item.kind === "mark") return { item, page, geometry, layout: null };
+    const frame = turnedFrame(item, geometry);
+    if (item.kind === "mark") return { item, page, geometry, frame, layout: null };
     if (!font) throw new Error("A text or date item needs the embedded font.");
     const missing = missingCharacters(font, item.value);
     if (missing.length > 0) {
       throw itemError(index, `the font has no glyph for ${missing.slice(0, 5).map(describeCharacter).join(", ")}. Latin, Vietnamese, Greek and Cyrillic text is supported.`);
     }
-    const layout = layoutFlatFormText(font, item);
+    const layout = layoutFlatFormText(font, frame.item);
     if (layout.refused) {
       const reasons = {
         short: `does not fit: the box is ${item.height} pt tall, too short for text even at ${FLAT_FORM_MIN_FONT_SIZE} pt; use a taller box${item.valign === "baseline" ? "" : ", or valign \"baseline\" if it is an answer line (descenders may then cross it)"}`,
@@ -581,23 +618,25 @@ export async function drawFlatFormItems(pdfDoc, items, { font = null } = {}) {
       };
       throw itemError(index, `the ${item.kind} ${reasons[layout.refused]}.`);
     }
-    return { item, page, geometry, layout };
+    return { item, page, geometry, frame, layout };
   });
   // Drawing a large call takes seconds; yield now and then so the worker's
   // memory monitor keeps hearing from it.
   const placed = [];
   let lastYield = performance.now();
-  for (const [index, { item, page, geometry, layout }] of plans.entries()) {
+  for (const [index, { item, page, frame, layout }] of plans.entries()) {
     if (performance.now() - lastYield > 25) {
       await new Promise(resolve => setImmediate(resolve));
       lastYield = performance.now();
     }
+    if (frame.matrix) page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...frame.matrix));
+    if (item.kind === "mark") drawMark(page, frame.item, frame.geometry);
+    else drawText(page, font, frame.item, layout, frame.geometry);
+    if (frame.matrix) page.pushOperators(popGraphicsState());
     if (item.kind === "mark") {
-      drawMark(page, item, geometry);
       placed.push({ index, kind: "mark", page: item.page, mark: item.mark });
       continue;
     }
-    drawText(page, font, item, layout, geometry);
     placed.push({
       index,
       kind: item.kind,

@@ -3320,7 +3320,7 @@ function deduplicateRectangles(candidates) {
 }
 
 // Ported from firecrawl/pdf-inspector (MIT): src/tables/detect_rects.rs.
-function deriveOperatorEvidence(pdfjsLib, operators, viewportTransform) {
+export function deriveOperatorEvidence(pdfjsLib, operators, viewportTransform) {
   const fnArray = operators?.fnArray;
   if (!Array.isArray(fnArray)) throw new Error("Operator list fnArray is unavailable.");
   const argsArray = Array.isArray(operators?.argsArray) ? operators.argsArray : [];

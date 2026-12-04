@@ -36,6 +36,7 @@ const TERMINATION_GRACE_MS = 1000;
 const OPERATION_SHUTDOWN_TIMEOUT_MS = 15_000;
 const PDFJS_OPERATIONS = new Set([
   "analyze_pages",
+  "detect_form_boxes",
   "detect_signature_zones",
   "extract_layout",
   "extract_layout_for_markdown",

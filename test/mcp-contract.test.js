@@ -301,7 +301,15 @@ const EXAMPLE_PDF = path.join(REPO_ROOT, "example-fw9.pdf");
 // 2026-12-04: fill_flat_form's items description states the per-call text
 // limit (60,000 characters in all). Other tools unchanged.
 // Replaces 8d372dc3c399b5afc6712ab6daab87c7392a460fd8b00e6adac066a8716d41d8.
-const TOOL_CONTRACT_SHA256 = "26281b1ca526ef9c25153568d8a9b13161edb5dfc9225ecbd3d7d4ce4ec4ea84";
+// 2026-12-04: adds detect_form_boxes, which suggests candidate answer boxes
+// on a flat form for fill_flat_form, and fill_flat_form's description points
+// to it. Other tools unchanged.
+// Replaces 26281b1ca526ef9c25153568d8a9b13161edb5dfc9225ecbd3d7d4ce4ec4ea84.
+// 2026-12-04: after review, fill_flat_form items take rotate (0/90/180/270),
+// and detect_form_boxes states what its confidence measures and suggests
+// rotate. Other tools unchanged.
+// Replaces d9184c233c33a4ba5c4be92aa39b0de5982a8ee5c4eafdf28bd82f1bc18f4a3b.
+const TOOL_CONTRACT_SHA256 = "b6680c780a8246915d7cb667e9e69b20eb290cf5e80c1584c6da5d7e892b9d29";
 
 const CLOSED_READ = Object.freeze({
   readOnlyHint: true,
@@ -410,6 +418,7 @@ const TOOL_EFFECT_ANNOTATIONS = {
   prepare_signing_packet: CLOSED_NON_IDEMPOTENT_OVERWRITE,
   apply_text: CLOSED_NON_IDEMPOTENT_OVERWRITE,
   fill_flat_form: CLOSED_NON_IDEMPOTENT_OVERWRITE,
+  detect_form_boxes: CLOSED_READ,
   detect_signature_zones: CLOSED_READ,
   fetch_pdf_from_url: OPEN_NON_IDEMPOTENT_OVERWRITE,
   reveal_in_finder: CLOSED_SESSION_ACTION,
@@ -620,6 +629,7 @@ describe("MCPB static declarations", () => {
       "table-proposal-verification.js",
       "verified-extraction-tools.js",
       "flat-form.js",
+      "form-boxes.js",
     ]) {
       const source = await fs.readFile(path.join(REPO_ROOT, "server", filename));
       const share = await fs.readFile(path.join(REPO_ROOT, "pdf-toolkit-mcp-share", "server", filename));
@@ -627,7 +637,7 @@ describe("MCPB static declarations", () => {
     }
     // A new server file must be added to the list above, not silently shipped
     // in the mirror unchecked. Two already had been.
-    expect(mirrored).toHaveLength(52);
+    expect(mirrored).toHaveLength(53);
     for (const relativePath of [
       "plugins/pdf-tools-workflow/skills/pdf-tools-workflow/SKILL.md",
       "plugins/pdf-tools-workflow/skills/pdf-tools-workflow/agents/openai.yaml",
@@ -722,7 +732,7 @@ describe.each(RUNTIMES)("$name runtime discovery", runtime => {
   });
 
   it("exposes the same uniquely named, fully annotated tool contract", () => {
-    expect(tools).toHaveLength(66);
+    expect(tools).toHaveLength(67);
     expect(new Set(names(tools)).size).toBe(tools.length);
     expect(sorted(names(tools))).toEqual(sorted(names(SOURCE_MANIFEST.tools)));
     expect(createHash("sha256").update(JSON.stringify(tools)).digest("hex"))

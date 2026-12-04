@@ -30,6 +30,7 @@ const STRUCTURED_TOOLS = [
   "create_signature",
   "convert_pdf_to_markdown",
   "delete_extraction_workspace",
+  "detect_form_boxes",
   "detect_signature_zones",
   "display_pdf",
   "download_lumin_artifact",
@@ -134,6 +135,7 @@ describe("output schema definitions", () => {
       "compare_pdfs",
       "convert_pdf_to_markdown",
       "verify_table_proposal",
+      "detect_form_boxes",
       "detect_signature_zones",
       "fill_flat_form",
       "fill_pdf",
@@ -175,11 +177,11 @@ describe("output schema definitions", () => {
     expect(rejected.structuredContent.error.code).toBe("internal_validation_error");
   });
 
-  it("covers the exact 63 structured schemas including optional OCR", () => {
+  it("covers the exact 64 structured schemas including optional OCR", () => {
     expect(Object.keys(TOOL_OUTPUT_SCHEMAS).sort()).toEqual(STRUCTURED_TOOLS);
     expect(Object.keys(TOOL_ERROR_OUTPUT_SCHEMAS).sort()).toEqual(STRUCTURED_TOOLS);
     expect(Object.keys(TOOL_SUCCESS_OUTPUT_SCHEMAS).sort()).toEqual(STRUCTURED_TOOLS);
-    expect(STRUCTURED_TOOLS).toHaveLength(63);
+    expect(STRUCTURED_TOOLS).toHaveLength(64);
     expect(TEXT_ONLY_TOOLS).toHaveLength(7);
   });
 
