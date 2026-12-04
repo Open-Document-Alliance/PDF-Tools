@@ -26,10 +26,12 @@
  "second_annotation": {
   "files": [
    "us-irs-w4-1996.json",
-   "us-fec-form1.json"
+   "us-fec-form1.json",
+   "us-irs-940pr-1996-es.json",
+   "uk-hmrc-nrly-cont.json"
   ],
   "min_f1": 0.9,
-  "note": "A second agent with no access to the first annotations re-annotated one tuning and one held-out form under the same protocol (truth-second/); agreement F1 was 1.000 on both."
+  "note": "Second agents with no access to the first annotations re-annotated two tuning-set-adjacent forms (W-4, FEC Form 1) and the two weakest held-out forms (940-PR, NRLY) under the same protocol (truth-second/). Agreement under the eval's own matching (kind and comb cells must agree): W-4 1.000, FEC Form 1 1.000, NRLY 1.000, 940-PR 0.969 (the second annotator added four unruled header fields and split one answer line). Agent against agent, not a person."
  },
  "forms": [
   {
