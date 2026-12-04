@@ -10,8 +10,9 @@
 // vendor/fonts/NOTICE.md), subset into each PDF, so names in Latin Extended,
 // Vietnamese, Greek and Cyrillic come out as typed. Contextual glyph
 // composition (`ccmp`) is off: with it on, fontkit decomposes precomposed
-// letters such as "ị" into a base and a mark whose glyph carries no Unicode
-// value, so the letter renders but copies and searches without its mark.
+// letters such as "ị" into a base and a mark glyph without a Unicode value of
+// its own, so the letter renders but some readers extract it wrongly (PDF.js
+// gives a stray control character in place of the mark).
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import { LineCapStyle, rgb } from "pdf-lib";
@@ -25,13 +26,19 @@ export const FLAT_FORM_FONT_URL = new URL("../vendor/fonts/NotoSans-Regular.ttf"
 export const FLAT_FORM_FONT_SHA256 = "478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823";
 let fontBytesPromise = null;
 
+// The bytes are the shipped font, or this refuses them.
+export function verifyFlatFormFontBytes(bytes) {
+  if (createHash("sha256").update(bytes).digest("hex") !== FLAT_FORM_FONT_SHA256) {
+    throw new Error("The bundled form font does not match its pinned digest; reinstall PDF Tools.");
+  }
+  return bytes;
+}
+
 // The shipped font, read once and checked against its pinned digest.
 export function loadFlatFormFontBytes() {
-  fontBytesPromise ??= fs.readFile(FLAT_FORM_FONT_URL).then(bytes => {
-    if (createHash("sha256").update(bytes).digest("hex") !== FLAT_FORM_FONT_SHA256) {
-      throw new Error("The bundled form font does not match its pinned digest; reinstall PDF Tools.");
-    }
-    return bytes;
+  fontBytesPromise ??= fs.readFile(FLAT_FORM_FONT_URL).then(verifyFlatFormFontBytes, error => {
+    if (error?.code === "ENOENT") throw new Error("The bundled form font is missing from this installation; reinstall PDF Tools.");
+    throw error;
   });
   fontBytesPromise.catch(() => { fontBytesPromise = null; });
   return fontBytesPromise;
@@ -55,6 +62,7 @@ const MONTHS = [
 ];
 const DATE_TOKEN = /YYYY|YY|MMMM|MMM|MM|M|DD|D/g;
 const HAS_DATE_TOKEN = /YYYY|YY|MMMM|MMM|MM|M|DD|D/;
+const INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/;
 const DATE_FORMAT = /^(?:YYYY|YY|MMMM|MMM|MM|M|DD|D|[ /.,-])+$/;
 const TEXT_KEYS = ["value", "font_size", "fit", "align", "valign", "comb"];
 const ITEM_KEYS = {
@@ -90,7 +98,8 @@ function parseIsoDate(value, index) {
   const match = typeof value === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
   if (match) {
     const [year, month, day] = match.slice(1).map(Number);
-    const date = new Date(Date.UTC(year, month - 1, day));
+    const date = new Date(0);
+    date.setUTCFullYear(year, month - 1, day);
     if (date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day) {
       return { year, month, day };
     }
@@ -178,8 +187,12 @@ export function normalizeFlatFormItems(items, { pageSizes = null } = {}) {
         ? "'value' contains a control character."
         : "'value' contains a line break or control character; use fit: \"wrap\" for more than one line.");
     }
-    if (comb !== null && [...value].length > comb) {
-      throw itemError(index, `'value' has ${[...value].length} characters for ${comb} cells.`);
+    if (INVISIBLE.test(value)) {
+      throw itemError(index, "'value' contains an invisible formatting character (zero-width or bidirectional control), which would not show.");
+    }
+    if (!value.trim()) throw itemError(index, "'value' has no visible characters.");
+    if (comb !== null && graphemes(value).length > comb) {
+      throw itemError(index, `'value' has ${graphemes(value).length} characters for ${comb} cells.`);
     }
     return {
       kind,
@@ -218,29 +231,62 @@ function describeCharacter(character) {
   return `"${character}" (U+${character.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")})`;
 }
 
+const graphemes = value => [...new Intl.Segmenter("und", { granularity: "grapheme" }).segment(value)].map(part => part.segment);
+
+// Widths at 1 pt, measured once per string: a font's advance widths scale
+// linearly with size, so every size tried reuses them.
+function unitMeasure(font) {
+  const cache = new Map();
+  return text => {
+    let width = cache.get(text);
+    if (width === undefined) {
+      width = font.widthOfTextAtSize(text, 1);
+      cache.set(text, width);
+    }
+    return width;
+  };
+}
+
 // Breaks a value into lines that fit `maxWidth` at `size`, at spaces where it
-// can and inside a word only when the word alone is too wide.
-function wrapLines(font, value, size, maxWidth) {
+// can and inside a word only when the word alone is too wide. Line breaks in
+// the value always start a new line. One pass over the words per size.
+function wrapLines(measure, value, size, maxWidth) {
+  const limit = maxWidth / size;
+  const space = measure(" ");
   const lines = [];
   for (const paragraph of value.split("\n")) {
     let line = "";
+    let lineWidth = 0;
     for (const word of paragraph.split(/ +/)) {
-      const candidate = line ? `${line} ${word}` : word;
-      if (font.widthOfTextAtSize(candidate, size) <= maxWidth) {
-        line = candidate;
+      const wordWidth = measure(word);
+      const joined = line ? lineWidth + space + wordWidth : wordWidth;
+      if (joined <= limit) {
+        line = line ? `${line} ${word}` : word;
+        lineWidth = joined;
         continue;
       }
       if (line) lines.push(line);
       line = "";
+      lineWidth = 0;
+      if (wordWidth <= limit) {
+        line = word;
+        lineWidth = wordWidth;
+        continue;
+      }
       let piece = "";
-      for (const character of word) {
-        if (piece && font.widthOfTextAtSize(piece + character, size) > maxWidth) {
+      let pieceWidth = 0;
+      for (const character of graphemes(word)) {
+        const characterWidth = measure(character);
+        if (piece && pieceWidth + characterWidth > limit) {
           lines.push(piece);
           piece = "";
+          pieceWidth = 0;
         }
         piece += character;
+        pieceWidth += characterWidth;
       }
       line = piece;
+      lineWidth = pieceWidth;
     }
     lines.push(line);
   }
@@ -253,62 +299,70 @@ function verticalMetrics(font, size) {
   return { ascent, descent, lineHeight: size * 1.2 };
 }
 
-// Chooses the size and lines for a text item, or says why it cannot fit.
+// Chooses the size and lines for a text item. Returns { size, lines,
+// adjusted } or { refused } saying whether the box is too short or too narrow.
 export function layoutFlatFormText(font, item) {
+  const measure = unitMeasure(font);
   const inset = Math.min(2, item.width * 0.1);
   const innerWidth = item.width - 2 * inset;
   const innerHeight = item.height;
+  const cells = item.comb ? graphemes(item.value) : null;
   const cellWidth = item.comb ? item.width / item.comb : null;
   const requested = item.font_size ?? Math.min(item.height * 0.7, AUTO_FONT_SIZE_CAP);
   const start = Math.max(FLAT_FORM_MIN_FONT_SIZE, Math.min(requested, FLAT_FORM_MAX_FONT_SIZE));
-  const fits = size => {
+  // One line needs only its ascent inside the box: descenders may cross a
+  // printed line, as handwriting does. Several lines need the whole block.
+  const check = size => {
     const { ascent, descent, lineHeight } = verticalMetrics(font, size);
-    if (item.comb) {
-      const widest = Math.max(...[...item.value].map(character => font.widthOfTextAtSize(character, size)));
-      return widest <= cellWidth * 0.9 && ascent + descent <= innerHeight ? { lines: [item.value] } : null;
+    if (cells) {
+      const widest = Math.max(...cells.map(measure)) * size;
+      if (ascent > innerHeight + 1e-6) return { refused: "short" };
+      return widest <= cellWidth * 0.9 ? { lines: [item.value] } : { refused: "narrow" };
     }
-    const lines = item.fit === "wrap" ? wrapLines(font, item.value, size, innerWidth) : [item.value];
-    const blockHeight = ascent + descent + (lines.length - 1) * lineHeight;
-    if (blockHeight > innerHeight + 1e-6) return null;
-    if (lines.some(line => font.widthOfTextAtSize(line, size) > innerWidth + 1e-6)) return null;
+    const lines = item.fit === "wrap" ? wrapLines(measure, item.value, size, innerWidth) : [item.value];
+    const blockHeight = lines.length === 1 ? ascent : ascent + descent + (lines.length - 1) * lineHeight;
+    if (blockHeight > innerHeight + 1e-6) return { refused: lines.length === 1 ? "short" : "lines" };
+    if (lines.some(line => measure(line) * size > innerWidth + 1e-6)) return { refused: "narrow" };
     return { lines };
   };
-  const first = fits(start);
-  if (first) return { size: start, lines: first.lines, adjusted: false };
-  if (item.fit !== "none") {
-    // Largest size that fits, to a tenth of a point.
-    let low = FLAT_FORM_MIN_FONT_SIZE;
-    let high = start;
-    let best = fits(low) ? { size: low, ...fits(low) } : null;
-    if (best) {
-      for (let step = 0; step < 24 && high - low > 0.1; step += 1) {
-        const middle = (low + high) / 2;
-        const attempt = fits(middle);
-        if (attempt) {
-          low = middle;
-          best = { size: middle, ...attempt };
-        } else {
-          high = middle;
-        }
-      }
-      const size = Math.floor(best.size * 10) / 10;
-      return { size, lines: fits(size)?.lines ?? best.lines, adjusted: true };
+  const first = check(start);
+  if (first.lines) return { size: start, lines: first.lines, adjusted: false };
+  if (item.fit === "none") return { refused: first.refused === "narrow" ? "narrow_at_size" : "short_at_size" };
+  const smallest = check(FLAT_FORM_MIN_FONT_SIZE);
+  if (!smallest.lines) return { refused: smallest.refused };
+  // Largest size that fits, in tenths of a point.
+  let low = FLAT_FORM_MIN_FONT_SIZE * 10;
+  let high = Math.floor(start * 10);
+  let best = { size: FLAT_FORM_MIN_FONT_SIZE, lines: smallest.lines };
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+    const attempt = check(middle / 10);
+    if (attempt.lines) {
+      low = middle;
+      best = { size: middle / 10, lines: attempt.lines };
+    } else {
+      high = middle;
     }
   }
-  return null;
+  return { ...best, adjusted: true };
 }
 
 function textOrigin(font, item, layout, geometry) {
   const { ascent, descent, lineHeight } = verticalMetrics(font, layout.size);
   const bottom = geometry.originY + geometry.height - item.y - item.height;
   const top = bottom + item.height;
-  const blockHeight = ascent + descent + (layout.lines.length - 1) * lineHeight;
+  const lines = layout.lines.length;
+  const blockHeight = ascent + descent + (lines - 1) * lineHeight;
   let firstBaseline;
   if (item.valign === "top") firstBaseline = top - ascent;
-  else if (item.valign === "bottom") firstBaseline = bottom + descent + (layout.lines.length - 1) * lineHeight;
+  else if (item.valign === "bottom") firstBaseline = bottom + Math.min(descent, item.height - ascent) + (lines - 1) * lineHeight;
   else if (item.valign === "baseline") {
-    // Sits just above an answer line drawn along the box's bottom edge.
-    firstBaseline = bottom + Math.max(1, layout.size * 0.15) + (layout.lines.length - 1) * lineHeight;
+    // The baseline sits just above an answer line drawn along the box's
+    // bottom edge; descenders may cross the line.
+    firstBaseline = bottom + Math.max(1, layout.size * 0.15) + (lines - 1) * lineHeight;
+  } else if (blockHeight > item.height) {
+    // A box shorter than the line: centre the letters' ascent in it.
+    firstBaseline = bottom + (item.height - ascent) / 2;
   } else firstBaseline = bottom + (item.height + blockHeight) / 2 - ascent;
   return { left: geometry.originX + item.x, firstBaseline, lineHeight };
 }
@@ -317,7 +371,7 @@ function drawText(page, font, item, layout, geometry) {
   const { left, firstBaseline, lineHeight } = textOrigin(font, item, layout, geometry);
   if (item.comb) {
     const cellWidth = item.width / item.comb;
-    [...item.value].forEach((character, cell) => {
+    graphemes(item.value).forEach((character, cell) => {
       const width = font.widthOfTextAtSize(character, layout.size);
       page.drawText(character, {
         x: left + cell * cellWidth + (cellWidth - width) / 2,
@@ -339,6 +393,25 @@ function drawText(page, font, item, layout, geometry) {
       page.drawText(line, { x, y: firstBaseline - row * lineHeight, size: layout.size, font, color: INK });
     }
   });
+}
+
+// The part of the page a viewer shows (the CropBox, within the MediaBox), in
+// top-left MediaBox points.
+function visibleArea(page, geometry) {
+  let crop = null;
+  try {
+    crop = page.getCropBox();
+  } catch {
+    crop = null;
+  }
+  if (!crop || ![crop.x, crop.y, crop.width, crop.height].every(Number.isFinite)) {
+    return { x: 0, y: 0, width: geometry.width, height: geometry.height };
+  }
+  const left = Math.max(0, crop.x - geometry.originX);
+  const right = Math.min(geometry.width, crop.x + crop.width - geometry.originX);
+  const top = Math.max(0, geometry.originY + geometry.height - (crop.y + crop.height));
+  const bottom = Math.min(geometry.height, geometry.originY + geometry.height - crop.y);
+  return { x: left, y: top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
 }
 
 // Vector marks drawn in the box: a tick, a cross or a filled square centred in
@@ -382,7 +455,7 @@ function drawMark(page, item, geometry) {
 // Sans (embedFlatFormFont), needed when any item has text. Every item is laid
 // out before the first is drawn, so a refusal leaves the document untouched.
 // Returns one report entry per item, in order.
-export function drawFlatFormItems(pdfDoc, items, { font = null } = {}) {
+export async function drawFlatFormItems(pdfDoc, items, { font = null } = {}) {
   const pages = pdfDoc.getPages();
   const plans = items.map((item, index) => {
     const page = pages[item.page - 1];
@@ -391,6 +464,12 @@ export function drawFlatFormItems(pdfDoc, items, { font = null } = {}) {
     if (item.x + item.width > geometry.width + 1e-6 || item.y + item.height > geometry.height + 1e-6) {
       throw itemError(index, `the box falls outside page ${item.page} (${geometry.width.toFixed(0)}x${geometry.height.toFixed(0)} pt, top-left origin).`);
     }
+    // A box outside the CropBox would be drawn but never shown.
+    const visible = visibleArea(page, geometry);
+    if (item.x < visible.x - 0.5 || item.y < visible.y - 0.5
+      || item.x + item.width > visible.x + visible.width + 0.5 || item.y + item.height > visible.y + visible.height + 0.5) {
+      throw itemError(index, `the box falls outside the visible part of page ${item.page} (its CropBox runs from (${visible.x.toFixed(0)}, ${visible.y.toFixed(0)}) to (${(visible.x + visible.width).toFixed(0)}, ${(visible.y + visible.height).toFixed(0)}), top-left origin), so it would not show.`);
+    }
     if (item.kind === "mark") return { item, page, geometry, layout: null };
     if (!font) throw new Error("A text or date item needs the embedded font.");
     const missing = missingCharacters(font, item.value);
@@ -398,30 +477,47 @@ export function drawFlatFormItems(pdfDoc, items, { font = null } = {}) {
       throw itemError(index, `the font has no glyph for ${missing.slice(0, 5).map(describeCharacter).join(", ")}. Latin, Vietnamese, Greek and Cyrillic text is supported.`);
     }
     const layout = layoutFlatFormText(font, item);
-    if (!layout) {
-      const reason = item.fit === "none"
-        ? "does not fit at the requested size; use fit \"shrink\" or \"wrap\", or a larger box"
-        : item.comb
+    if (layout.refused) {
+      const reasons = {
+        short: `does not fit: the box is ${item.height} pt tall, too short for text even at ${FLAT_FORM_MIN_FONT_SIZE} pt; use a taller box`,
+        lines: `does not fit: its lines need more height than the box has even at ${FLAT_FORM_MIN_FONT_SIZE} pt; use a larger box or shorter text`,
+        narrow: item.comb
           ? `has a character that does not fit its cell even at ${FLAT_FORM_MIN_FONT_SIZE} pt`
-          : `does not fit even at ${FLAT_FORM_MIN_FONT_SIZE} pt; ${item.fit === "wrap" ? "use a larger box" : "use fit \"wrap\" or a larger box"}`;
-      throw itemError(index, `the ${item.kind} ${reason}.`);
+          : `does not fit the box's width even at ${FLAT_FORM_MIN_FONT_SIZE} pt; ${item.fit === "wrap" ? "use a larger box or shorter text" : "use fit \"wrap\", a wider box, or shorter text"}`,
+        short_at_size: "is taller than the box at the requested size; use fit \"shrink\", a smaller font_size, or a taller box",
+        narrow_at_size: "is wider than the box at the requested size; use fit \"shrink\" or \"wrap\", or a larger box",
+      };
+      throw itemError(index, `the ${item.kind} ${reasons[layout.refused]}.`);
     }
     return { item, page, geometry, layout };
   });
-  return plans.map(({ item, page, geometry, layout }, index) => {
+  // Drawing a large call takes seconds; yield now and then so the worker's
+  // memory monitor keeps hearing from it.
+  const placed = [];
+  let lastYield = performance.now();
+  for (const [index, { item, page, geometry, layout }] of plans.entries()) {
+    if (performance.now() - lastYield > 25) {
+      await new Promise(resolve => setImmediate(resolve));
+      lastYield = performance.now();
+    }
     if (item.kind === "mark") {
       drawMark(page, item, geometry);
-      return { index, kind: "mark", page: item.page, mark: item.mark };
+      placed.push({ index, kind: "mark", page: item.page, mark: item.mark });
+      continue;
     }
     drawText(page, font, item, layout, geometry);
-    return {
+    placed.push({
       index,
       kind: item.kind,
       page: item.page,
-      text: item.value,
+      // The start of the text, enough to check which item this is; the whole of
+      // a long answer would only make the report heavy.
+      text: [...item.value].length > 120 ? `${[...item.value].slice(0, 117).join("")}...` : item.value,
+      characters: [...item.value].length,
       font_size: Math.round(layout.size * 10) / 10,
       lines: layout.lines.length,
       fit: layout.adjusted ? "shrunk" : "as_requested",
-    };
-  });
+    });
+  }
+  return placed;
 }

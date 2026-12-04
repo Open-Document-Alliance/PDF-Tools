@@ -293,7 +293,12 @@ const EXAMPLE_PDF = path.join(REPO_ROOT, "example-fw9.pdf");
 // 2026-12-03: adds fill_flat_form, which places text, dates and marks on a
 // flat form in one write. Existing tools unchanged.
 // Replaces ea336eed81637d36afbea335f226ee5a2c69ba1a98c2d904a6759b8f5d409292.
-const TOOL_CONTRACT_SHA256 = "1102e06b253d636337d2a86696c3597fd34886203088ae90a3b41a3090adf316";
+// 2026-12-04: fill_flat_form's description and output after review: boxes are
+// taken from detect_signature_zones or a render, a box outside the CropBox is
+// refused, baseline wording, and each placed item reports a text preview with
+// its character count. Other tools unchanged.
+// Replaces 1102e06b253d636337d2a86696c3597fd34886203088ae90a3b41a3090adf316.
+const TOOL_CONTRACT_SHA256 = "8d372dc3c399b5afc6712ab6daab87c7392a460fd8b00e6adac066a8716d41d8";
 
 const CLOSED_READ = Object.freeze({
   readOnlyHint: true,

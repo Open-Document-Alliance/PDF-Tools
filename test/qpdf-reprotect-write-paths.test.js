@@ -19,6 +19,7 @@
  * product uses, so the suite exercises real AES-256, AES-128, RC4-128 and
  * owner-locked documents without adding binaries to the tree.
  */
+import { PDFArray, PDFDocument } from "pdf-lib";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -228,22 +229,34 @@ describe("encrypted write paths restore the document's own protection", () => {
   it("fills a flat form on an encrypted document, embedding its font, and keeps the protection", async () => {
     // fill_flat_form adds a subset font program and new content streams,
     // all of which must come out encrypted under the source's own keys.
+    const options = {
+      items: [
+        { kind: "text", page: 1, x: 72, y: 72, width: 200, height: 20, value: "Nguyễn Thị Minh Khai" },
+        { kind: "mark", page: 1, x: 72, y: 110, width: 10, height: 10, mark: "tick" },
+      ],
+      modification_at: "2026-12-03T12:00:00.000Z",
+      allow_resign: false,
+    };
     const source = fixtures.aes256;
-    const [output] = await mutate(
-      "fill_flat_form",
-      [await bindSource(source)],
-      USER_PASSWORD,
-      {
-        items: [
-          { kind: "text", page: 1, x: 72, y: 72, width: 200, height: 20, value: "Nguyễn Thị Minh Khai" },
-          { kind: "mark", page: 1, x: 72, y: 110, width: 10, height: 10, mark: "tick" },
-        ],
-        modification_at: "2026-12-03T12:00:00.000Z",
-        allow_resign: false,
-      },
-    );
+    const [output] = await mutate("fill_flat_form", [await bindSource(source)], USER_PASSWORD, options);
     await expectProtectionPreserved(source, output, USER_PASSWORD, "fill_flat_form aes256");
-    expect(Buffer.from(output).includes(Buffer.from("Nguy"))).toBe(false);
+    // The same fill on the unencrypted document adds a content stream whose
+    // raw bytes show in that output; none of them may show in the encrypted one.
+    const [plainOutput] = await mutate("fill_flat_form", [await bindSource(fixtures.plain)], null, options);
+    const plainDocument = await PDFDocument.load(plainOutput);
+    const contents = plainDocument.getPages()[0].node.Contents();
+    const added = contents instanceof PDFArray ? plainDocument.context.lookup(contents.get(contents.size() - 1)) : contents;
+    const streamBytes = Buffer.from(added.getContents());
+    expect(streamBytes.length).toBeGreaterThan(32);
+    const probe = streamBytes.subarray(0, 32);
+    expect(Buffer.from(plainOutput).includes(probe)).toBe(true);
+    expect(Buffer.from(output).includes(probe)).toBe(false);
+    // And it still reads back as the text that was placed.
+    const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const loaded = await pdfjs.getDocument({ data: new Uint8Array(output), password: USER_PASSWORD, verbosity: 0 }).promise;
+    const text = (await (await loaded.getPage(1)).getTextContent()).items.map(item => item.str).join(" ");
+    await loaded.destroy();
+    expect(text).toContain("Nguyễn Thị Minh Khai");
   }, 120_000);
 
   it("keeps protection through a rebuild-style operation, which carries a fresh /ID", async () => {

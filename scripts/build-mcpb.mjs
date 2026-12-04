@@ -923,11 +923,17 @@ function installLockedNativePackages(stagingDir, downloadDir) {
   return packages;
 }
 
+export const FONTKIT_UNUSED_BUILDS = Object.freeze(["fontkit.es.js", "fontkit.es.min.js", "fontkit.umd.min.js"]);
+
 export function trimStagedProductionGraph(stagingDir) {
   const pdfjsDir = path.join(stagingDir, "node_modules", "pdfjs-dist");
   for (const directory of PDFJS_EXCLUDED_DIRECTORIES) {
     rmSync(path.join(pdfjsDir, directory), { recursive: true, force: true });
   }
+  // fontkit ships four builds; Node loads only its package "main", the UMD
+  // build, so the ES-module and minified copies are dead weight in the MCPB.
+  const fontkitDist = path.join(stagingDir, "node_modules", "@pdf-lib", "fontkit", "dist");
+  for (const unused of FONTKIT_UNUSED_BUILDS) rmSync(path.join(fontkitDist, unused), { force: true });
   rmSync(path.join(stagingDir, "package-lock.json"), { force: true });
   rmSync(path.join(stagingDir, "node_modules", ".package-lock.json"), { force: true });
   // Production command shims are not used by the Node entry point and npm

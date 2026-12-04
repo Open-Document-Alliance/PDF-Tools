@@ -41,7 +41,6 @@ export const PDF_LIB_MUTATION_TOOL_NAMES = new Set([
   "apply_text",
   "bulk_fill_from_csv",
   "fill_flat_form",
-  "fill_flat_form",
   "fill_pdf",
   "fill_with_profile",
   "merge_pdfs",

@@ -7,19 +7,22 @@ import {
   drawFlatFormItems,
   embedFlatFormFont,
   formatFlatFormDate,
+  layoutFlatFormText,
   loadFlatFormFontBytes,
   normalizeFlatFormItems,
+  verifyFlatFormFontBytes,
 } from "../server/flat-form.js";
 
 const PAGE = [612, 792];
 
-async function fill(rawItems, { mediaBox = null } = {}) {
+async function fill(rawItems, { mediaBox = null, cropBox = null } = {}) {
   const doc = await PDFDocument.create();
   const page = doc.addPage(PAGE);
   if (mediaBox) page.setMediaBox(...mediaBox);
+  if (cropBox) page.setCropBox(...cropBox);
   const items = normalizeFlatFormItems(rawItems);
   const font = await embedFlatFormFont(doc, await loadFlatFormFontBytes());
-  const placed = drawFlatFormItems(doc, items, { font });
+  const placed = await drawFlatFormItems(doc, items, { font });
   return { placed, bytes: await doc.save() };
 }
 
@@ -183,9 +186,9 @@ describe("fill_flat_form refusals", () => {
     expect((await refusal([{ kind: "text", ...box, x: 500, value: "x" }])).message).toMatch(/items\[0\]: the box falls outside page 1/);
     expect((await refusal([{ kind: "text", ...box, page: 2, value: "x" }])).message).toMatch(/page 2 does not exist/);
     expect((await refusal([{ kind: "text", ...box, width: 20, height: 7, value: "Far too long for this" }])).message)
-      .toMatch(/does not fit even at 6 pt/);
+      .toMatch(/does not fit the box's width even at 6 pt; use fit "wrap"/);
     expect((await refusal([{ kind: "text", ...box, value: "Too big", font_size: 30, fit: "none" }])).message)
-      .toMatch(/does not fit at the requested size/);
+      .toMatch(/taller than the box at the requested size/);
     const missing = await refusal([{ kind: "text", ...box, value: "ok" }, { kind: "text", ...box, value: "東京" }]);
     expect(missing.message).toMatch(/items\[1\]: the font has no glyph for "東" \(U\+6771\)/);
     expect(missing.item_index).toBe(1);
@@ -201,7 +204,7 @@ describe("fill_flat_form refusals", () => {
       { kind: "mark", ...box, y: 200 },
       { kind: "text", ...box, value: "東" },
     ]);
-    expect(() => drawFlatFormItems(doc, items, { font })).toThrow(/items\[2\]/);
+    await expect(drawFlatFormItems(doc, items, { font })).rejects.toThrow(/items\[2\]/);
     expect(doc.getPages()[0].node.get(PDFName.of("Contents"))).toEqual(
       (await PDFDocument.load(before)).getPages()[0].node.get(PDFName.of("Contents")),
     );
@@ -211,5 +214,79 @@ describe("fill_flat_form refusals", () => {
     const many = Array.from({ length: 301 }, () => ({ kind: "mark", ...box }));
     expect(() => normalizeFlatFormItems(many)).toThrow(/1 to 300 items/);
     expect(() => normalizeFlatFormItems([])).toThrow(/1 to 300 items/);
+  });
+});
+
+describe("fill_flat_form review fixes", () => {
+  async function font() {
+    const doc = await PDFDocument.create();
+    return embedFlatFormFont(doc, await loadFlatFormFontBytes());
+  }
+
+  it("lays out 300 wrapped items of 1,000 characters well inside the worker's time", async () => {
+    const doc = await PDFDocument.create();
+    doc.addPage(PAGE);
+    const embedded = await embedFlatFormFont(doc, await loadFlatFormFontBytes());
+    const paragraph = "Ünïcödé text that has to wrap across many lines in a large box, ".repeat(16).slice(0, 1000);
+    const items = normalizeFlatFormItems(Array.from({ length: 300 }, () => ({
+      kind: "text", page: 1, x: 20, y: 20, width: 560, height: 740, fit: "wrap", value: paragraph,
+    })));
+    const started = performance.now();
+    const placed = await drawFlatFormItems(doc, items, { font: embedded });
+    expect(performance.now() - started).toBeLessThan(10_000);
+    expect(placed).toHaveLength(300);
+    expect(placed[0].lines).toBeGreaterThan(5);
+  }, 20_000);
+
+  it("refuses a box outside the page's CropBox, which would not show", async () => {
+    const cropped = { cropBox: [50, 50, 500, 700] };
+    const inside = await fill([{ kind: "text", page: 1, x: 100, y: 100, width: 200, height: 20, value: "Visible" }], cropped);
+    expect(inside.placed).toHaveLength(1);
+    await expect(fill([{ kind: "text", page: 1, x: 10, y: 100, width: 100, height: 20, value: "Hidden" }], cropped))
+      .rejects.toThrow(/items\[0\]: the box falls outside the visible part of page 1/);
+  });
+
+  it("fits one line in a box as short as its ascent, and says why a shorter one is refused", async () => {
+    const { placed } = await fill([{ kind: "text", page: 1, x: 100, y: 100, width: 200, height: 7, value: "Short box", valign: "baseline" }]);
+    expect(placed[0].font_size).toBeGreaterThanOrEqual(6);
+    const error = await fill([{ kind: "text", page: 1, x: 100, y: 100, width: 200, height: 5, value: "Too short" }]).catch(caught => caught);
+    expect(error.message).toMatch(/the box is 5 pt tall, too short for text even at 6 pt; use a taller box/);
+    expect(error.message).not.toMatch(/wrap/);
+  });
+
+  it("shrinks to the largest size that fits, to a tenth of a point", async () => {
+    const embedded = await font();
+    const item = normalizeFlatFormItems([{ kind: "text", page: 1, x: 0, y: 0, width: 80, height: 20, value: "A fairly long answer", font_size: 14 }])[0];
+    const layout = layoutFlatFormText(embedded, item);
+    expect(layout.adjusted).toBe(true);
+    const larger = layoutFlatFormText(embedded, { ...item, font_size: layout.size + 0.1, fit: "none" });
+    expect(larger.refused).toBeDefined();
+    const same = layoutFlatFormText(embedded, { ...item, font_size: layout.size, fit: "none" });
+    expect(same.lines).toEqual(["A fairly long answer"]);
+  });
+
+  it("starts a new line at every line break when wrapping", async () => {
+    const embedded = await font();
+    const item = normalizeFlatFormItems([{ kind: "text", page: 1, x: 0, y: 0, width: 400, height: 60, fit: "wrap", value: "one\ntwo" }])[0];
+    expect(layoutFlatFormText(embedded, item).lines).toEqual(["one", "two"]);
+  });
+
+  it("refuses font bytes that are not the pinned font", async () => {
+    const bytes = Buffer.from(await loadFlatFormFontBytes());
+    bytes[1000] ^= 0xff;
+    expect(() => verifyFlatFormFontBytes(bytes)).toThrow(/does not match its pinned digest/);
+  });
+
+  it("accepts years before 100, and refuses invisible or empty text", () => {
+    expect(normalizeFlatFormItems([{ kind: "date", ...box, value: "0050-02-03", format: "YYYY-MM-DD" }])[0].value).toBe("0050-02-03");
+    expect(() => normalizeFlatFormItems([{ kind: "text", ...box, value: "a\u200Bb" }])).toThrow(/invisible formatting character/);
+    expect(() => normalizeFlatFormItems([{ kind: "text", ...box, value: "\u202Eabc" }])).toThrow(/invisible formatting character/);
+    expect(() => normalizeFlatFormItems([{ kind: "text", ...box, value: "   " }])).toThrow(/no visible characters/);
+  });
+
+  it("gives a letter with a combining mark one comb cell", () => {
+    const [item] = normalizeFlatFormItems([{ kind: "text", ...box, value: "x\u0301yz", comb: 3 }]);
+    expect(item.comb).toBe(3);
+    expect(() => normalizeFlatFormItems([{ kind: "text", ...box, value: "x\u0301yz", comb: 2 }])).toThrow(/3 characters for 2 cells/);
   });
 });

@@ -3324,7 +3324,7 @@ async function execute(request, protection) {
       const font = flatFormNeedsFont(items)
         ? await embedFlatFormFont(document, await loadFlatFormFontBytes())
         : null;
-      const placed = drawFlatFormItems(document, items, { font });
+      const placed = await drawFlatFormItems(document, items, { font });
       const modifiedAt = new Date(options.modification_at);
       document.setModificationDate(modifiedAt);
       refreshCatalogXmpDates(document, modifiedAt, {});

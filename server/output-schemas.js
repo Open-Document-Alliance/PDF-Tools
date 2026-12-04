@@ -2145,6 +2145,7 @@ export const TOOL_SUCCESS_OUTPUT_SCHEMAS = Object.freeze({
           kind: enumString(["text", "date"]),
           page: integer,
           text: string,
+          characters: integer,
           font_size: number,
           lines: integer,
           fit: enumString(["as_requested", "shrunk"]),

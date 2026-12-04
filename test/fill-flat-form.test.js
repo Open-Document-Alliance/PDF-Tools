@@ -79,8 +79,8 @@ describe("fill_flat_form (stdio)", () => {
     expect(validateStructuredToolResult("fill_flat_form", result).isError).toBeFalsy();
     expect(result.structuredContent.save_mode).toBe("incremental");
     expect(result.structuredContent.placed).toEqual([
-      { index: 0, kind: "text", page: 1, text: "Nguyễn Thị Minh Khai", font_size: 9.8, lines: 1, fit: "as_requested" },
-      { index: 1, kind: "date", page: 1, text: "03/12/2026", font_size: 9.8, lines: 1, fit: "as_requested" },
+      { index: 0, kind: "text", page: 1, text: "Nguyễn Thị Minh Khai", characters: 20, font_size: 9.8, lines: 1, fit: "as_requested" },
+      { index: 1, kind: "date", page: 1, text: "03/12/2026", characters: 10, font_size: 9.8, lines: 1, fit: "as_requested" },
       { index: 2, kind: "mark", page: 1, mark: "tick" },
     ]);
     expect(text(result)).toContain("Placed 3 items on the form.");
@@ -117,6 +117,20 @@ describe("fill_flat_form (stdio)", () => {
     expect(result.isError).toBe(true);
     expect(text(result)).toMatch(/items\[0\]: 'value' must be a real date written YYYY-MM-DD/);
   });
+
+  it("places the largest call it accepts (300 wrapped items of 1,000 characters) in one write", async () => {
+    const input = path.join(directory, "large.pdf");
+    const output = path.join(directory, "large-out.pdf");
+    await fs.writeFile(input, await flatForm());
+    const paragraph = "Ünïcödé text that has to wrap across many lines in a large box, ".repeat(16).slice(0, 1000);
+    const items = Array.from({ length: 300 }, () => ({ kind: "text", page: 1, x: 20, y: 20, width: 560, height: 740, fit: "wrap", value: paragraph }));
+    const started = Date.now();
+    const result = await call({ pdf_path: input, output_path: output, items });
+    expect(result.isError, text(result)).toBeFalsy();
+    expect(result.structuredContent.placed).toHaveLength(300);
+    expect(result.structuredContent.placed[0]).toMatchObject({ characters: 1000, text: expect.stringMatching(/\.\.\.$/) });
+    expect(Date.now() - started).toBeLessThan(20_000);
+  }, 60_000);
 
   it("edits a document in place, keeping a backup", async () => {
     const input = path.join(directory, "in-place.pdf");

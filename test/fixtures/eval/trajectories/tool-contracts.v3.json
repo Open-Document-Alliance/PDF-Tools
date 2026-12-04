@@ -5,7 +5,7 @@
     "name": "pdf-tools",
     "version": "0.17.0"
   },
-  "tools_sha256": "007521e59c8814f0f7b047d358c6fe1a91c8afdc86a79cbe86459d1044c19692",
+  "tools_sha256": "f2f1081aeb9f6c0ade541a71cb6f7071cc0582d8e9b70055810a819df1ef8649",
   "tools": [
     {
       "name": "add_signature_field",
@@ -960,7 +960,7 @@
                     "bottom",
                     "baseline"
                   ],
-                  "description": "text and date: vertical alignment (default middle). baseline sits the text just above the box's bottom edge, for answers written on a printed line."
+                  "description": "text and date: vertical alignment (default middle). baseline puts the text's baseline just above the box's bottom edge, for answers written on a printed line (descenders may cross the line)."
                 },
                 "comb": {
                   "type": "integer",
