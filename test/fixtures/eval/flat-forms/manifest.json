@@ -348,5 +348,63 @@
    "f2106--1996"
   ],
   "note": "Forms added 2026-12-04 for the table follow-up. The held-out three (set held_out_2026_12) were frozen in commit 6f704383 and annotated in bb66423e before any detector change; their first and only measurement is recorded below. Form 16 was added as a fifth tuning form during development because no other tuning form prints dotted answer lines."
+ },
+ "selected_fresh_held_out": {
+  "status": "frozen after the review of #295 and before any change made for it; no detector has been run on these files. Truth follows; measured once after the fixes.",
+  "why": "The three held-out forms of the table work were examined in that review, so they count as seen.",
+  "draw": "Form 2441 and Form 2106 (1996) are the two reserve forms of the earlier seeded draw (selection_2026_12_04.reserve), set aside before the table work and never run. Schedule H (1996) was drawn from the downloaded IRS 1996 forms never run by the detector or the review (1040 Schedule H, 4684, 5329, 6252, 8606, 8829), ordered by sha256('flat-form fresh held-out draw after the #295 review 2026-12-04' + name). All three are IRS 1996 forms, like most of the tuning set.",
+  "forms": [
+   {
+    "file": "us-irs-2441-1996.pdf",
+    "set": "held_out_fresh",
+    "pages": 2,
+    "annotate_pages": [
+     1,
+     2
+    ],
+    "sha256": "75ff5794095a7bd42650de6f7b33b508f9995a0c36cfea94f5d0add208a5fd3e",
+    "issuer": "Internal Revenue Service",
+    "title": "Form 2441 (1996)",
+    "source_url": "https://www.irs.gov/pub/irs-prior/f2441--1996.pdf",
+    "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
+    "licence": "US federal government work, public domain (17 U.S.C. 105)",
+    "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
+    "truth": "us-irs-2441-1996.json"
+   },
+   {
+    "file": "us-irs-2106-1996.pdf",
+    "set": "held_out_fresh",
+    "pages": 2,
+    "annotate_pages": [
+     1,
+     2
+    ],
+    "sha256": "881e64631ec2bbd55287c80a3869b51aea91ec3a9adf93e0d9fefc6fc7ca0dad",
+    "issuer": "Internal Revenue Service",
+    "title": "Form 2106 (1996)",
+    "source_url": "https://www.irs.gov/pub/irs-prior/f2106--1996.pdf",
+    "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
+    "licence": "US federal government work, public domain (17 U.S.C. 105)",
+    "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
+    "truth": "us-irs-2106-1996.json"
+   },
+   {
+    "file": "us-irs-1040sh-1996.pdf",
+    "set": "held_out_fresh",
+    "pages": 2,
+    "annotate_pages": [
+     1,
+     2
+    ],
+    "sha256": "97fe567ad3488ebeeff5def578403023b1560a1b845b4f7334afea99c963c9cc",
+    "issuer": "Internal Revenue Service",
+    "title": "Schedule H (Form 1040) (1996)",
+    "source_url": "https://www.irs.gov/pub/irs-prior/f1040sh--1996.pdf",
+    "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
+    "licence": "US federal government work, public domain (17 U.S.C. 105)",
+    "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
+    "truth": "us-irs-1040sh-1996.json"
+   }
+  ]
  }
 }
