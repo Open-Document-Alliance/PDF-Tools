@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import zlib from "node:zlib";
+import { PDFDocument, PDFName, PDFRawStream, StandardFonts, rgb } from "pdf-lib";
 import { validateStructuredToolResult } from "../server/output-schemas.js";
 import { createTestTempDirectory, removeTestTempDirectory } from "./helpers/temp-directory.js";
 import { createPrivatePdfUnlockHarness } from "./helpers/private-pdf-unlock.js";
@@ -131,6 +132,23 @@ describe("rendering encrypted files (stdio)", () => {
     const result = await client.callTool({ name: "read_pdf_content", arguments: { pdf_path: files.textlessLocked } });
     expect(result.isError, text(result)).toBeFalsy();
     expect(result.content.some(block => block.type === "image")).toBe(true);
+  }, 60_000);
+
+  it("does not parse the XMP packet to tell whether a file is encrypted", async () => {
+    // A 13 KB form whose XMP opens 4 million tags that never close: the
+    // encryption check reads only the trailer's /Encrypt.
+    const doc = await PDFDocument.load(await form());
+    const xml = Buffer.concat([Buffer.from("<x:xmpmeta xmlns:x='adobe:ns:meta/'>"), Buffer.from("<a>".repeat(4_000_000))]);
+    const compressed = zlib.deflateSync(xml, { level: 9 });
+    const dict = doc.context.obj({ Type: "Metadata", Subtype: "XML", Filter: "FlateDecode", Length: compressed.length });
+    doc.catalog.set(PDFName.of("Metadata"), doc.context.register(PDFRawStream.of(dict, compressed)));
+    const hostile = path.join(directory, "hostile-xmp.pdf");
+    await fs.writeFile(hostile, await doc.save({ useObjectStreams: false }));
+    const started = performance.now();
+    const result = await client.callTool({ name: "detect_form_boxes", arguments: { pdf_path: hostile } });
+    expect(result.isError, text(result)).toBeFalsy();
+    expect(result.structuredContent.boxes).toEqual([expect.objectContaining({ label: "Full name" })]);
+    expect(performance.now() - started).toBeLessThan(10_000);
   }, 60_000);
 
   it("reports the render check as available after detecting boxes on an owner-locked file", async () => {

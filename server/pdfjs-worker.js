@@ -1923,8 +1923,10 @@ const refuseEncryptedSystemRender = () => {
 export async function systemRenderGeometry(bytes, password) {
   let encrypted;
   try {
+    // getPermissions reads only the trailer's /Encrypt; getMetadata would also
+    // parse the XMP packet, which a hostile file makes arbitrarily costly.
     encrypted = await withPdfjsDocument(bytes, password, async document =>
-      Boolean((await document.getMetadata())?.info?.EncryptFilterName));
+      (await document.getPermissions()) !== null);
   } catch (error) {
     // A file PDF.js cannot open without a password is encrypted.
     if (error?.name === "PasswordException") throw refuseEncryptedSystemRender();
@@ -2327,7 +2329,8 @@ async function formBoxes(bytes, password, options) {
   return await withPdfjsDocument(bytes, password, async (document, pdfjs) => {
     // Encrypted as PDF.js reads it too, so a file pdf-lib misreads as plain
     // is reported as the system renderer will treat it.
-    const encrypted = decrypted || Boolean((await document.getMetadata())?.info?.EncryptFilterName);
+    // getPermissions reads only the trailer's /Encrypt, never the XMP packet.
+    const encrypted = decrypted || (await document.getPermissions()) !== null;
     const pagesRead = Math.min(options.max_pages, document.numPages);
     const pages = [];
     const boxes = [];
