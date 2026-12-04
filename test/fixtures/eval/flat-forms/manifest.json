@@ -3,30 +3,90 @@
  "annotation": "Annotated by eye from rendered pages by agents following ANNOTATION.md (no detector involved), edges snapped to the printed rules and boxes; each annotation was checked against overlays of the boxes on the page. Not yet spot-checked by a person.",
  "matching": "test/eval/flat-form-scoring.js: same kind (combs with the same cell count) and same page, then IoU >= 0.5, or answer line to answer line with spans overlapping >= 70% and bottom edges within 4 pt, or checkbox centres within half the box side. Boxes found on pages with nothing to fill (truth pages_without_answers) count against precision; pages beyond the annotation protocol's two-page cap are not scored.",
  "measured": {
-  "at": "2026-12-04",
-  "tuning": {
-   "precision": 0.828,
-   "recall": 0.85,
-   "forms": 11
-  },
+  "at": "2026-12-04, once, after the last detector change (35489933)",
   "held_out": {
-   "precision": 0.757,
-   "recall": 0.66,
+   "precision": 0.756,
+   "recall": 0.657,
+   "label": 0.657,
+   "per_form": {
+    "us-irs-940pr-1996-es.pdf": "0.761/0.646 label 0.38 (51/67/79)",
+    "us-fec-form1.pdf": "0.737/0.677 label 0.77 (42/57/62)",
+    "uk-hmrc-nrly-cont.pdf": "0.456/0.342 label 0.04 (26/57/76)",
+    "us-usfs-of301-volunteer-app.pdf": "0.965/0.921 label 0.96 (82/85/89)"
+   },
    "forms": 4,
-   "note": "The original four; never tuned on, but their numbers had been seen."
+   "note": "The main estimate: never tuned on. Their numbers had been seen before."
+  },
+  "held_out_fresh": {
+   "precision": 0.592,
+   "recall": 0.737,
+   "label": 0.421,
+   "per_form": {
+    "us-irs-2441-1996.pdf": "0.522/0.706 label 0.47 (24/46/34)",
+    "us-irs-2106-1996.pdf": "0.569/0.805 label 0.32 (62/109/77)",
+    "us-irs-1040sh-1996.pdf": "0.676/0.676 label 0.55 (46/68/68)"
+   },
+   "forms": 3,
+   "note": "Frozen in 261dc866 and annotated in a7580a46 after the review of #295 and before any change made for it; this is their first and only measurement."
   },
   "held_out_2026_12": {
-   "precision": 0.825,
+   "precision": 0.827,
    "recall": 0.802,
+   "label": 0.264,
+   "per_form": {
+    "us-irs-4562-1996.pdf": "0.815/0.771 label 0.40 (172/211/223)",
+    "us-irs-1040sd-1996.pdf": "0.823/0.826 label 0.17 (204/248/247)",
+    "uk-ho-ukf-2026.pdf": "0.898/0.815 label 0.16 (44/49/54)"
+   },
    "forms": 3,
-   "note": "First and only measurement, after the table work was frozen (f221cfe8). The previous detector (c2591134) scored 0.495/0.563 on the same forms."
+   "note": "Seen: examined in the review of #295. Measured at f221cfe8 at 0.825/0.802 with bare day/month/year as date words."
   },
-  "earlier": "Before the table work (c2591134): tuning six 0.827/0.893, held out four 0.721/0.650."
+  "tuning": {
+   "precision": 0.821,
+   "recall": 0.843,
+   "label": 0.556,
+   "per_form": {
+    "us-irs-1040ez-1995.pdf": "0.910/0.910 label 0.41 (61/67/67)",
+    "us-irs-w4-1996.pdf": "0.810/0.791 label 0.43 (34/42/43)",
+    "us-cdc-nchs-death-certificate-2003.pdf": "0.788/0.855 label 0.52 (130/165/152)",
+    "us-usfs-fs-5100-31-hsq.pdf": "0.977/1.000 label 0.73 (42/43/42)",
+    "uk-dbs-continuation-sheet-cy.pdf": "0.863/0.978 label 0.77 (44/51/45)",
+    "uk-hmrc-eusd-swt1.pdf": "0.970/0.914 label 0.71 (32/33/35)",
+    "us-irs-1116-1996.pdf": "0.731/0.757 label 0.78 (87/119/115)",
+    "us-irs-1040se-1996.pdf": "0.811/0.896 label 0.47 (172/212/192)",
+    "us-irs-4797-1996.pdf": "0.836/0.803 label 0.52 (183/219/228)",
+    "uk-ho-flrp-2026.pdf": "0.738/0.672 label 0.44 (45/61/67)",
+    "uk-gro-form16-2026.pdf": "0.889/0.889 label 0.87 (16/18/18)"
+   },
+   "forms": 11
+  },
+  "pre_table_detector_c2591134": {
+   "original_four": {
+    "precision": 0.721,
+    "recall": 0.65,
+    "label": 0.601
+   },
+   "seen_three": {
+    "precision": 0.495,
+    "recall": 0.563,
+    "label": 0.125
+   },
+   "fresh_three": {
+    "precision": 0.392,
+    "recall": 0.682,
+    "label": 0.332
+   },
+   "tuning": {
+    "precision": 0.638,
+    "recall": 0.732,
+    "label": 0.383
+   }
+  }
  },
  "floors": {
   "tuning": {
-   "precision": 0.798,
-   "recall": 0.82
+   "precision": 0.791,
+   "recall": 0.813
   },
   "held_out": {
    "precision": 0.691,
@@ -35,6 +95,10 @@
   "held_out_2026_12": {
    "precision": 0.795,
    "recall": 0.772
+  },
+  "held_out_fresh": {
+   "precision": 0.562,
+   "recall": 0.707
   }
  },
  "second_annotation": {
@@ -44,7 +108,8 @@
    "us-irs-940pr-1996-es.json",
    "uk-hmrc-nrly-cont.json",
    "us-irs-4562-1996.json",
-   "uk-ho-flrp-2026.json"
+   "uk-ho-flrp-2026.json",
+   "us-irs-2441-1996.json"
   ],
   "min_f1": 0.9,
   "note": "Second agents with no access to the first annotations re-annotated two tuning-set-adjacent forms (W-4, FEC Form 1) and the two weakest held-out forms (940-PR, NRLY) under the same protocol (truth-second/). Agreement under the eval's own matching (kind and comb cells must agree): W-4 1.000, FEC Form 1 1.000, NRLY 1.000, 940-PR 0.969 (the second annotator added four unruled header fields and split one answer line). Agent against agent, not a person."
@@ -286,6 +351,45 @@
    "added": "2026-12-04, during development, as a fifth tuning form: none of the other tuning forms prints dotted answer lines. Tuning only."
   },
   {
+   "file": "us-irs-2441-1996.pdf",
+   "set": "held_out_fresh",
+   "pages": 2,
+   "sha256": "75ff5794095a7bd42650de6f7b33b508f9995a0c36cfea94f5d0add208a5fd3e",
+   "issuer": "Internal Revenue Service",
+   "title": "Form 2441 (1996)",
+   "source_url": "https://www.irs.gov/pub/irs-prior/f2441--1996.pdf",
+   "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
+   "licence": "US federal government work, public domain (17 U.S.C. 105)",
+   "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
+   "truth": "us-irs-2441-1996.json"
+  },
+  {
+   "file": "us-irs-2106-1996.pdf",
+   "set": "held_out_fresh",
+   "pages": 2,
+   "sha256": "881e64631ec2bbd55287c80a3869b51aea91ec3a9adf93e0d9fefc6fc7ca0dad",
+   "issuer": "Internal Revenue Service",
+   "title": "Form 2106 (1996)",
+   "source_url": "https://www.irs.gov/pub/irs-prior/f2106--1996.pdf",
+   "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
+   "licence": "US federal government work, public domain (17 U.S.C. 105)",
+   "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
+   "truth": "us-irs-2106-1996.json"
+  },
+  {
+   "file": "us-irs-1040sh-1996.pdf",
+   "set": "held_out_fresh",
+   "pages": 2,
+   "sha256": "97fe567ad3488ebeeff5def578403023b1560a1b845b4f7334afea99c963c9cc",
+   "issuer": "Internal Revenue Service",
+   "title": "Schedule H (Form 1040) (1996)",
+   "source_url": "https://www.irs.gov/pub/irs-prior/f1040sh--1996.pdf",
+   "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
+   "licence": "US federal government work, public domain (17 U.S.C. 105)",
+   "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
+   "truth": "us-irs-1040sh-1996.json"
+  },
+  {
    "file": "us-irs-1040a-1990-SCANNED.pdf",
    "set": "scanned",
    "pages": 2,
@@ -349,63 +453,10 @@
   ],
   "note": "Forms added 2026-12-04 for the table follow-up. The held-out three (set held_out_2026_12) were frozen in commit 6f704383 and annotated in bb66423e before any detector change; their first and only measurement is recorded below. Form 16 was added as a fifth tuning form during development because no other tuning form prints dotted answer lines."
  },
- "selected_fresh_held_out": {
+ "selection_fresh_held_out": {
   "status": "frozen in 261dc866 after the review of #295 and before any change made for it; truth committed here, also before any detector change. Measured once after the fixes.",
   "why": "The three held-out forms of the table work were examined in that review, so they count as seen.",
   "draw": "Form 2441 and Form 2106 (1996) are the two reserve forms of the earlier seeded draw (selection_2026_12_04.reserve), set aside before the table work and never run. Schedule H (1996) was drawn from the downloaded IRS 1996 forms never run by the detector or the review (1040 Schedule H, 4684, 5329, 6252, 8606, 8829), ordered by sha256('flat-form fresh held-out draw after the #295 review 2026-12-04' + name). All three are IRS 1996 forms, like most of the tuning set.",
-  "forms": [
-   {
-    "file": "us-irs-2441-1996.pdf",
-    "set": "held_out_fresh",
-    "pages": 2,
-    "annotate_pages": [
-     1,
-     2
-    ],
-    "sha256": "75ff5794095a7bd42650de6f7b33b508f9995a0c36cfea94f5d0add208a5fd3e",
-    "issuer": "Internal Revenue Service",
-    "title": "Form 2441 (1996)",
-    "source_url": "https://www.irs.gov/pub/irs-prior/f2441--1996.pdf",
-    "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
-    "licence": "US federal government work, public domain (17 U.S.C. 105)",
-    "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
-    "truth": "us-irs-2441-1996.json"
-   },
-   {
-    "file": "us-irs-2106-1996.pdf",
-    "set": "held_out_fresh",
-    "pages": 2,
-    "annotate_pages": [
-     1,
-     2
-    ],
-    "sha256": "881e64631ec2bbd55287c80a3869b51aea91ec3a9adf93e0d9fefc6fc7ca0dad",
-    "issuer": "Internal Revenue Service",
-    "title": "Form 2106 (1996)",
-    "source_url": "https://www.irs.gov/pub/irs-prior/f2106--1996.pdf",
-    "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
-    "licence": "US federal government work, public domain (17 U.S.C. 105)",
-    "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
-    "truth": "us-irs-2106-1996.json"
-   },
-   {
-    "file": "us-irs-1040sh-1996.pdf",
-    "set": "held_out_fresh",
-    "pages": 2,
-    "annotate_pages": [
-     1,
-     2
-    ],
-    "sha256": "97fe567ad3488ebeeff5def578403023b1560a1b845b4f7334afea99c963c9cc",
-    "issuer": "Internal Revenue Service",
-    "title": "Schedule H (Form 1040) (1996)",
-    "source_url": "https://www.irs.gov/pub/irs-prior/f1040sh--1996.pdf",
-    "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
-    "licence": "US federal government work, public domain (17 U.S.C. 105)",
-    "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
-    "truth": "us-irs-1040sh-1996.json"
-   }
-  ],
   "truth_boxes": {
    "us-irs-2441-1996.pdf": 34,
    "us-irs-2106-1996.pdf": 77,
@@ -418,5 +469,12 @@
    "note": "The first pass disagreed on tall columns open above a line (row only or the whole rectangle) and on a cell printing a decimal point. ANNOTATION.md gained two rules for those (marked Added 2026-12-04), and both annotators revised only the boxes the rules cover. The remaining difference is line 10, which the second annotator read as closed by the rule above. Both annotators share the model and protocol, so this is agreement, not independent confirmation."
   },
   "blindness": "Annotators saw no detector code or output. Reading ANNOTATION.md inside the repository checkout loads its CLAUDE.md into the agent's context, which describes in words how detect_form_boxes reads tables (for example, cents columns joined to amounts). Two annotators reported it; both said it changed no box. The same exposure applied to the earlier sets annotated from a checkout."
- }
+ },
+ "label_floors": {
+  "tuning": 0.526,
+  "held_out": 0.627,
+  "held_out_2026_12": 0.234,
+  "held_out_fresh": 0.391
+ },
+ "label_score": "test/eval/flat-form-scoring.js labelScore: the share of a hand-written label's content words (lower case, three or more letters or any number, without a few filler words) that the matched box's label carries; labelAgreement averages it over matched boxes."
 }
