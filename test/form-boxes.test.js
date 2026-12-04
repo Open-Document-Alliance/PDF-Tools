@@ -392,3 +392,138 @@ describe("several blanks in one run of text", () => {
     expect(labelled("Employee's signature ________________")).toEqual([["signature", "Employee's signature"]]);
   });
 });
+
+describe("guards on the table, comb and dotted-line rules", () => {
+  const labels = boxes => boxes.map(box => box.label);
+
+  it("keeps a page frame a border when only its two sides meet it", () => {
+    // The sides stand just inside the rules' ends, so both meet each rule.
+    const boxes = detectPageAnswerBoxes({
+      text: [word("Form title", 30, 60, 60)],
+      segments: [h(18, 583, 50), h(18, 583, 780), v(20, 50, 780), v(581, 50, 780)],
+      pageWidth: 595,
+    });
+    expect(boxes.filter(box => box.width > 500)).toEqual([]);
+  });
+
+  it("does not read a short run of dots in a sentence as a blank", () => {
+    expect(detectPageAnswerBoxes({ text: [word("See the instructions... for details", 50, 100, 140)] })).toEqual([]);
+  });
+
+  it("keeps two dotted runs apart when a gap separates them", () => {
+    const boxes = detectPageAnswerBoxes({ text: [word(".".repeat(20), 50, 100, 60), word(".".repeat(20), 140, 100, 60)] });
+    expect(boxes.filter(box => box.source === "dotted").map(box => [Math.round(box.x), Math.round(box.width)])).toEqual([[50, 60], [140, 60]]);
+  });
+
+  it("drops dots that run into a box edge", () => {
+    const boxes = detectPageAnswerBoxes({ text: [word("Total income", 40, 100, 50), word(".".repeat(30), 92, 100, 100)], segments: [v(194, 96, 112)] });
+    expect(boxes.filter(box => box.source === "dotted")).toEqual([]);
+  });
+
+  it("takes a caption printed under a dotted line as its label, over a heading above it", () => {
+    const boxes = detectPageAnswerBoxes({
+      text: [word("Part 2 Declaration", 60, 290, 70), word(".".repeat(40), 60, 300, 150), word("(month)", 110, 309, 30, 6)],
+    });
+    expect(boxes).toEqual([expect.objectContaining({ source: "dotted", label: "(month)", kind: "date" })]);
+  });
+
+  it("keeps dots that end well before a line number as an answer line", () => {
+    const boxes = detectPageAnswerBoxes({ text: [word("Name", 20, 300, 20), word(".".repeat(30), 42, 300, 100), word("7", 242, 300, 5)] });
+    expect(boxes.filter(box => box.source === "dotted").length).toBe(1);
+  });
+
+  it("keeps a labelled cell an answer when most cells under it are not an empty column", () => {
+    // "Name" spans three cells; only the middle one has an empty cell under it.
+    const segments = [h(50, 350, 100), h(50, 350, 120), h(50, 350, 132), h(150, 250, 144),
+      v(50, 100, 132), v(350, 100, 132), v(150, 120, 144), v(250, 120, 144)];
+    const text = [word("Name", 52, 101, 20, 6), word("First", 52, 121, 20, 6), word("Last", 252, 121, 20, 6)];
+    const boxes = detectPageAnswerBoxes({ text, segments });
+    expect(boxes).toContainEqual(expect.objectContaining({ label: "Name", x: 50, width: 300 }));
+  });
+
+  it("does not tick a wide column headed Yes", () => {
+    const segments = [h(400, 520, 120), h(400, 520, 144), h(400, 520, 168), v(400, 120, 168), v(520, 120, 168)];
+    const boxes = detectPageAnswerBoxes({ text: [word("Yes", 405, 112, 12, 6)], segments });
+    expect(boxes.map(box => box.kind)).toEqual(["text", "text"]);
+  });
+
+  it("keeps a narrow column with its own heading apart from the wide one before it", () => {
+    const segments = [h(300, 380, 100), h(300, 380, 112), h(300, 380, 124), h(300, 380, 136),
+      v(300, 100, 136), v(358, 100, 136), v(380, 100, 136)];
+    const text = [word("Amount", 302, 92, 30, 6), word("Code", 359, 92, 18, 6)];
+    const boxes = detectPageAnswerBoxes({ text, segments });
+    expect(boxes.filter(box => box.x >= 357).length).toBe(3);
+  });
+
+  it("does not extend a row past its open end over printed words", () => {
+    const { segments, text } = table({ edges: [110, 180, 250], headers: ["(b) Date", "(c) Cost"], open: { left: true, right: false } });
+    text.push(word("Description of property", 52, 123, 50), word("Second", 52, 135, 30));
+    const boxes = detectPageAnswerBoxes({ text, segments });
+    expect(boxes.filter(box => box.x < 110 && box.y >= 120)).toEqual([expect.objectContaining({ y: 144 })]);
+  });
+
+  it("does not type an amount as a date for the word year", () => {
+    const boxes = detectPageAnswerBoxes({ text: [word("Amortization for this year", 50, 90, 110), word("12-year property", 300, 90, 70)], rects: [rect(50, 100, 200, 18), rect(300, 100, 200, 18)] });
+    expect(boxes.map(box => box.kind)).toEqual(["text", "text"]);
+  });
+
+  it("does not take a cell 24 pt tall for a checkbox", () => {
+    const boxes = detectPageAnswerBoxes({ text: [word("Amount", 20, 106, 30)], rects: [rect(60, 100, 21.6, 24)] });
+    expect(boxes.map(box => box.kind)).toEqual(["text"]);
+  });
+
+  it("names a column by every header stacked above it", () => {
+    // "(d) Sales price" over "(see page D-3)" over three empty rows.
+    const segments = [h(50, 250, 100), h(50, 250, 112), h(50, 250, 124), h(50, 250, 136), h(50, 250, 148), h(50, 250, 160),
+      v(50, 100, 160), v(150, 100, 160), v(250, 100, 160)];
+    const text = [word("(d) Sales price", 52, 101, 50, 6), word("(e) Cost", 152, 101, 30, 6),
+      word("(see page D-3)", 52, 113, 50, 6), word("(or other basis)", 152, 113, 50, 6)];
+    const boxes = detectPageAnswerBoxes({ text, segments });
+    expect(boxes.find(box => box.x === 50 && box.y === 124).label).toBe("(d) Sales price / (see page D-3)");
+  });
+
+  it("names the first column of a table drawn without a left edge after its header", () => {
+    const { segments, text } = table({ edges: [110, 180, 250], headers: ["(b) Date", "(c) Cost"], open: { left: true, right: false } });
+    text.push(word("(a) Description", 52, 101, 50, 6), word("2", 52, 123, 4));
+    const boxes = detectPageAnswerBoxes({ text, segments });
+    const first = boxes.filter(box => box.x < 110 && box.y >= 120);
+    expect(first.length).toBe(3);
+    expect(first.every(box => box.label.startsWith("(a) Description"))).toBe(true);
+  });
+
+  it("finds a header over other headers and names the cells with both", () => {
+    // "Period" spans "From" and "To", each over a column of empty cells.
+    const segments = [h(50, 250, 100), h(50, 250, 112), h(50, 250, 124), h(50, 250, 136), h(50, 250, 148),
+      v(50, 100, 148), v(250, 100, 148), v(150, 112, 148)];
+    const text = [word("Period", 52, 101, 30, 6), word("From", 52, 113, 20, 6), word("To", 152, 113, 10, 6)];
+    const boxes = detectPageAnswerBoxes({ text, segments });
+    expect(labels(boxes)).not.toContain("Period");
+    expect(boxes.find(box => box.x === 50 && box.y === 124).label).toBe("Period / From");
+  });
+
+  it("does not name an unheaded column after text printed well above it", () => {
+    const segments = [h(50, 150, 120), h(50, 150, 132), h(50, 150, 144), v(50, 120, 144), v(150, 120, 144)];
+    const boxes = detectPageAnswerBoxes({ text: [word("Section title", 52, 90, 50)], segments });
+    expect(labels(boxes).some(label => label.includes("Section title"))).toBe(false);
+  });
+
+  it("clips a box to the page and drops one drawn mostly past its edge", () => {
+    const boxes = detectPageAnswerBoxes({
+      text: [word("Name", 60, 90, 20), word("Off", 590, 190, 10)],
+      rects: [rect(60, 100, 600, 18), rect(600, 200, 60, 18)],
+      pageWidth: 612,
+      pageHeight: 792,
+    });
+    expect(boxes.map(box => [Math.round(box.x), Math.round(box.x + box.width)])).toEqual([[60, 612]]);
+  });
+
+  it("finishes a dense page of cells quickly", () => {
+    const rects = [];
+    for (let index = 0; index < 4096; index += 1) rects.push(rect(10 + (index % 80) * 7, 20 + Math.floor(index / 80) * 9, 5, 5));
+    const segments = [];
+    for (let index = 0; index < 8192; index += 1) segments.push(h(5 + (index % 120) * 5, 8 + (index % 120) * 5, 5 + Math.floor(index / 120) * 7.5));
+    const started = performance.now();
+    detectPageAnswerBoxes({ text: [word("Name:", 10, 4, 20)], segments, rects, pageWidth: 612, pageHeight: 792 });
+    expect(performance.now() - started).toBeLessThan(2_000);
+  }, 60_000);
+});

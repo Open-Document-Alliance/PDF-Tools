@@ -213,4 +213,50 @@ describe("detect_form_boxes on difficult pages (stdio)", () => {
     expect(["used", "page_too_large"]).toContain(result.structuredContent.pages[0].raster);
     expect(result.structuredContent.boxes).toEqual([expect.objectContaining({ label: "Full name" })]);
   }, 60_000);
+
+  it("finds the same boxes on a UserUnit 2 copy of a form as on the form", async () => {
+    const source = await fs.readFile(path.join(REPO_ROOT, "test/fixtures/eval/flat-forms/forms/us-irs-1040se-1996.pdf"));
+    const doc = await PDFDocument.load(source);
+    for (const page of doc.getPages()) page.node.set(PDFName.of("UserUnit"), PDFNumber.of(2));
+    const plain = (await detect("user-unit-plain.pdf", source)).result.structuredContent;
+    const scaled = (await detect("user-unit-2.pdf", await doc.save())).result.structuredContent;
+    const key = box => [box.page, box.kind, box.x.toFixed(1), box.y.toFixed(1), box.width.toFixed(1), box.height.toFixed(1)].join(",");
+    expect(scaled.boxes.map(key)).toEqual(plain.boxes.map(key));
+  }, 60_000);
+
+  it("reads from first_page", async () => {
+    const source = await fs.readFile(path.join(REPO_ROOT, "test/fixtures/eval/flat-forms/forms/us-irs-1040se-1996.pdf"));
+    const file = path.join(directory, "first-page.pdf");
+    await fs.writeFile(file, source);
+    const result = await client.callTool({ name: "detect_form_boxes", arguments: { pdf_path: file, first_page: 2, max_pages: 1 } });
+    expect(result.isError, text(result)).toBeFalsy();
+    expect(result.structuredContent).toMatchObject({ first_page: 2, last_page_read: 2, pages_read: 1, stopped: "none" });
+    expect(new Set(result.structuredContent.boxes.map(box => box.page))).toEqual(new Set([2]));
+  }, 60_000);
+
+  it("answers on a long dense document at the default page limit, saying where it stopped if it did", async () => {
+    // Ten pages of 6,000 small boxes and 12,000 short rules each: more than a
+    // page reads, so each page is cut at the evidence limits.
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    for (let pageIndex = 0; pageIndex < 10; pageIndex += 1) {
+      const page = doc.addPage([612, 792]);
+      page.drawText("Name:", { x: 10, y: 780, size: 8, font });
+      for (let index = 0; index < 6000; index += 1) {
+        page.drawRectangle({ x: 10 + (index % 80) * 7, y: 20 + Math.floor(index / 80) * 9, width: 5, height: 5, borderColor: rgb(0, 0, 0), borderWidth: 0.2 });
+      }
+      for (let index = 0; index < 12000; index += 1) {
+        page.drawLine({ start: { x: 5 + (index % 120) * 5, y: 5 + Math.floor(index / 120) * 7.5 }, end: { x: 8 + (index % 120) * 5, y: 5 + Math.floor(index / 120) * 7.5 }, thickness: 0.2 });
+      }
+    }
+    const file = path.join(directory, "dense-ten.pdf");
+    await fs.writeFile(file, await doc.save({ useObjectStreams: false }));
+    const result = await client.callTool({ name: "detect_form_boxes", arguments: { pdf_path: file } });
+    expect(result.isError, text(result)).toBeFalsy();
+    const content = result.structuredContent;
+    expect(content.pages_read).toBeGreaterThanOrEqual(1);
+    if (content.stopped === "none") expect(content.pages_read).toBe(10);
+    else expect(text(result)).toContain(`first_page ${content.last_page_read + 1}`);
+    expect(content.boxes.length).toBeLessThanOrEqual(50_000);
+  }, 120_000);
 });

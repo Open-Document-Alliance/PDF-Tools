@@ -5,7 +5,7 @@
     "name": "pdf-tools",
     "version": "0.17.1"
   },
-  "tools_sha256": "b36ab03008e0e2b0c44dd9f0c9567e020b97fdbcba46a8ce52e6767c22d0dee8",
+  "tools_sha256": "3d4b83e07abcf7fd608c2f75e5940e5e22667362d9ed915728a8a442bc0ca71d",
   "tools": [
     {
       "name": "add_signature_field",
@@ -715,11 +715,16 @@
             "type": "string",
             "description": "Path to the PDF file"
           },
+          "first_page": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Page to start reading at (default 1)"
+          },
           "max_pages": {
             "type": "integer",
             "minimum": 1,
             "maximum": 20,
-            "description": "Pages to read from the start (default 10, at most 20)"
+            "description": "Pages to read from first_page (default 10, at most 20)"
           }
         },
         "required": [

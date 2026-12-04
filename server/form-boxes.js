@@ -241,7 +241,7 @@ function cleanLabel(value) {
 // dot or a symbol does not.
 const WORDY = /[\p{L}\p{N}]/u;
 
-function labelFor(box, text, { line = false } = {}) {
+function labelFor(box, text, { line = false, leftOnly = false } = {}) {
   const middle = box.y + box.height / 2;
   const onBand = item => item.y <= middle + 2 && item.y + item.height >= middle - 2 - (line ? box.height / 2 : 0);
   const left = text
@@ -264,6 +264,7 @@ function labelFor(box, text, { line = false } = {}) {
     }
     return cleanLabel(phrase.map(item => item.text).join(" "));
   }
+  if (leftOnly) return "";
   const above = text
     .filter(item => WORDY.test(item.text) && item.y + item.height <= box.y + 2 && box.y - (item.y + item.height) <= 16
       && overlapX(item, box) > 0)
@@ -835,8 +836,10 @@ function readTables(answerCells, rules, words) {
     let current = entry.frame;
     let stacked = 1;
     for (let guard = 0; guard < 200; guard += 1) {
-      const above = near(current).find(other => other !== entry && touchesBelow(other.frame, current) && under(other.frame, current)
-        && (other.header || (other.label === null && sameColumn(other.frame, current))));
+      // A header spans its column; a cell above in the same column may be
+      // narrower than this one (a row marker at its open end).
+      const above = near(current).find(other => other !== entry && touchesBelow(other.frame, current)
+        && ((other.header && under(other.frame, current)) || (other.label === null && sameColumn(other.frame, current))));
       if (!above) break;
       if (above.header) names.unshift(above.label);
       else stacked += 1;
@@ -867,7 +870,7 @@ function readTables(answerCells, rules, words) {
       if (!before) break;
       first = before.frame;
     }
-    const row = labelFor(first, words);
+    const row = labelFor(first, words, { leftOnly: true });
     if (row) rowLabels.set(entry.cell, row);
   }
   return { headerLabels, rowLabels };
