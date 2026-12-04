@@ -33,7 +33,7 @@ const textFixture = path.join(fixtureDirectory, "synthetic-text-two-page.pdf");
 const rasterFixture = path.join(fixtureDirectory, "synthetic-raster-only.pdf");
 const mutationDirectory = path.join(fixtureDirectory, "mutation-output");
 const toolNames = [];
-const EXPECTED_TOOL_CONTRACT_SHA256 = "8d372dc3c399b5afc6712ab6daab87c7392a460fd8b00e6adac066a8716d41d8";
+const EXPECTED_TOOL_CONTRACT_SHA256 = "26281b1ca526ef9c25153568d8a9b13161edb5dfc9225ecbd3d7d4ce4ec4ea84";
 const ACCESSIBILITY_CONCLUSION_KEYS = Object.freeze([
   "certification",
   "document_accessibility",

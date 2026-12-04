@@ -672,6 +672,7 @@ import {
   FLAT_FORM_MAX_FONT_SIZE,
   FLAT_FORM_MAX_ITEMS,
   FLAT_FORM_MAX_TEXT_LENGTH,
+  FLAT_FORM_MAX_TOTAL_TEXT,
   FLAT_FORM_MIN_FONT_SIZE,
   normalizeFlatFormItems,
 } from "./flat-form.js";
@@ -5068,7 +5069,7 @@ async function listTools(request) {
               type: "array",
               minItems: 1,
               maxItems: FLAT_FORM_MAX_ITEMS,
-              description: `What to place, 1 to ${FLAT_FORM_MAX_ITEMS} items. Each has a kind and a box (page, x, y, width, height).`,
+              description: `What to place, 1 to ${FLAT_FORM_MAX_ITEMS} items with at most ${FLAT_FORM_MAX_TOTAL_TEXT} characters of text in all (split a longer fill into several calls). Each has a kind and a box (page, x, y, width, height).`,
               items: {
                 type: "object",
                 properties: {

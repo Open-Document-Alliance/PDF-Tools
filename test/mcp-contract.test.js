@@ -298,7 +298,10 @@ const EXAMPLE_PDF = path.join(REPO_ROOT, "example-fw9.pdf");
 // refused, baseline wording, and each placed item reports a text preview with
 // its character count. Other tools unchanged.
 // Replaces 1102e06b253d636337d2a86696c3597fd34886203088ae90a3b41a3090adf316.
-const TOOL_CONTRACT_SHA256 = "8d372dc3c399b5afc6712ab6daab87c7392a460fd8b00e6adac066a8716d41d8";
+// 2026-12-04: fill_flat_form's items description states the per-call text
+// limit (60,000 characters in all). Other tools unchanged.
+// Replaces 8d372dc3c399b5afc6712ab6daab87c7392a460fd8b00e6adac066a8716d41d8.
+const TOOL_CONTRACT_SHA256 = "26281b1ca526ef9c25153568d8a9b13161edb5dfc9225ecbd3d7d4ce4ec4ea84";
 
 const CLOSED_READ = Object.freeze({
   readOnlyHint: true,

@@ -185,7 +185,7 @@ describe("fill_flat_form refusals", () => {
   it("refuses a box off the page, text that cannot fit, and a character the font lacks, naming the item", async () => {
     expect((await refusal([{ kind: "text", ...box, x: 500, value: "x" }])).message).toMatch(/items\[0\]: the box falls outside page 1/);
     expect((await refusal([{ kind: "text", ...box, page: 2, value: "x" }])).message).toMatch(/page 2 does not exist/);
-    expect((await refusal([{ kind: "text", ...box, width: 20, height: 7, value: "Far too long for this" }])).message)
+    expect((await refusal([{ kind: "text", ...box, width: 20, height: 10, value: "Far too long for this" }])).message)
       .toMatch(/does not fit the box's width even at 6 pt; use fit "wrap"/);
     expect((await refusal([{ kind: "text", ...box, value: "Too big", font_size: 30, fit: "none" }])).message)
       .toMatch(/taller than the box at the requested size/);
@@ -223,20 +223,26 @@ describe("fill_flat_form review fixes", () => {
     return embedFlatFormFont(doc, await loadFlatFormFontBytes());
   }
 
-  it("lays out 300 wrapped items of 1,000 characters well inside the worker's time", async () => {
+  it("lays out the slowest call it accepts well inside the worker's time, and refuses more text than that", async () => {
     const doc = await PDFDocument.create();
     doc.addPage(PAGE);
     const embedded = await embedFlatFormFont(doc, await loadFlatFormFontBytes());
-    const paragraph = "Ünïcödé text that has to wrap across many lines in a large box, ".repeat(16).slice(0, 1000);
-    const items = normalizeFlatFormItems(Array.from({ length: 300 }, () => ({
-      kind: "text", page: 1, x: 20, y: 20, width: 560, height: 740, fit: "wrap", value: paragraph,
-    })));
+    // Unbroken random letters that must wrap by character and shrink: the
+    // costliest shape per character.
+    const letters = "abcdefghijklmnopqrstuvwxyzĂẶỊỖбΩ";
+    let seed = 7;
+    const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const word = () => Array.from({ length: 1000 }, () => letters[Math.floor(random() * letters.length)]).join("");
+    const raw = Array.from({ length: 60 }, () => ({ kind: "text", page: 1, x: 10, y: 10, width: 590, height: 140, fit: "wrap", value: word() }));
+    const items = normalizeFlatFormItems(raw);
     const started = performance.now();
     const placed = await drawFlatFormItems(doc, items, { font: embedded });
-    expect(performance.now() - started).toBeLessThan(10_000);
-    expect(placed).toHaveLength(300);
-    expect(placed[0].lines).toBeGreaterThan(5);
-  }, 20_000);
+    expect(performance.now() - started).toBeLessThan(6000);
+    expect(placed).toHaveLength(60);
+    expect(placed[0]).toMatchObject({ fit: "shrunk", characters: 1000 });
+    expect(() => normalizeFlatFormItems([...raw, { ...raw[0], value: "x" }]))
+      .toThrow(/carry 60001 characters of text in all; one call places at most 60000/);
+  }, 30_000);
 
   it("refuses a box outside the page's CropBox, which would not show", async () => {
     const cropped = { cropBox: [50, 50, 500, 700] };
@@ -288,5 +294,25 @@ describe("fill_flat_form review fixes", () => {
     const [item] = normalizeFlatFormItems([{ kind: "text", ...box, value: "x\u0301yz", comb: 3 }]);
     expect(item.comb).toBe(3);
     expect(() => normalizeFlatFormItems([{ kind: "text", ...box, value: "x\u0301yz", comb: 2 }])).toThrow(/3 characters for 2 cells/);
+  });
+
+  it("keeps text, descenders included, inside its box unless it sits on an answer line", async () => {
+    const fontkitModule = await import("@pdf-lib/fontkit");
+    const metrics = fontkitModule.default.create(await loadFlatFormFontBytes());
+    const descent = -metrics.descent / metrics.unitsPerEm;
+    for (const valign of ["middle", "top", "bottom"]) {
+      const { placed, bytes } = await fill([{ kind: "text", page: 1, x: 100, y: 100, width: 300, height: 12, value: "Jgpqy Hamburg", font_size: 12, valign }]);
+      const [item] = await textItems(bytes);
+      const boxBottom = 792 - 112;
+      expect(item.baseline - descent * placed[0].font_size, valign).toBeGreaterThanOrEqual(boxBottom - 0.01);
+      expect(placed[0].font_size, valign).toBeLessThan(12);
+    }
+  });
+
+  it("cuts the preview between whole characters, and refuses a soft hyphen", async () => {
+    const value = `${"a".repeat(116)}x\u0301yz${"b".repeat(10)}`;
+    const { placed } = await fill([{ kind: "text", page: 1, x: 20, y: 20, width: 560, height: 200, fit: "wrap", value }]);
+    expect(placed[0].text).toBe(`${"a".repeat(116)}x\u0301...`);
+    expect(() => normalizeFlatFormItems([{ kind: "text", ...box, value: "co\u00ADoperate" }])).toThrow(/invisible formatting character/);
   });
 });

@@ -5,7 +5,7 @@
     "name": "pdf-tools",
     "version": "0.17.0"
   },
-  "tools_sha256": "f2f1081aeb9f6c0ade541a71cb6f7071cc0582d8e9b70055810a819df1ef8649",
+  "tools_sha256": "5178b95714e125a734746a0f7b784a0f243b17f2ae63be5df09211a1f372c0e8",
   "tools": [
     {
       "name": "add_signature_field",
@@ -882,7 +882,7 @@
             "type": "array",
             "minItems": 1,
             "maxItems": 300,
-            "description": "What to place, 1 to 300 items. Each has a kind and a box (page, x, y, width, height).",
+            "description": "What to place, 1 to 300 items with at most 60000 characters of text in all (split a longer fill into several calls). Each has a kind and a box (page, x, y, width, height).",
             "items": {
               "type": "object",
               "properties": {
