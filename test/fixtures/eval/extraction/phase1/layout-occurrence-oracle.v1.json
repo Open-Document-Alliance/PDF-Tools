@@ -55,8 +55,8 @@
     {
       "role": "layout_extraction_module",
       "path": "server/layout-extraction.js",
-      "bytes": 278413,
-      "sha256": "63342df18a4ef5f675230ae550ae6a462dcd170ea2d2e22fe43e32921ca167be"
+      "bytes": 278620,
+      "sha256": "9922f39c9a3f0ba420494b8939b7d322101da4ec932b49f4e1b9aa8fdeb845e7"
     },
     {
       "role": "type3_cm_reference_module",
@@ -131,7 +131,7 @@
       "sha256": "ef40501b2afbe4cd2adfa80480344783bbec1a00e8e9850086a5d044231d1f53"
     }
   ],
-  "validator_source_set_sha256": "76955ba0159c719679cf343a9a29915c04b0a1ea06a5b29064219d316eefc150",
+  "validator_source_set_sha256": "ad46862e43d65052f0512b0323b2ba1323d935fcf3d74b546755c1f4a04ad280",
   "pdfjs_version": "5.4.624",
   "generation_contract": {
     "source_path": "source.pdf",

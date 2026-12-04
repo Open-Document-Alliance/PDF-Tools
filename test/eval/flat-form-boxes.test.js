@@ -1,7 +1,8 @@
 // detect_form_boxes measured on a fixed set of public flat forms with
-// hand-annotated answer boxes (test/fixtures/eval/flat-forms). Six forms were
-// used to tune the detector; four were held out and must stay held out: never
-// tune against them. A drop below the recorded figures fails here.
+// hand-annotated answer boxes (test/fixtures/eval/flat-forms). Eleven forms
+// were used to tune the detector; the held-out sets (the original four, and
+// three picked before the table work) must stay held out: never tune against
+// them. A drop below the recorded figures fails here.
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -37,7 +38,7 @@ describe("detect_form_boxes on the public flat-form set", () => {
       });
       results.set(form.file, result);
     }
-  }, 240_000);
+  }, 480_000);
 
   afterAll(async () => {
     await client?.close();
@@ -67,7 +68,7 @@ describe("detect_form_boxes on the public flat-form set", () => {
     return precisionRecall(scored);
   }
 
-  it.each(["tuning", "held_out"])("stays at or above its recorded floor on the %s forms", async set => {
+  it.each(Object.keys(manifest.floors))("stays at or above its recorded floor on the %s forms", async set => {
     const measured = await score(set);
     const floor = manifest.floors[set];
     expect(measured.precision, `${set} precision ${measured.precision.toFixed(3)}`).toBeGreaterThanOrEqual(floor.precision);
