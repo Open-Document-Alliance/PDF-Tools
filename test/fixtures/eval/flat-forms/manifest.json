@@ -3,25 +3,38 @@
  "annotation": "Annotated by eye from rendered pages by agents following ANNOTATION.md (no detector involved), edges snapped to the printed rules and boxes; each annotation was checked against overlays of the boxes on the page. Not yet spot-checked by a person.",
  "matching": "test/eval/flat-form-scoring.js: same kind (combs with the same cell count) and same page, then IoU >= 0.5, or answer line to answer line with spans overlapping >= 70% and bottom edges within 4 pt, or checkbox centres within half the box side. Boxes found on pages with nothing to fill (truth pages_without_answers) count against precision; pages beyond the annotation protocol's two-page cap are not scored.",
  "measured": {
+  "at": "2026-12-04",
   "tuning": {
-   "precision": 0.827,
-   "recall": 0.893
+   "precision": 0.828,
+   "recall": 0.85,
+   "forms": 11
   },
   "held_out": {
-   "precision": 0.721,
-   "recall": 0.65
+   "precision": 0.757,
+   "recall": 0.66,
+   "forms": 4,
+   "note": "The original four; never tuned on, but their numbers had been seen."
   },
-  "at": "2026-12-04",
-  "earlier": "Before kind, comb cells and no-fill pages were scored, the same detector measured tuning 0.885/0.906 and held out 0.808/0.729."
+  "held_out_2026_12": {
+   "precision": 0.825,
+   "recall": 0.802,
+   "forms": 3,
+   "note": "First and only measurement, after the table work was frozen (f221cfe8). The previous detector (c2591134) scored 0.495/0.563 on the same forms."
+  },
+  "earlier": "Before the table work (c2591134): tuning six 0.827/0.893, held out four 0.721/0.650."
  },
  "floors": {
   "tuning": {
-   "precision": 0.797,
-   "recall": 0.863
+   "precision": 0.798,
+   "recall": 0.82
   },
   "held_out": {
    "precision": 0.691,
    "recall": 0.62
+  },
+  "held_out_2026_12": {
+   "precision": 0.795,
+   "recall": 0.772
   }
  },
  "second_annotation": {
@@ -29,7 +42,9 @@
    "us-irs-w4-1996.json",
    "us-fec-form1.json",
    "us-irs-940pr-1996-es.json",
-   "uk-hmrc-nrly-cont.json"
+   "uk-hmrc-nrly-cont.json",
+   "us-irs-4562-1996.json",
+   "uk-ho-flrp-2026.json"
   ],
   "min_f1": 0.9,
   "note": "Second agents with no access to the first annotations re-annotated two tuning-set-adjacent forms (W-4, FEC Form 1) and the two weakest held-out forms (940-PR, NRLY) under the same protocol (truth-second/). Agreement under the eval's own matching (kind and comb cells must agree): W-4 1.000, FEC Form 1 1.000, NRLY 1.000, 940-PR 0.969 (the second annotator added four unruled header fields and split one answer line). Agent against agent, not a person."
@@ -166,6 +181,111 @@
    "truth": "us-usfs-of301-volunteer-app.json"
   },
   {
+   "file": "us-irs-4562-1996.pdf",
+   "set": "held_out_2026_12",
+   "pages": 2,
+   "sha256": "c50c69d001b1d240e65c242b27cdaeabe470b25f9cf05b52f201a519762075df",
+   "issuer": "Internal Revenue Service",
+   "title": "Form 4562 (1996)",
+   "source_url": "https://www.irs.gov/pub/irs-prior/f4562--1996.pdf",
+   "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
+   "licence": "US federal government work, public domain (17 U.S.C. 105)",
+   "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
+   "truth": "us-irs-4562-1996.json"
+  },
+  {
+   "file": "us-irs-1040sd-1996.pdf",
+   "set": "held_out_2026_12",
+   "pages": 2,
+   "sha256": "f14e4d006f4db6e16b872572938efcb3f10f57659fe8abe39c7cb52984ae7633",
+   "issuer": "Internal Revenue Service",
+   "title": "Schedule D (Form 1040) (1996)",
+   "source_url": "https://www.irs.gov/pub/irs-prior/f1040sd--1996.pdf",
+   "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
+   "licence": "US federal government work, public domain (17 U.S.C. 105)",
+   "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
+   "truth": "us-irs-1040sd-1996.json"
+  },
+  {
+   "file": "uk-ho-ukf-2026.pdf",
+   "set": "held_out_2026_12",
+   "pages": 6,
+   "sha256": "4a6242b8dc19585515b3444df66a3b1917fdb2d3d76b223e3e3774d8abcc3519",
+   "issuer": "Home Office (UK Visas and Immigration)",
+   "title": "Form UKF application form (version 02/26)",
+   "source_url": "https://assets.publishing.service.gov.uk/media/6996ed7c339ee33f3ad0b919/form-ukf-02-26.pdf",
+   "landing_url": "https://www.gov.uk/government/publications/application-to-register-as-a-british-citizen-form-ukf",
+   "licence": "Open Government Licence v3.0, Crown copyright",
+   "licence_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+   "truth": "uk-ho-ukf-2026.json"
+  },
+  {
+   "file": "us-irs-1116-1996.pdf",
+   "set": "tuning",
+   "pages": 2,
+   "sha256": "08aa8a2cd87c2c6e5e7a03133bb63d77bc7860039ece19b10fd94dad33551b2d",
+   "issuer": "Internal Revenue Service",
+   "title": "Form 1116 (1996)",
+   "source_url": "https://www.irs.gov/pub/irs-prior/f1116--1996.pdf",
+   "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
+   "licence": "US federal government work, public domain (17 U.S.C. 105)",
+   "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
+   "truth": "us-irs-1116-1996.json"
+  },
+  {
+   "file": "us-irs-1040se-1996.pdf",
+   "set": "tuning",
+   "pages": 2,
+   "sha256": "73bdc2985839016bb9ff1c843e1f6cac08ed8b902e6e04767243b186ad9cae5f",
+   "issuer": "Internal Revenue Service",
+   "title": "Schedule E (Form 1040) (1996)",
+   "source_url": "https://www.irs.gov/pub/irs-prior/f1040se--1996.pdf",
+   "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
+   "licence": "US federal government work, public domain (17 U.S.C. 105)",
+   "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
+   "truth": "us-irs-1040se-1996.json"
+  },
+  {
+   "file": "us-irs-4797-1996.pdf",
+   "set": "tuning",
+   "pages": 2,
+   "sha256": "454fdeac538ed10859a56a129ab4aca2dc5aec155a45874acd3622720e6440d0",
+   "issuer": "Internal Revenue Service",
+   "title": "Form 4797 (1996)",
+   "source_url": "https://www.irs.gov/pub/irs-prior/f4797--1996.pdf",
+   "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
+   "licence": "US federal government work, public domain (17 U.S.C. 105)",
+   "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
+   "truth": "us-irs-4797-1996.json"
+  },
+  {
+   "file": "uk-ho-flrp-2026.pdf",
+   "set": "tuning",
+   "pages": 6,
+   "sha256": "2b3e5659258e315ef733c69da6b44be446d31782d3828ec718059bb5bf19f649",
+   "issuer": "Home Office (UK Visas and Immigration)",
+   "title": "Form FLR(P) application form (version 02/2026)",
+   "source_url": "https://assets.publishing.service.gov.uk/media/699831f9b33a4db7ff889ea3/FLR_P__02-26.pdf",
+   "landing_url": "https://www.gov.uk/government/publications/application-to-extend-stay-in-uk-as-child-of-a-refugee",
+   "licence": "Open Government Licence v3.0, Crown copyright",
+   "licence_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+   "truth": "uk-ho-flrp-2026.json"
+  },
+  {
+   "file": "uk-gro-form16-2026.pdf",
+   "set": "tuning",
+   "pages": 2,
+   "sha256": "f717086c0fc9d782c2b14fa434e8df5c7687dcf739452afa4c5e357984bf3474",
+   "issuer": "General Register Office (HM Passport Office)",
+   "title": "Form 16: statutory declaration of acknowledgement of parentage",
+   "source_url": "https://assets.publishing.service.gov.uk/media/6ad885036ac759576e3bd352/Form_16_English.pdf",
+   "landing_url": "https://www.gov.uk/government/publications/statutory-declaration-of-acknowledgement-of-parentage-form",
+   "licence": "Open Government Licence v3.0, Crown copyright",
+   "licence_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+   "truth": "uk-gro-form16-2026.json",
+   "added": "2026-12-04, during development, as a fifth tuning form: none of the other tuning forms prints dotted answer lines. Tuning only."
+  },
+  {
    "file": "us-irs-1040a-1990-SCANNED.pdf",
    "set": "scanned",
    "pages": 2,
@@ -179,197 +299,54 @@
   }
  ],
  "confidence_by_evidence": {
-  "note": "Precision of each kind of evidence, matched / found. The tool's confidence is the tuning column, smoothed (matched + 1) / (found + 2) and capped at 0.95; the held-out column is a check on it, never used to set it.",
+  "note": "Precision of each kind of evidence, matched / found. The tool's confidence is the tuning column, smoothed (matched + 1) / (found + 2) and capped at 0.95; the held-out columns are a check on it, never used to set it.",
   "tuning": {
-   "ruled_cells (labelled)": "73/74",
-   "ruled_cells (unlabelled)": "19/19",
-   "ruled_square (labelled)": "12/12",
-   "ruled_square (unlabelled)": "2/3",
+   "table_cell (labelled)": "352/385",
+   "ruled_cells (labelled)": "105/106",
+   "ruled_cells (unlabelled)": "29/31",
+   "ruled_square (labelled)": "37/39",
+   "ruled_square (unlabelled)": "2/4",
    "checkbox_glyph (labelled)": "81/81",
-   "ruled_cell (labelled)": "11/15",
-   "ruled_cell (unlabelled)": "5/6",
-   "ruled_cell_with_label": "54/87",
+   "ruled_cell (labelled)": "44/63",
+   "ruled_cell (unlabelled)": "25/43",
+   "ruled_cell_with_label": "69/117",
    "underscores (labelled)": "11/19",
    "underscores (unlabelled)": "3/3",
-   "answer_line (labelled)": "72/95",
-   "answer_line (unlabelled)": "0/1"
+   "dotted (labelled)": "15/17",
+   "dotted (unlabelled)": "1/1",
+   "answer_line (labelled)": "78/117",
+   "answer_line (unlabelled)": "1/4"
   },
   "held_out": {
-   "ruled_cells (labelled)": "11/12",
+   "table_cell (labelled)": "22/22",
+   "ruled_cell (labelled)": "14/15",
+   "ruled_cell (unlabelled)": "27/27",
    "ruled_square (labelled)": "113/114",
-   "ruled_cell (labelled)": "30/32",
-   "ruled_cell (unlabelled)": "29/29",
-   "ruled_cell_with_label": "12/33",
-   "answer_line (labelled)": "4/39",
-   "answer_line (unlabelled)": "0/17"
+   "ruled_cell_with_label": "12/27",
+   "ruled_cells (labelled)": "11/12",
+   "answer_line (labelled)": "3/32",
+   "answer_line (unlabelled)": "0/17",
+   "unruled_space (labelled)": "0/1"
+  },
+  "held_out_2026_12": {
+   "table_cell (labelled)": "295/330",
+   "ruled_cell (labelled)": "52/69",
+   "ruled_cell (unlabelled)": "16/23",
+   "ruled_cell_with_label": "8/13",
+   "ruled_square (labelled)": "5/5",
+   "ruled_cells (labelled)": "20/22",
+   "ruled_cells (unlabelled)": "24/27",
+   "answer_line (labelled)": "0/18",
+   "answer_line (unlabelled)": "0/1",
+   "unruled_space (labelled)": "0/1"
   }
  },
- "selected_2026_12_04": {
-  "status": "frozen 2026-12-04 before any detector change or detector run on these files; truth annotated blind under ANNOTATION.md on the pages named in annotate_pages. Held-out forms stay out of the scored set until the follow-up's single held-out measurement.",
-  "purpose": "Table-heavy and dense pages for the follow-up on table headers, first-column cells, date kind from a column header, dotted and unruled answer spaces, and the evidence cap.",
+ "selection_2026_12_04": {
   "draw": "Pool of seven table-heavy IRS 1996 forms (1040 Schedule D and E, 1116, 2106, 2441, 4562, 4797), ordered by sha256('flat-form table follow-up held-out draw 2026-12-04' + name): first two held out, next three tuning, last two (2441, 2106) kept unused in reserve for a later held-out set. The two UK forms were assigned one each, held out and tuning; their two pages with the most printed paths are annotated.",
   "reserve": [
    "f2441--1996",
    "f2106--1996"
   ],
-  "forms": [
-   {
-    "file": "us-irs-4562-1996.pdf",
-    "set": "held_out",
-    "pages": 2,
-    "annotate_pages": [
-     1,
-     2
-    ],
-    "sha256": "c50c69d001b1d240e65c242b27cdaeabe470b25f9cf05b52f201a519762075df",
-    "issuer": "Internal Revenue Service",
-    "title": "Form 4562 (1996)",
-    "source_url": "https://www.irs.gov/pub/irs-prior/f4562--1996.pdf",
-    "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
-    "licence": "US federal government work, public domain (17 U.S.C. 105)",
-    "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
-    "truth": "us-irs-4562-1996.json"
-   },
-   {
-    "file": "us-irs-1040sd-1996.pdf",
-    "set": "held_out",
-    "pages": 2,
-    "annotate_pages": [
-     1,
-     2
-    ],
-    "sha256": "f14e4d006f4db6e16b872572938efcb3f10f57659fe8abe39c7cb52984ae7633",
-    "issuer": "Internal Revenue Service",
-    "title": "Schedule D (Form 1040) (1996)",
-    "source_url": "https://www.irs.gov/pub/irs-prior/f1040sd--1996.pdf",
-    "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
-    "licence": "US federal government work, public domain (17 U.S.C. 105)",
-    "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
-    "truth": "us-irs-1040sd-1996.json"
-   },
-   {
-    "file": "uk-ho-ukf-2026.pdf",
-    "set": "held_out",
-    "pages": 6,
-    "annotate_pages": [
-     5,
-     6
-    ],
-    "sha256": "4a6242b8dc19585515b3444df66a3b1917fdb2d3d76b223e3e3774d8abcc3519",
-    "issuer": "Home Office (UK Visas and Immigration)",
-    "title": "Form UKF application form (version 02/26)",
-    "source_url": "https://assets.publishing.service.gov.uk/media/6996ed7c339ee33f3ad0b919/form-ukf-02-26.pdf",
-    "landing_url": "https://www.gov.uk/government/publications/application-to-register-as-a-british-citizen-form-ukf",
-    "licence": "Open Government Licence v3.0, Crown copyright",
-    "licence_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
-    "truth": "uk-ho-ukf-2026.json"
-   },
-   {
-    "file": "us-irs-1116-1996.pdf",
-    "set": "tuning",
-    "pages": 2,
-    "annotate_pages": [
-     1,
-     2
-    ],
-    "sha256": "08aa8a2cd87c2c6e5e7a03133bb63d77bc7860039ece19b10fd94dad33551b2d",
-    "issuer": "Internal Revenue Service",
-    "title": "Form 1116 (1996)",
-    "source_url": "https://www.irs.gov/pub/irs-prior/f1116--1996.pdf",
-    "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
-    "licence": "US federal government work, public domain (17 U.S.C. 105)",
-    "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
-    "truth": "us-irs-1116-1996.json"
-   },
-   {
-    "file": "us-irs-1040se-1996.pdf",
-    "set": "tuning",
-    "pages": 2,
-    "annotate_pages": [
-     1,
-     2
-    ],
-    "sha256": "73bdc2985839016bb9ff1c843e1f6cac08ed8b902e6e04767243b186ad9cae5f",
-    "issuer": "Internal Revenue Service",
-    "title": "Schedule E (Form 1040) (1996)",
-    "source_url": "https://www.irs.gov/pub/irs-prior/f1040se--1996.pdf",
-    "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
-    "licence": "US federal government work, public domain (17 U.S.C. 105)",
-    "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
-    "truth": "us-irs-1040se-1996.json"
-   },
-   {
-    "file": "us-irs-4797-1996.pdf",
-    "set": "tuning",
-    "pages": 2,
-    "annotate_pages": [
-     1,
-     2
-    ],
-    "sha256": "454fdeac538ed10859a56a129ab4aca2dc5aec155a45874acd3622720e6440d0",
-    "issuer": "Internal Revenue Service",
-    "title": "Form 4797 (1996)",
-    "source_url": "https://www.irs.gov/pub/irs-prior/f4797--1996.pdf",
-    "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
-    "licence": "US federal government work, public domain (17 U.S.C. 105)",
-    "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
-    "truth": "us-irs-4797-1996.json"
-   },
-   {
-    "file": "uk-ho-flrp-2026.pdf",
-    "set": "tuning",
-    "pages": 6,
-    "annotate_pages": [
-     4,
-     6
-    ],
-    "sha256": "2b3e5659258e315ef733c69da6b44be446d31782d3828ec718059bb5bf19f649",
-    "issuer": "Home Office (UK Visas and Immigration)",
-    "title": "Form FLR(P) application form (version 02/2026)",
-    "source_url": "https://assets.publishing.service.gov.uk/media/699831f9b33a4db7ff889ea3/FLR_P__02-26.pdf",
-    "landing_url": "https://www.gov.uk/government/publications/application-to-extend-stay-in-uk-as-child-of-a-refugee",
-    "licence": "Open Government Licence v3.0, Crown copyright",
-    "licence_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
-    "truth": "uk-ho-flrp-2026.json"
-   },
-   {
-    "file": "uk-gro-form16-2026.pdf",
-    "set": "tuning",
-    "pages": 2,
-    "annotate_pages": [
-     1,
-     2
-    ],
-    "sha256": "f717086c0fc9d782c2b14fa434e8df5c7687dcf739452afa4c5e357984bf3474",
-    "issuer": "General Register Office (HM Passport Office)",
-    "title": "Form 16: statutory declaration of acknowledgement of parentage",
-    "source_url": "https://assets.publishing.service.gov.uk/media/6ad885036ac759576e3bd352/Form_16_English.pdf",
-    "landing_url": "https://www.gov.uk/government/publications/statutory-declaration-of-acknowledgement-of-parentage-form",
-    "licence": "Open Government Licence v3.0, Crown copyright",
-    "licence_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
-    "truth": "uk-gro-form16-2026.json",
-    "added": "2026-12-04, during development, as a fifth tuning form: none of the other tuning forms prints dotted answer lines. Tuning only."
-   }
-  ],
-  "second_annotation": {
-   "files": [
-    "us-irs-4562-1996.json",
-    "uk-ho-flrp-2026.json"
-   ],
-   "strict_f1": {
-    "us-irs-4562-1996.json": 1.0,
-    "uk-ho-flrp-2026.json": 1.0
-   },
-   "note": "Both annotators snapped to the same printed rules, so most coordinates coincide; labels and notes were written independently."
-  },
-  "truth_boxes": {
-   "us-irs-4562-1996.pdf": 223,
-   "us-irs-1040sd-1996.pdf": 247,
-   "uk-ho-ukf-2026.pdf": 54,
-   "us-irs-1116-1996.pdf": 115,
-   "us-irs-1040se-1996.pdf": 192,
-   "us-irs-4797-1996.pdf": 228,
-   "uk-ho-flrp-2026.pdf": 67
-  }
+  "note": "Forms added 2026-12-04 for the table follow-up. The held-out three (set held_out_2026_12) were frozen in commit 6f704383 and annotated in bb66423e before any detector change; their first and only measurement is recorded below. Form 16 was added as a fifth tuning form during development because no other tuning form prints dotted answer lines."
  }
 }

@@ -309,7 +309,10 @@ const EXAMPLE_PDF = path.join(REPO_ROOT, "example-fw9.pdf");
 // and detect_form_boxes states what its confidence measures and suggests
 // rotate. Other tools unchanged.
 // Replaces d9184c233c33a4ba5c4be92aa39b0de5982a8ee5c4eafdf28bd82f1bc18f4a3b.
-const TOOL_CONTRACT_SHA256 = "b6680c780a8246915d7cb667e9e69b20eb290cf5e80c1584c6da5d7e892b9d29";
+// 2026-12-04 (later): detect_form_boxes's confidence is now measured on
+// eleven tuning forms, with seven held out. Other tools unchanged.
+// Replaces b6680c780a8246915d7cb667e9e69b20eb290cf5e80c1584c6da5d7e892b9d29.
+const TOOL_CONTRACT_SHA256 = "996d32cb617df40900500cd588bcdb45d7086425fe81bbd32e0dd134e02b8c3d";
 
 const CLOSED_READ = Object.freeze({
   readOnlyHint: true,

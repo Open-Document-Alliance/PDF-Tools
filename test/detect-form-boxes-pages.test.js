@@ -161,11 +161,12 @@ describe("detect_form_boxes on difficult pages (stdio)", () => {
     ]);
   });
 
-  it("says when a page prints more lines and boxes than are read", async () => {
+  it("says when a page prints more lines and boxes than are read", { timeout: 60_000 }, async () => {
     const doc = await PDFDocument.create();
     const page = doc.addPage([W, H]);
-    for (let index = 0; index < 600; index += 1) {
-      page.drawRectangle({ x: 20 + (index % 30) * 19, y: 40 + Math.floor(index / 30) * 34, width: 10, height: 10, borderColor: rgb(0, 0, 0), borderWidth: 0.5 });
+    // More boxes than detection reads in a page (FORM_BOX_EVIDENCE_LIMITS).
+    for (let index = 0; index < 4200; index += 1) {
+      page.drawRectangle({ x: 20 + (index % 70) * 8, y: 40 + Math.floor(index / 70) * 11.5, width: 6, height: 6, borderColor: rgb(0, 0, 0), borderWidth: 0.3 });
     }
     const font = await doc.embedFont(StandardFonts.Helvetica);
     page.drawText("Tick each that applies", { x: 20, y: 760, size: 9, font });
