@@ -1,0 +1,1186 @@
+{
+ "file": "us-irs-1116-1996.pdf",
+ "pages_annotated": [
+  1,
+  2
+ ],
+ "pages_skipped": [],
+ "boxes": [
+  {
+   "id": "p1-01",
+   "page": 1,
+   "kind": "text",
+   "label": "Name",
+   "x": 42.0,
+   "y": 89.5,
+   "width": 331.0,
+   "height": 15.5,
+   "note": "label printed inside top-left of cell; box is area below label"
+  },
+  {
+   "id": "p1-02",
+   "page": 1,
+   "kind": "text",
+   "label": "Identifying number",
+   "x": 373.0,
+   "y": 89.5,
+   "width": 194.5,
+   "height": 15.5,
+   "note": "label printed inside top-left of cell; box is area below label"
+  },
+  {
+   "id": "p1-03",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "a Passive income",
+   "x": 50.0,
+   "y": 133.0,
+   "width": 8.0,
+   "height": 8.0
+  },
+  {
+   "id": "p1-04",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "d Shipping income",
+   "x": 187.0,
+   "y": 133.0,
+   "width": 8.0,
+   "height": 8.0
+  },
+  {
+   "id": "p1-05",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "g Lump-sum distributions",
+   "x": 367.0,
+   "y": 133.0,
+   "width": 8.0,
+   "height": 8.0
+  },
+  {
+   "id": "p1-06",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "b High withholding tax interest",
+   "x": 50.0,
+   "y": 145.0,
+   "width": 8.0,
+   "height": 8.0
+  },
+  {
+   "id": "p1-07",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "e Dividends from a DISC or former DISC",
+   "x": 187.0,
+   "y": 145.0,
+   "width": 8.0,
+   "height": 8.0
+  },
+  {
+   "id": "p1-08",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "h General limitation income",
+   "x": 367.0,
+   "y": 157.0,
+   "width": 8.0,
+   "height": 8.0
+  },
+  {
+   "id": "p1-09",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "c Financial services income",
+   "x": 50.0,
+   "y": 169.0,
+   "width": 8.0,
+   "height": 8.0
+  },
+  {
+   "id": "p1-10",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "f Certain distributions from a foreign sales corporation (FSC) or former FSC",
+   "x": 187.0,
+   "y": 169.0,
+   "width": 8.0,
+   "height": 8.0
+  },
+  {
+   "id": "p1-11",
+   "page": 1,
+   "kind": "text",
+   "label": "i Resident of (name of country)",
+   "x": 178.0,
+   "y": 189.0,
+   "width": 389.5,
+   "height": 12.0,
+   "note": "open space after label/arrow between two full-width rules"
+  },
+  {
+   "id": "p1-12",
+   "page": 1,
+   "kind": "text",
+   "label": "A / j Name of foreign country or U.S. possession",
+   "x": 258.0,
+   "y": 273.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-13",
+   "page": 1,
+   "kind": "text",
+   "label": "B / j Name of foreign country or U.S. possession",
+   "x": 330.0,
+   "y": 273.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-14",
+   "page": 1,
+   "kind": "text",
+   "label": "C / j Name of foreign country or U.S. possession",
+   "x": 402.0,
+   "y": 273.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-15",
+   "page": 1,
+   "kind": "text",
+   "label": "A / 1 Gross income",
+   "x": 258.0,
+   "y": 345.0,
+   "width": 72.0,
+   "height": 12.0,
+   "note": "white strip below the shaded block; no rule at top, top taken at bottom of shading"
+  },
+  {
+   "id": "p1-16",
+   "page": 1,
+   "kind": "text",
+   "label": "B / 1 Gross income",
+   "x": 330.0,
+   "y": 345.0,
+   "width": 72.0,
+   "height": 12.0,
+   "note": "white strip below the shaded block; no rule at top, top taken at bottom of shading"
+  },
+  {
+   "id": "p1-17",
+   "page": 1,
+   "kind": "text",
+   "label": "C / 1 Gross income",
+   "x": 402.0,
+   "y": 345.0,
+   "width": 72.0,
+   "height": 12.0,
+   "note": "white strip below the shaded block; no rule at top, top taken at bottom of shading"
+  },
+  {
+   "id": "p1-18",
+   "page": 1,
+   "kind": "text",
+   "label": "Total / 1 Gross income",
+   "x": 495.5,
+   "y": 345.0,
+   "width": 72.0,
+   "height": 12.0,
+   "note": "Total column is open white from 272.9 down; box limited to the line-1 row beside the printed '1'"
+  },
+  {
+   "id": "p1-19",
+   "page": 1,
+   "kind": "text",
+   "label": "A / 2 Expenses definitely related",
+   "x": 258.0,
+   "y": 381.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-20",
+   "page": 1,
+   "kind": "text",
+   "label": "B / 2 Expenses definitely related",
+   "x": 330.0,
+   "y": 381.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-21",
+   "page": 1,
+   "kind": "text",
+   "label": "C / 2 Expenses definitely related",
+   "x": 402.0,
+   "y": 381.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-22",
+   "page": 1,
+   "kind": "text",
+   "label": "A / 3a Certain itemized deductions or standard deduction",
+   "x": 258.0,
+   "y": 429.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-23",
+   "page": 1,
+   "kind": "text",
+   "label": "B / 3a Certain itemized deductions or standard deduction",
+   "x": 330.0,
+   "y": 429.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-24",
+   "page": 1,
+   "kind": "text",
+   "label": "C / 3a Certain itemized deductions or standard deduction",
+   "x": 402.0,
+   "y": 429.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-25",
+   "page": 1,
+   "kind": "text",
+   "label": "A / 3b Other deductions",
+   "x": 258.0,
+   "y": 453.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-26",
+   "page": 1,
+   "kind": "text",
+   "label": "B / 3b Other deductions",
+   "x": 330.0,
+   "y": 453.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-27",
+   "page": 1,
+   "kind": "text",
+   "label": "C / 3b Other deductions",
+   "x": 402.0,
+   "y": 453.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-28",
+   "page": 1,
+   "kind": "text",
+   "label": "A / 3c Add lines 3a and 3b",
+   "x": 258.0,
+   "y": 465.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-29",
+   "page": 1,
+   "kind": "text",
+   "label": "B / 3c Add lines 3a and 3b",
+   "x": 330.0,
+   "y": 465.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-30",
+   "page": 1,
+   "kind": "text",
+   "label": "C / 3c Add lines 3a and 3b",
+   "x": 402.0,
+   "y": 465.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-31",
+   "page": 1,
+   "kind": "text",
+   "label": "A / 3d Gross foreign source income",
+   "x": 258.0,
+   "y": 477.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-32",
+   "page": 1,
+   "kind": "text",
+   "label": "B / 3d Gross foreign source income",
+   "x": 330.0,
+   "y": 477.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-33",
+   "page": 1,
+   "kind": "text",
+   "label": "C / 3d Gross foreign source income",
+   "x": 402.0,
+   "y": 477.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-34",
+   "page": 1,
+   "kind": "text",
+   "label": "A / 3e Gross income from all sources",
+   "x": 258.0,
+   "y": 489.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-35",
+   "page": 1,
+   "kind": "text",
+   "label": "B / 3e Gross income from all sources",
+   "x": 330.0,
+   "y": 489.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-36",
+   "page": 1,
+   "kind": "text",
+   "label": "C / 3e Gross income from all sources",
+   "x": 402.0,
+   "y": 489.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-37",
+   "page": 1,
+   "kind": "text",
+   "label": "A / 3f Divide line 3d by line 3e",
+   "x": 258.0,
+   "y": 501.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-38",
+   "page": 1,
+   "kind": "text",
+   "label": "B / 3f Divide line 3d by line 3e",
+   "x": 330.0,
+   "y": 501.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-39",
+   "page": 1,
+   "kind": "text",
+   "label": "C / 3f Divide line 3d by line 3e",
+   "x": 402.0,
+   "y": 501.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-40",
+   "page": 1,
+   "kind": "text",
+   "label": "A / 3g Multiply line 3c by line 3f",
+   "x": 258.0,
+   "y": 513.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-41",
+   "page": 1,
+   "kind": "text",
+   "label": "B / 3g Multiply line 3c by line 3f",
+   "x": 330.0,
+   "y": 513.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-42",
+   "page": 1,
+   "kind": "text",
+   "label": "C / 3g Multiply line 3c by line 3f",
+   "x": 402.0,
+   "y": 513.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-43",
+   "page": 1,
+   "kind": "text",
+   "label": "A / 4a Home mortgage interest",
+   "x": 258.0,
+   "y": 549.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-44",
+   "page": 1,
+   "kind": "text",
+   "label": "B / 4a Home mortgage interest",
+   "x": 330.0,
+   "y": 549.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-45",
+   "page": 1,
+   "kind": "text",
+   "label": "C / 4a Home mortgage interest",
+   "x": 402.0,
+   "y": 549.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-46",
+   "page": 1,
+   "kind": "text",
+   "label": "A / 4b Other interest expense",
+   "x": 258.0,
+   "y": 573.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-47",
+   "page": 1,
+   "kind": "text",
+   "label": "B / 4b Other interest expense",
+   "x": 330.0,
+   "y": 573.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-48",
+   "page": 1,
+   "kind": "text",
+   "label": "C / 4b Other interest expense",
+   "x": 402.0,
+   "y": 573.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-49",
+   "page": 1,
+   "kind": "text",
+   "label": "A / 5 Losses from foreign sources",
+   "x": 258.0,
+   "y": 585.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-50",
+   "page": 1,
+   "kind": "text",
+   "label": "B / 5 Losses from foreign sources",
+   "x": 330.0,
+   "y": 585.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-51",
+   "page": 1,
+   "kind": "text",
+   "label": "C / 5 Losses from foreign sources",
+   "x": 402.0,
+   "y": 585.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-52",
+   "page": 1,
+   "kind": "text",
+   "label": "A / 6 Add lines 2, 3g, 4a, 4b, and 5",
+   "x": 258.0,
+   "y": 597.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-53",
+   "page": 1,
+   "kind": "text",
+   "label": "B / 6 Add lines 2, 3g, 4a, 4b, and 5",
+   "x": 330.0,
+   "y": 597.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-54",
+   "page": 1,
+   "kind": "text",
+   "label": "C / 6 Add lines 2, 3g, 4a, 4b, and 5",
+   "x": 402.0,
+   "y": 597.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-55",
+   "page": 1,
+   "kind": "text",
+   "label": "Total / 6 Add lines 2, 3g, 4a, 4b, and 5",
+   "x": 495.5,
+   "y": 597.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-56",
+   "page": 1,
+   "kind": "text",
+   "label": "1 See page 5 of the instructions (description)",
+   "x": 188.0,
+   "y": 321.0,
+   "width": 59.0,
+   "height": 12.0,
+   "line": true,
+   "note": "dashed rule after 'See page 5 of the instructions:'; judged a write-in line for describing the income, not a dot leader"
+  },
+  {
+   "id": "p1-57",
+   "page": 1,
+   "kind": "text",
+   "label": "1 (description, second line)",
+   "x": 66.0,
+   "y": 333.0,
+   "width": 181.0,
+   "height": 12.0,
+   "line": true,
+   "note": "second dashed rule under line 1 label; judged a write-in line"
+  },
+  {
+   "id": "p1-58",
+   "page": 1,
+   "kind": "text",
+   "label": "Total / 7 Subtract line 6 from line 1",
+   "x": 495.5,
+   "y": 609.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-59",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "(k) Paid",
+   "x": 70.5,
+   "y": 657.5,
+   "width": 7.0,
+   "height": 7.0
+  },
+  {
+   "id": "p1-60",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "(l) Accrued",
+   "x": 70.5,
+   "y": 666.0,
+   "width": 7.0,
+   "height": 7.0
+  },
+  {
+   "id": "p1-61",
+   "page": 1,
+   "kind": "date",
+   "label": "(m) Date paid or accrued / A",
+   "x": 56.5,
+   "y": 693.0,
+   "width": 79.0,
+   "height": 12.0,
+   "note": "no printed rule between header and row A; top set 12 pt above the 704.9 rule (rows are 12 pt)"
+  },
+  {
+   "id": "p1-62",
+   "page": 1,
+   "kind": "text",
+   "label": "(n) Dividends (foreign currency) / A",
+   "x": 135.5,
+   "y": 693.0,
+   "width": 43.0,
+   "height": 12.0,
+   "note": "no printed rule between header and row A; top set 12 pt above the 704.9 rule (rows are 12 pt)"
+  },
+  {
+   "id": "p1-63",
+   "page": 1,
+   "kind": "text",
+   "label": "(o) Rents and royalties (foreign currency) / A",
+   "x": 178.5,
+   "y": 693.0,
+   "width": 50.5,
+   "height": 12.0,
+   "note": "no printed rule between header and row A; top set 12 pt above the 704.9 rule (rows are 12 pt)"
+  },
+  {
+   "id": "p1-64",
+   "page": 1,
+   "kind": "text",
+   "label": "(p) Interest (foreign currency) / A",
+   "x": 229.0,
+   "y": 693.0,
+   "width": 43.0,
+   "height": 12.0,
+   "note": "no printed rule between header and row A; top set 12 pt above the 704.9 rule (rows are 12 pt)"
+  },
+  {
+   "id": "p1-65",
+   "page": 1,
+   "kind": "text",
+   "label": "(q) Other foreign taxes paid or accrued (foreign currency) / A",
+   "x": 272.5,
+   "y": 693.0,
+   "width": 43.0,
+   "height": 12.0,
+   "note": "no printed rule between header and row A; top set 12 pt above the 704.9 rule (rows are 12 pt)"
+  },
+  {
+   "id": "p1-66",
+   "page": 1,
+   "kind": "text",
+   "label": "(r) Dividends (U.S. dollars) / A",
+   "x": 315.5,
+   "y": 693.0,
+   "width": 50.5,
+   "height": 12.0,
+   "note": "no printed rule between header and row A; top set 12 pt above the 704.9 rule (rows are 12 pt)"
+  },
+  {
+   "id": "p1-67",
+   "page": 1,
+   "kind": "text",
+   "label": "(s) Rents and royalties (U.S. dollars) / A",
+   "x": 366.0,
+   "y": 693.0,
+   "width": 43.0,
+   "height": 12.0,
+   "note": "no printed rule between header and row A; top set 12 pt above the 704.9 rule (rows are 12 pt)"
+  },
+  {
+   "id": "p1-68",
+   "page": 1,
+   "kind": "text",
+   "label": "(t) Interest (U.S. dollars) / A",
+   "x": 409.0,
+   "y": 693.0,
+   "width": 36.0,
+   "height": 12.0,
+   "note": "no printed rule between header and row A; top set 12 pt above the 704.9 rule (rows are 12 pt)"
+  },
+  {
+   "id": "p1-69",
+   "page": 1,
+   "kind": "text",
+   "label": "(u) Other foreign taxes paid or accrued (U.S. dollars) / A",
+   "x": 445.0,
+   "y": 693.0,
+   "width": 50.5,
+   "height": 12.0,
+   "note": "no printed rule between header and row A; top set 12 pt above the 704.9 rule (rows are 12 pt)"
+  },
+  {
+   "id": "p1-70",
+   "page": 1,
+   "kind": "text",
+   "label": "(v) Total foreign taxes paid or accrued / A",
+   "x": 495.5,
+   "y": 693.0,
+   "width": 72.0,
+   "height": 12.0,
+   "note": "no printed rule between header and row A; top set 12 pt above the 704.9 rule (rows are 12 pt)"
+  },
+  {
+   "id": "p1-71",
+   "page": 1,
+   "kind": "date",
+   "label": "(m) Date paid or accrued / B",
+   "x": 56.5,
+   "y": 705.0,
+   "width": 79.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-72",
+   "page": 1,
+   "kind": "text",
+   "label": "(n) Dividends (foreign currency) / B",
+   "x": 135.5,
+   "y": 705.0,
+   "width": 43.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-73",
+   "page": 1,
+   "kind": "text",
+   "label": "(o) Rents and royalties (foreign currency) / B",
+   "x": 178.5,
+   "y": 705.0,
+   "width": 50.5,
+   "height": 12.0
+  },
+  {
+   "id": "p1-74",
+   "page": 1,
+   "kind": "text",
+   "label": "(p) Interest (foreign currency) / B",
+   "x": 229.0,
+   "y": 705.0,
+   "width": 43.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-75",
+   "page": 1,
+   "kind": "text",
+   "label": "(q) Other foreign taxes paid or accrued (foreign currency) / B",
+   "x": 272.5,
+   "y": 705.0,
+   "width": 43.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-76",
+   "page": 1,
+   "kind": "text",
+   "label": "(r) Dividends (U.S. dollars) / B",
+   "x": 315.5,
+   "y": 705.0,
+   "width": 50.5,
+   "height": 12.0
+  },
+  {
+   "id": "p1-77",
+   "page": 1,
+   "kind": "text",
+   "label": "(s) Rents and royalties (U.S. dollars) / B",
+   "x": 366.0,
+   "y": 705.0,
+   "width": 43.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-78",
+   "page": 1,
+   "kind": "text",
+   "label": "(t) Interest (U.S. dollars) / B",
+   "x": 409.0,
+   "y": 705.0,
+   "width": 36.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-79",
+   "page": 1,
+   "kind": "text",
+   "label": "(u) Other foreign taxes paid or accrued (U.S. dollars) / B",
+   "x": 445.0,
+   "y": 705.0,
+   "width": 50.5,
+   "height": 12.0
+  },
+  {
+   "id": "p1-80",
+   "page": 1,
+   "kind": "text",
+   "label": "(v) Total foreign taxes paid or accrued / B",
+   "x": 495.5,
+   "y": 705.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-81",
+   "page": 1,
+   "kind": "date",
+   "label": "(m) Date paid or accrued / C",
+   "x": 56.5,
+   "y": 717.0,
+   "width": 79.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-82",
+   "page": 1,
+   "kind": "text",
+   "label": "(n) Dividends (foreign currency) / C",
+   "x": 135.5,
+   "y": 717.0,
+   "width": 43.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-83",
+   "page": 1,
+   "kind": "text",
+   "label": "(o) Rents and royalties (foreign currency) / C",
+   "x": 178.5,
+   "y": 717.0,
+   "width": 50.5,
+   "height": 12.0
+  },
+  {
+   "id": "p1-84",
+   "page": 1,
+   "kind": "text",
+   "label": "(p) Interest (foreign currency) / C",
+   "x": 229.0,
+   "y": 717.0,
+   "width": 43.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-85",
+   "page": 1,
+   "kind": "text",
+   "label": "(q) Other foreign taxes paid or accrued (foreign currency) / C",
+   "x": 272.5,
+   "y": 717.0,
+   "width": 43.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-86",
+   "page": 1,
+   "kind": "text",
+   "label": "(r) Dividends (U.S. dollars) / C",
+   "x": 315.5,
+   "y": 717.0,
+   "width": 50.5,
+   "height": 12.0
+  },
+  {
+   "id": "p1-87",
+   "page": 1,
+   "kind": "text",
+   "label": "(s) Rents and royalties (U.S. dollars) / C",
+   "x": 366.0,
+   "y": 717.0,
+   "width": 43.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-88",
+   "page": 1,
+   "kind": "text",
+   "label": "(t) Interest (U.S. dollars) / C",
+   "x": 409.0,
+   "y": 717.0,
+   "width": 36.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-89",
+   "page": 1,
+   "kind": "text",
+   "label": "(u) Other foreign taxes paid or accrued (U.S. dollars) / C",
+   "x": 445.0,
+   "y": 717.0,
+   "width": 50.5,
+   "height": 12.0
+  },
+  {
+   "id": "p1-90",
+   "page": 1,
+   "kind": "text",
+   "label": "(v) Total foreign taxes paid or accrued / C",
+   "x": 495.5,
+   "y": 717.0,
+   "width": 72.0,
+   "height": 12.0
+  },
+  {
+   "id": "p1-91",
+   "page": 1,
+   "kind": "text",
+   "label": "(v) / 8 Add lines A through C, column (v)",
+   "x": 495.5,
+   "y": 729.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-01",
+   "page": 2,
+   "kind": "text",
+   "label": "9 Enter amount from line 8",
+   "x": 359.0,
+   "y": 69.0,
+   "width": 93.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-02",
+   "page": 2,
+   "kind": "text",
+   "label": "10 Carryback or carryover",
+   "x": 359.0,
+   "y": 93.0,
+   "width": 93.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-03",
+   "page": 2,
+   "kind": "text",
+   "label": "11 Add lines 9 and 10",
+   "x": 359.0,
+   "y": 116.5,
+   "width": 93.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-04",
+   "page": 2,
+   "kind": "text",
+   "label": "12 Reduction in foreign taxes",
+   "x": 359.0,
+   "y": 140.5,
+   "width": 93.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-05",
+   "page": 2,
+   "kind": "text",
+   "label": "13 Subtract line 12 from line 11",
+   "x": 474.0,
+   "y": 164.5,
+   "width": 93.5,
+   "height": 24.0,
+   "note": "right column is open white above; top taken at bottom of shaded line-number block"
+  },
+  {
+   "id": "p2-06",
+   "page": 2,
+   "kind": "text",
+   "label": "14 Enter amount from line 7",
+   "x": 359.0,
+   "y": 199.0,
+   "width": 93.5,
+   "height": 38.0,
+   "note": "tall cell (198.8-236.7) with open top; whole bordered area used"
+  },
+  {
+   "id": "p2-07",
+   "page": 2,
+   "kind": "text",
+   "label": "15 Adjustments to line 14",
+   "x": 359.0,
+   "y": 236.5,
+   "width": 93.5,
+   "height": 12.0
+  },
+  {
+   "id": "p2-08",
+   "page": 2,
+   "kind": "text",
+   "label": "16 Combine the amounts on lines 14 and 15",
+   "x": 359.0,
+   "y": 257.0,
+   "width": 93.5,
+   "height": 40.0
+  },
+  {
+   "id": "p2-09",
+   "page": 2,
+   "kind": "text",
+   "label": "17 Individuals: Enter amount from Form 1040, line 35",
+   "x": 359.0,
+   "y": 305.0,
+   "width": 93.5,
+   "height": 40.0
+  },
+  {
+   "id": "p2-10",
+   "page": 2,
+   "kind": "text",
+   "label": "18 Divide line 16 by line 17",
+   "x": 474.0,
+   "y": 356.5,
+   "width": 93.5,
+   "height": 12.0,
+   "note": "right column is open white above; top taken at bottom of shaded line-number block"
+  },
+  {
+   "id": "p2-11",
+   "page": 2,
+   "kind": "text",
+   "label": "19 Individuals: Enter amount from Form 1040, line 38",
+   "x": 474.0,
+   "y": 416.5,
+   "width": 93.5,
+   "height": 12.0,
+   "note": "right column is open white above; top taken at bottom of shaded line-number block"
+  },
+  {
+   "id": "p2-12",
+   "page": 2,
+   "kind": "text",
+   "label": "20 Multiply line 19 by line 18",
+   "x": 474.0,
+   "y": 428.5,
+   "width": 93.5,
+   "height": 12.0
+  },
+  {
+   "id": "p2-13",
+   "page": 2,
+   "kind": "text",
+   "label": "21 Enter the amount from line 13 or line 20",
+   "x": 474.0,
+   "y": 440.5,
+   "width": 93.5,
+   "height": 36.0
+  },
+  {
+   "id": "p2-14",
+   "page": 2,
+   "kind": "text",
+   "label": "22 Credit for taxes on passive income",
+   "x": 359.0,
+   "y": 500.5,
+   "width": 93.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-15",
+   "page": 2,
+   "kind": "text",
+   "label": "23 Credit for taxes on high withholding tax interest",
+   "x": 359.0,
+   "y": 524.5,
+   "width": 93.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-16",
+   "page": 2,
+   "kind": "text",
+   "label": "24 Credit for taxes on financial services income",
+   "x": 359.0,
+   "y": 548.5,
+   "width": 93.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-17",
+   "page": 2,
+   "kind": "text",
+   "label": "25 Credit for taxes on shipping income",
+   "x": 359.0,
+   "y": 572.5,
+   "width": 93.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-18",
+   "page": 2,
+   "kind": "text",
+   "label": "26 Credit for taxes on dividends from a DISC or former DISC",
+   "x": 359.0,
+   "y": 596.5,
+   "width": 93.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-19",
+   "page": 2,
+   "kind": "text",
+   "label": "27 Credit for taxes on certain distributions from a FSC or former FSC",
+   "x": 359.0,
+   "y": 620.5,
+   "width": 93.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-20",
+   "page": 2,
+   "kind": "text",
+   "label": "28 Credit for taxes on lump-sum distributions",
+   "x": 359.0,
+   "y": 644.5,
+   "width": 93.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-21",
+   "page": 2,
+   "kind": "text",
+   "label": "29 Credit for taxes on general limitation income",
+   "x": 359.0,
+   "y": 668.5,
+   "width": 93.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-22",
+   "page": 2,
+   "kind": "text",
+   "label": "30 Add lines 22 through 29",
+   "x": 474.0,
+   "y": 692.5,
+   "width": 93.5,
+   "height": 24.0,
+   "note": "right column is open white above; top taken at bottom of shaded line-number block"
+  },
+  {
+   "id": "p2-23",
+   "page": 2,
+   "kind": "text",
+   "label": "31 Reduction of credit for international boycott operations",
+   "x": 474.0,
+   "y": 716.5,
+   "width": 93.5,
+   "height": 12.0
+  },
+  {
+   "id": "p2-24",
+   "page": 2,
+   "kind": "text",
+   "label": "32 Subtract line 31 from line 30",
+   "x": 474.0,
+   "y": 728.5,
+   "width": 93.5,
+   "height": 24.0
+  }
+ ]
+}

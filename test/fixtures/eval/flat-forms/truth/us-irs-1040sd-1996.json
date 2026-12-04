@@ -1,0 +1,2482 @@
+{
+ "file": "us-irs-1040sd-1996.pdf",
+ "pages_annotated": [
+  1,
+  2
+ ],
+ "pages_skipped": [],
+ "boxes": [
+  {
+   "id": "p1-001",
+   "page": 1,
+   "kind": "text",
+   "label": "Name(s) shown on Form 1040",
+   "x": 42.0,
+   "y": 89.0,
+   "width": 418.0,
+   "height": 16.0
+  },
+  {
+   "id": "p1-002",
+   "page": 1,
+   "kind": "text",
+   "label": "Your social security number",
+   "x": 459.5,
+   "y": 89.0,
+   "width": 108.0,
+   "height": 16.0,
+   "note": "SSN area with printed group dividers (3-2-4), no per-character cells; one text box"
+  },
+  {
+   "id": "p1-003",
+   "page": 1,
+   "kind": "text",
+   "label": "(a) Description of property / line 1 row 1",
+   "x": 42.0,
+   "y": 141.0,
+   "width": 101.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-004",
+   "page": 1,
+   "kind": "date",
+   "label": "(b) Date acquired / line 1 row 1",
+   "x": 143.0,
+   "y": 141.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-005",
+   "page": 1,
+   "kind": "date",
+   "label": "(c) Date sold / line 1 row 1",
+   "x": 200.5,
+   "y": 141.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-006",
+   "page": 1,
+   "kind": "text",
+   "label": "(d) Sales price / line 1 row 1",
+   "x": 258.0,
+   "y": 141.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-007",
+   "page": 1,
+   "kind": "text",
+   "label": "(e) Cost or other basis / line 1 row 1",
+   "x": 330.0,
+   "y": 141.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-008",
+   "page": 1,
+   "kind": "text",
+   "label": "(f) LOSS / line 1 row 1",
+   "x": 402.0,
+   "y": 141.0,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-009",
+   "page": 1,
+   "kind": "text",
+   "label": "(g) GAIN / line 1 row 1",
+   "x": 481.0,
+   "y": 141.0,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-010",
+   "page": 1,
+   "kind": "text",
+   "label": "(a) Description of property / line 1 row 2",
+   "x": 42.0,
+   "y": 165.0,
+   "width": 101.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-011",
+   "page": 1,
+   "kind": "date",
+   "label": "(b) Date acquired / line 1 row 2",
+   "x": 143.0,
+   "y": 165.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-012",
+   "page": 1,
+   "kind": "date",
+   "label": "(c) Date sold / line 1 row 2",
+   "x": 200.5,
+   "y": 165.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-013",
+   "page": 1,
+   "kind": "text",
+   "label": "(d) Sales price / line 1 row 2",
+   "x": 258.0,
+   "y": 165.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-014",
+   "page": 1,
+   "kind": "text",
+   "label": "(e) Cost or other basis / line 1 row 2",
+   "x": 330.0,
+   "y": 165.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-015",
+   "page": 1,
+   "kind": "text",
+   "label": "(f) LOSS / line 1 row 2",
+   "x": 402.0,
+   "y": 165.0,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-016",
+   "page": 1,
+   "kind": "text",
+   "label": "(g) GAIN / line 1 row 2",
+   "x": 481.0,
+   "y": 165.0,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-017",
+   "page": 1,
+   "kind": "text",
+   "label": "(a) Description of property / line 1 row 3",
+   "x": 42.0,
+   "y": 189.0,
+   "width": 101.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-018",
+   "page": 1,
+   "kind": "date",
+   "label": "(b) Date acquired / line 1 row 3",
+   "x": 143.0,
+   "y": 189.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-019",
+   "page": 1,
+   "kind": "date",
+   "label": "(c) Date sold / line 1 row 3",
+   "x": 200.5,
+   "y": 189.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-020",
+   "page": 1,
+   "kind": "text",
+   "label": "(d) Sales price / line 1 row 3",
+   "x": 258.0,
+   "y": 189.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-021",
+   "page": 1,
+   "kind": "text",
+   "label": "(e) Cost or other basis / line 1 row 3",
+   "x": 330.0,
+   "y": 189.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-022",
+   "page": 1,
+   "kind": "text",
+   "label": "(f) LOSS / line 1 row 3",
+   "x": 402.0,
+   "y": 189.0,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-023",
+   "page": 1,
+   "kind": "text",
+   "label": "(g) GAIN / line 1 row 3",
+   "x": 481.0,
+   "y": 189.0,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-024",
+   "page": 1,
+   "kind": "text",
+   "label": "(d) Sales price / line 2",
+   "x": 258.0,
+   "y": 213.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-025",
+   "page": 1,
+   "kind": "text",
+   "label": "(f) LOSS / line 2",
+   "x": 402.0,
+   "y": 213.0,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-026",
+   "page": 1,
+   "kind": "text",
+   "label": "(g) GAIN / line 2",
+   "x": 481.0,
+   "y": 213.0,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-027",
+   "page": 1,
+   "kind": "text",
+   "label": "(d) Sales price / line 3",
+   "x": 258.0,
+   "y": 237.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-028",
+   "page": 1,
+   "kind": "text",
+   "label": "(f) LOSS / line 4",
+   "x": 402.0,
+   "y": 261.0,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-029",
+   "page": 1,
+   "kind": "text",
+   "label": "(g) GAIN / line 4",
+   "x": 481.0,
+   "y": 261.0,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-030",
+   "page": 1,
+   "kind": "text",
+   "label": "(f) LOSS / line 5",
+   "x": 402.0,
+   "y": 285.0,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-031",
+   "page": 1,
+   "kind": "text",
+   "label": "(g) GAIN / line 5",
+   "x": 481.0,
+   "y": 285.0,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-032",
+   "page": 1,
+   "kind": "text",
+   "label": "(f) LOSS / line 6",
+   "x": 402.0,
+   "y": 309.0,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-033",
+   "page": 1,
+   "kind": "text",
+   "label": "(f) LOSS / line 7",
+   "x": 402.0,
+   "y": 333.0,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-034",
+   "page": 1,
+   "kind": "text",
+   "label": "(g) GAIN / line 7",
+   "x": 481.0,
+   "y": 333.0,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-035",
+   "page": 1,
+   "kind": "text",
+   "label": "8 Net short-term capital gain or (loss)",
+   "x": 481.0,
+   "y": 357.0,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-036",
+   "page": 1,
+   "kind": "text",
+   "label": "(a) Description of property / line 9 row 1",
+   "x": 42.0,
+   "y": 393.0,
+   "width": 101.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-037",
+   "page": 1,
+   "kind": "date",
+   "label": "(b) Date acquired / line 9 row 1",
+   "x": 143.0,
+   "y": 393.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-038",
+   "page": 1,
+   "kind": "date",
+   "label": "(c) Date sold / line 9 row 1",
+   "x": 200.5,
+   "y": 393.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-039",
+   "page": 1,
+   "kind": "text",
+   "label": "(d) Sales price / line 9 row 1",
+   "x": 258.0,
+   "y": 393.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-040",
+   "page": 1,
+   "kind": "text",
+   "label": "(e) Cost or other basis / line 9 row 1",
+   "x": 330.0,
+   "y": 393.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-041",
+   "page": 1,
+   "kind": "text",
+   "label": "(f) LOSS / line 9 row 1",
+   "x": 402.0,
+   "y": 393.0,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-042",
+   "page": 1,
+   "kind": "text",
+   "label": "(g) GAIN / line 9 row 1",
+   "x": 481.0,
+   "y": 393.0,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-043",
+   "page": 1,
+   "kind": "text",
+   "label": "(a) Description of property / line 9 row 2",
+   "x": 42.0,
+   "y": 417.0,
+   "width": 101.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-044",
+   "page": 1,
+   "kind": "date",
+   "label": "(b) Date acquired / line 9 row 2",
+   "x": 143.0,
+   "y": 417.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-045",
+   "page": 1,
+   "kind": "date",
+   "label": "(c) Date sold / line 9 row 2",
+   "x": 200.5,
+   "y": 417.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-046",
+   "page": 1,
+   "kind": "text",
+   "label": "(d) Sales price / line 9 row 2",
+   "x": 258.0,
+   "y": 417.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-047",
+   "page": 1,
+   "kind": "text",
+   "label": "(e) Cost or other basis / line 9 row 2",
+   "x": 330.0,
+   "y": 417.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-048",
+   "page": 1,
+   "kind": "text",
+   "label": "(f) LOSS / line 9 row 2",
+   "x": 402.0,
+   "y": 417.0,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-049",
+   "page": 1,
+   "kind": "text",
+   "label": "(g) GAIN / line 9 row 2",
+   "x": 481.0,
+   "y": 417.0,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-050",
+   "page": 1,
+   "kind": "text",
+   "label": "(a) Description of property / line 9 row 3",
+   "x": 42.0,
+   "y": 441.0,
+   "width": 101.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-051",
+   "page": 1,
+   "kind": "date",
+   "label": "(b) Date acquired / line 9 row 3",
+   "x": 143.0,
+   "y": 441.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-052",
+   "page": 1,
+   "kind": "date",
+   "label": "(c) Date sold / line 9 row 3",
+   "x": 200.5,
+   "y": 441.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-053",
+   "page": 1,
+   "kind": "text",
+   "label": "(d) Sales price / line 9 row 3",
+   "x": 258.0,
+   "y": 441.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-054",
+   "page": 1,
+   "kind": "text",
+   "label": "(e) Cost or other basis / line 9 row 3",
+   "x": 330.0,
+   "y": 441.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-055",
+   "page": 1,
+   "kind": "text",
+   "label": "(f) LOSS / line 9 row 3",
+   "x": 402.0,
+   "y": 441.0,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-056",
+   "page": 1,
+   "kind": "text",
+   "label": "(g) GAIN / line 9 row 3",
+   "x": 481.0,
+   "y": 441.0,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-057",
+   "page": 1,
+   "kind": "text",
+   "label": "(d) Sales price / line 10",
+   "x": 258.0,
+   "y": 464.5,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-058",
+   "page": 1,
+   "kind": "text",
+   "label": "(f) LOSS / line 10",
+   "x": 402.0,
+   "y": 464.5,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-059",
+   "page": 1,
+   "kind": "text",
+   "label": "(g) GAIN / line 10",
+   "x": 481.0,
+   "y": 464.5,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-060",
+   "page": 1,
+   "kind": "text",
+   "label": "(d) Sales price / line 11",
+   "x": 258.0,
+   "y": 488.5,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-061",
+   "page": 1,
+   "kind": "text",
+   "label": "(f) LOSS / line 12",
+   "x": 402.0,
+   "y": 512.5,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-062",
+   "page": 1,
+   "kind": "text",
+   "label": "(g) GAIN / line 12",
+   "x": 481.0,
+   "y": 512.5,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-063",
+   "page": 1,
+   "kind": "text",
+   "label": "(f) LOSS / line 13",
+   "x": 402.0,
+   "y": 536.5,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-064",
+   "page": 1,
+   "kind": "text",
+   "label": "(g) GAIN / line 13",
+   "x": 481.0,
+   "y": 536.5,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-065",
+   "page": 1,
+   "kind": "text",
+   "label": "(g) GAIN / line 14",
+   "x": 481.0,
+   "y": 560.5,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-066",
+   "page": 1,
+   "kind": "text",
+   "label": "(f) LOSS / line 15",
+   "x": 402.0,
+   "y": 584.5,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-067",
+   "page": 1,
+   "kind": "text",
+   "label": "(f) LOSS / line 16",
+   "x": 402.0,
+   "y": 608.5,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p1-068",
+   "page": 1,
+   "kind": "text",
+   "label": "(g) GAIN / line 16",
+   "x": 481.0,
+   "y": 608.5,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-069",
+   "page": 1,
+   "kind": "text",
+   "label": "17 Net long-term capital gain or (loss)",
+   "x": 481.0,
+   "y": 632.5,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-070",
+   "page": 1,
+   "kind": "text",
+   "label": "18 Combine lines 8 and 17",
+   "x": 481.0,
+   "y": 668.5,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-071",
+   "page": 1,
+   "kind": "text",
+   "label": "19 the smaller of these losses",
+   "x": 481.0,
+   "y": 692.5,
+   "width": 86.5,
+   "height": 36.0
+  },
+  {
+   "id": "p2-001",
+   "page": 2,
+   "kind": "text",
+   "label": "Name(s) shown on Form 1040",
+   "x": 42.0,
+   "y": 53.0,
+   "width": 418.0,
+   "height": 16.0
+  },
+  {
+   "id": "p2-002",
+   "page": 2,
+   "kind": "text",
+   "label": "Your social security number",
+   "x": 459.5,
+   "y": 53.0,
+   "width": 108.0,
+   "height": 16.0,
+   "note": "SSN area with printed group dividers (3-2-4), no per-character cells; one text box"
+  },
+  {
+   "id": "p2-003",
+   "page": 2,
+   "kind": "text",
+   "label": "(a) Description of property / line 20 row 1",
+   "x": 42.0,
+   "y": 105.0,
+   "width": 101.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-004",
+   "page": 2,
+   "kind": "date",
+   "label": "(b) Date acquired / line 20 row 1",
+   "x": 143.0,
+   "y": 105.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-005",
+   "page": 2,
+   "kind": "date",
+   "label": "(c) Date sold / line 20 row 1",
+   "x": 200.5,
+   "y": 105.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-006",
+   "page": 2,
+   "kind": "text",
+   "label": "(d) Sales price / line 20 row 1",
+   "x": 258.0,
+   "y": 105.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-007",
+   "page": 2,
+   "kind": "text",
+   "label": "(e) Cost or other basis / line 20 row 1",
+   "x": 330.0,
+   "y": 105.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-008",
+   "page": 2,
+   "kind": "text",
+   "label": "(f) LOSS / line 20 row 1",
+   "x": 402.0,
+   "y": 105.0,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-009",
+   "page": 2,
+   "kind": "text",
+   "label": "(g) GAIN / line 20 row 1",
+   "x": 481.0,
+   "y": 105.0,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-010",
+   "page": 2,
+   "kind": "text",
+   "label": "(a) Description of property / line 20 row 2",
+   "x": 42.0,
+   "y": 129.0,
+   "width": 101.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-011",
+   "page": 2,
+   "kind": "date",
+   "label": "(b) Date acquired / line 20 row 2",
+   "x": 143.0,
+   "y": 129.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-012",
+   "page": 2,
+   "kind": "date",
+   "label": "(c) Date sold / line 20 row 2",
+   "x": 200.5,
+   "y": 129.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-013",
+   "page": 2,
+   "kind": "text",
+   "label": "(d) Sales price / line 20 row 2",
+   "x": 258.0,
+   "y": 129.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-014",
+   "page": 2,
+   "kind": "text",
+   "label": "(e) Cost or other basis / line 20 row 2",
+   "x": 330.0,
+   "y": 129.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-015",
+   "page": 2,
+   "kind": "text",
+   "label": "(f) LOSS / line 20 row 2",
+   "x": 402.0,
+   "y": 129.0,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-016",
+   "page": 2,
+   "kind": "text",
+   "label": "(g) GAIN / line 20 row 2",
+   "x": 481.0,
+   "y": 129.0,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-017",
+   "page": 2,
+   "kind": "text",
+   "label": "(a) Description of property / line 20 row 3",
+   "x": 42.0,
+   "y": 153.0,
+   "width": 101.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-018",
+   "page": 2,
+   "kind": "date",
+   "label": "(b) Date acquired / line 20 row 3",
+   "x": 143.0,
+   "y": 153.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-019",
+   "page": 2,
+   "kind": "date",
+   "label": "(c) Date sold / line 20 row 3",
+   "x": 200.5,
+   "y": 153.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-020",
+   "page": 2,
+   "kind": "text",
+   "label": "(d) Sales price / line 20 row 3",
+   "x": 258.0,
+   "y": 153.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-021",
+   "page": 2,
+   "kind": "text",
+   "label": "(e) Cost or other basis / line 20 row 3",
+   "x": 330.0,
+   "y": 153.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-022",
+   "page": 2,
+   "kind": "text",
+   "label": "(f) LOSS / line 20 row 3",
+   "x": 402.0,
+   "y": 153.0,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-023",
+   "page": 2,
+   "kind": "text",
+   "label": "(g) GAIN / line 20 row 3",
+   "x": 481.0,
+   "y": 153.0,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-024",
+   "page": 2,
+   "kind": "text",
+   "label": "(a) Description of property / line 20 row 4",
+   "x": 42.0,
+   "y": 177.0,
+   "width": 101.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-025",
+   "page": 2,
+   "kind": "date",
+   "label": "(b) Date acquired / line 20 row 4",
+   "x": 143.0,
+   "y": 177.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-026",
+   "page": 2,
+   "kind": "date",
+   "label": "(c) Date sold / line 20 row 4",
+   "x": 200.5,
+   "y": 177.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-027",
+   "page": 2,
+   "kind": "text",
+   "label": "(d) Sales price / line 20 row 4",
+   "x": 258.0,
+   "y": 177.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-028",
+   "page": 2,
+   "kind": "text",
+   "label": "(e) Cost or other basis / line 20 row 4",
+   "x": 330.0,
+   "y": 177.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-029",
+   "page": 2,
+   "kind": "text",
+   "label": "(f) LOSS / line 20 row 4",
+   "x": 402.0,
+   "y": 177.0,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-030",
+   "page": 2,
+   "kind": "text",
+   "label": "(g) GAIN / line 20 row 4",
+   "x": 481.0,
+   "y": 177.0,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-031",
+   "page": 2,
+   "kind": "text",
+   "label": "(a) Description of property / line 20 row 5",
+   "x": 42.0,
+   "y": 201.0,
+   "width": 101.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-032",
+   "page": 2,
+   "kind": "date",
+   "label": "(b) Date acquired / line 20 row 5",
+   "x": 143.0,
+   "y": 201.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-033",
+   "page": 2,
+   "kind": "date",
+   "label": "(c) Date sold / line 20 row 5",
+   "x": 200.5,
+   "y": 201.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-034",
+   "page": 2,
+   "kind": "text",
+   "label": "(d) Sales price / line 20 row 5",
+   "x": 258.0,
+   "y": 201.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-035",
+   "page": 2,
+   "kind": "text",
+   "label": "(e) Cost or other basis / line 20 row 5",
+   "x": 330.0,
+   "y": 201.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-036",
+   "page": 2,
+   "kind": "text",
+   "label": "(f) LOSS / line 20 row 5",
+   "x": 402.0,
+   "y": 201.0,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-037",
+   "page": 2,
+   "kind": "text",
+   "label": "(g) GAIN / line 20 row 5",
+   "x": 481.0,
+   "y": 201.0,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-038",
+   "page": 2,
+   "kind": "text",
+   "label": "(a) Description of property / line 20 row 6",
+   "x": 42.0,
+   "y": 225.0,
+   "width": 101.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-039",
+   "page": 2,
+   "kind": "date",
+   "label": "(b) Date acquired / line 20 row 6",
+   "x": 143.0,
+   "y": 225.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-040",
+   "page": 2,
+   "kind": "date",
+   "label": "(c) Date sold / line 20 row 6",
+   "x": 200.5,
+   "y": 225.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-041",
+   "page": 2,
+   "kind": "text",
+   "label": "(d) Sales price / line 20 row 6",
+   "x": 258.0,
+   "y": 225.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-042",
+   "page": 2,
+   "kind": "text",
+   "label": "(e) Cost or other basis / line 20 row 6",
+   "x": 330.0,
+   "y": 225.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-043",
+   "page": 2,
+   "kind": "text",
+   "label": "(f) LOSS / line 20 row 6",
+   "x": 402.0,
+   "y": 225.0,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-044",
+   "page": 2,
+   "kind": "text",
+   "label": "(g) GAIN / line 20 row 6",
+   "x": 481.0,
+   "y": 225.0,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-045",
+   "page": 2,
+   "kind": "text",
+   "label": "(a) Description of property / line 20 row 7",
+   "x": 42.0,
+   "y": 249.0,
+   "width": 101.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-046",
+   "page": 2,
+   "kind": "date",
+   "label": "(b) Date acquired / line 20 row 7",
+   "x": 143.0,
+   "y": 249.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-047",
+   "page": 2,
+   "kind": "date",
+   "label": "(c) Date sold / line 20 row 7",
+   "x": 200.5,
+   "y": 249.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-048",
+   "page": 2,
+   "kind": "text",
+   "label": "(d) Sales price / line 20 row 7",
+   "x": 258.0,
+   "y": 249.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-049",
+   "page": 2,
+   "kind": "text",
+   "label": "(e) Cost or other basis / line 20 row 7",
+   "x": 330.0,
+   "y": 249.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-050",
+   "page": 2,
+   "kind": "text",
+   "label": "(f) LOSS / line 20 row 7",
+   "x": 402.0,
+   "y": 249.0,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-051",
+   "page": 2,
+   "kind": "text",
+   "label": "(g) GAIN / line 20 row 7",
+   "x": 481.0,
+   "y": 249.0,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-052",
+   "page": 2,
+   "kind": "text",
+   "label": "(a) Description of property / line 20 row 8",
+   "x": 42.0,
+   "y": 273.0,
+   "width": 101.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-053",
+   "page": 2,
+   "kind": "date",
+   "label": "(b) Date acquired / line 20 row 8",
+   "x": 143.0,
+   "y": 273.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-054",
+   "page": 2,
+   "kind": "date",
+   "label": "(c) Date sold / line 20 row 8",
+   "x": 200.5,
+   "y": 273.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-055",
+   "page": 2,
+   "kind": "text",
+   "label": "(d) Sales price / line 20 row 8",
+   "x": 258.0,
+   "y": 273.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-056",
+   "page": 2,
+   "kind": "text",
+   "label": "(e) Cost or other basis / line 20 row 8",
+   "x": 330.0,
+   "y": 273.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-057",
+   "page": 2,
+   "kind": "text",
+   "label": "(f) LOSS / line 20 row 8",
+   "x": 402.0,
+   "y": 273.0,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-058",
+   "page": 2,
+   "kind": "text",
+   "label": "(g) GAIN / line 20 row 8",
+   "x": 481.0,
+   "y": 273.0,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-059",
+   "page": 2,
+   "kind": "text",
+   "label": "(a) Description of property / line 20 row 9",
+   "x": 42.0,
+   "y": 297.0,
+   "width": 101.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-060",
+   "page": 2,
+   "kind": "date",
+   "label": "(b) Date acquired / line 20 row 9",
+   "x": 143.0,
+   "y": 297.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-061",
+   "page": 2,
+   "kind": "date",
+   "label": "(c) Date sold / line 20 row 9",
+   "x": 200.5,
+   "y": 297.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-062",
+   "page": 2,
+   "kind": "text",
+   "label": "(d) Sales price / line 20 row 9",
+   "x": 258.0,
+   "y": 297.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-063",
+   "page": 2,
+   "kind": "text",
+   "label": "(e) Cost or other basis / line 20 row 9",
+   "x": 330.0,
+   "y": 297.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-064",
+   "page": 2,
+   "kind": "text",
+   "label": "(f) LOSS / line 20 row 9",
+   "x": 402.0,
+   "y": 297.0,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-065",
+   "page": 2,
+   "kind": "text",
+   "label": "(g) GAIN / line 20 row 9",
+   "x": 481.0,
+   "y": 297.0,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-066",
+   "page": 2,
+   "kind": "text",
+   "label": "(a) Description of property / line 20 row 10",
+   "x": 42.0,
+   "y": 321.0,
+   "width": 101.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-067",
+   "page": 2,
+   "kind": "date",
+   "label": "(b) Date acquired / line 20 row 10",
+   "x": 143.0,
+   "y": 321.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-068",
+   "page": 2,
+   "kind": "date",
+   "label": "(c) Date sold / line 20 row 10",
+   "x": 200.5,
+   "y": 321.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-069",
+   "page": 2,
+   "kind": "text",
+   "label": "(d) Sales price / line 20 row 10",
+   "x": 258.0,
+   "y": 321.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-070",
+   "page": 2,
+   "kind": "text",
+   "label": "(e) Cost or other basis / line 20 row 10",
+   "x": 330.0,
+   "y": 321.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-071",
+   "page": 2,
+   "kind": "text",
+   "label": "(f) LOSS / line 20 row 10",
+   "x": 402.0,
+   "y": 321.0,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-072",
+   "page": 2,
+   "kind": "text",
+   "label": "(g) GAIN / line 20 row 10",
+   "x": 481.0,
+   "y": 321.0,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-073",
+   "page": 2,
+   "kind": "text",
+   "label": "(a) Description of property / line 20 row 11",
+   "x": 42.0,
+   "y": 345.0,
+   "width": 101.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-074",
+   "page": 2,
+   "kind": "date",
+   "label": "(b) Date acquired / line 20 row 11",
+   "x": 143.0,
+   "y": 345.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-075",
+   "page": 2,
+   "kind": "date",
+   "label": "(c) Date sold / line 20 row 11",
+   "x": 200.5,
+   "y": 345.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-076",
+   "page": 2,
+   "kind": "text",
+   "label": "(d) Sales price / line 20 row 11",
+   "x": 258.0,
+   "y": 345.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-077",
+   "page": 2,
+   "kind": "text",
+   "label": "(e) Cost or other basis / line 20 row 11",
+   "x": 330.0,
+   "y": 345.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-078",
+   "page": 2,
+   "kind": "text",
+   "label": "(f) LOSS / line 20 row 11",
+   "x": 402.0,
+   "y": 345.0,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-079",
+   "page": 2,
+   "kind": "text",
+   "label": "(g) GAIN / line 20 row 11",
+   "x": 481.0,
+   "y": 345.0,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-080",
+   "page": 2,
+   "kind": "text",
+   "label": "(a) Description of property / line 20 row 12",
+   "x": 42.0,
+   "y": 369.0,
+   "width": 101.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-081",
+   "page": 2,
+   "kind": "date",
+   "label": "(b) Date acquired / line 20 row 12",
+   "x": 143.0,
+   "y": 369.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-082",
+   "page": 2,
+   "kind": "date",
+   "label": "(c) Date sold / line 20 row 12",
+   "x": 200.5,
+   "y": 369.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-083",
+   "page": 2,
+   "kind": "text",
+   "label": "(d) Sales price / line 20 row 12",
+   "x": 258.0,
+   "y": 369.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-084",
+   "page": 2,
+   "kind": "text",
+   "label": "(e) Cost or other basis / line 20 row 12",
+   "x": 330.0,
+   "y": 369.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-085",
+   "page": 2,
+   "kind": "text",
+   "label": "(f) LOSS / line 20 row 12",
+   "x": 402.0,
+   "y": 369.0,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-086",
+   "page": 2,
+   "kind": "text",
+   "label": "(g) GAIN / line 20 row 12",
+   "x": 481.0,
+   "y": 369.0,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-087",
+   "page": 2,
+   "kind": "text",
+   "label": "(d) Sales price / line 21",
+   "x": 258.0,
+   "y": 393.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-088",
+   "page": 2,
+   "kind": "text",
+   "label": "(f) LOSS / line 21",
+   "x": 402.0,
+   "y": 393.0,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-089",
+   "page": 2,
+   "kind": "text",
+   "label": "(g) GAIN / line 21",
+   "x": 481.0,
+   "y": 393.0,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-090",
+   "page": 2,
+   "kind": "text",
+   "label": "(a) Description of property / line 22 row 1",
+   "x": 42.0,
+   "y": 429.0,
+   "width": 101.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-091",
+   "page": 2,
+   "kind": "date",
+   "label": "(b) Date acquired / line 22 row 1",
+   "x": 143.0,
+   "y": 429.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-092",
+   "page": 2,
+   "kind": "date",
+   "label": "(c) Date sold / line 22 row 1",
+   "x": 200.5,
+   "y": 429.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-093",
+   "page": 2,
+   "kind": "text",
+   "label": "(d) Sales price / line 22 row 1",
+   "x": 258.0,
+   "y": 429.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-094",
+   "page": 2,
+   "kind": "text",
+   "label": "(e) Cost or other basis / line 22 row 1",
+   "x": 330.0,
+   "y": 429.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-095",
+   "page": 2,
+   "kind": "text",
+   "label": "(f) LOSS / line 22 row 1",
+   "x": 402.0,
+   "y": 429.0,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-096",
+   "page": 2,
+   "kind": "text",
+   "label": "(g) GAIN / line 22 row 1",
+   "x": 481.0,
+   "y": 429.0,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-097",
+   "page": 2,
+   "kind": "text",
+   "label": "(a) Description of property / line 22 row 2",
+   "x": 42.0,
+   "y": 453.0,
+   "width": 101.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-098",
+   "page": 2,
+   "kind": "date",
+   "label": "(b) Date acquired / line 22 row 2",
+   "x": 143.0,
+   "y": 453.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-099",
+   "page": 2,
+   "kind": "date",
+   "label": "(c) Date sold / line 22 row 2",
+   "x": 200.5,
+   "y": 453.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-100",
+   "page": 2,
+   "kind": "text",
+   "label": "(d) Sales price / line 22 row 2",
+   "x": 258.0,
+   "y": 453.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-101",
+   "page": 2,
+   "kind": "text",
+   "label": "(e) Cost or other basis / line 22 row 2",
+   "x": 330.0,
+   "y": 453.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-102",
+   "page": 2,
+   "kind": "text",
+   "label": "(f) LOSS / line 22 row 2",
+   "x": 402.0,
+   "y": 453.0,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-103",
+   "page": 2,
+   "kind": "text",
+   "label": "(g) GAIN / line 22 row 2",
+   "x": 481.0,
+   "y": 453.0,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-104",
+   "page": 2,
+   "kind": "text",
+   "label": "(a) Description of property / line 22 row 3",
+   "x": 42.0,
+   "y": 477.0,
+   "width": 101.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-105",
+   "page": 2,
+   "kind": "date",
+   "label": "(b) Date acquired / line 22 row 3",
+   "x": 143.0,
+   "y": 477.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-106",
+   "page": 2,
+   "kind": "date",
+   "label": "(c) Date sold / line 22 row 3",
+   "x": 200.5,
+   "y": 477.0,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-107",
+   "page": 2,
+   "kind": "text",
+   "label": "(d) Sales price / line 22 row 3",
+   "x": 258.0,
+   "y": 477.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-108",
+   "page": 2,
+   "kind": "text",
+   "label": "(e) Cost or other basis / line 22 row 3",
+   "x": 330.0,
+   "y": 477.0,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-109",
+   "page": 2,
+   "kind": "text",
+   "label": "(f) LOSS / line 22 row 3",
+   "x": 402.0,
+   "y": 477.0,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-110",
+   "page": 2,
+   "kind": "text",
+   "label": "(g) GAIN / line 22 row 3",
+   "x": 481.0,
+   "y": 477.0,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-111",
+   "page": 2,
+   "kind": "text",
+   "label": "(a) Description of property / line 22 row 4",
+   "x": 42.0,
+   "y": 500.5,
+   "width": 101.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-112",
+   "page": 2,
+   "kind": "date",
+   "label": "(b) Date acquired / line 22 row 4",
+   "x": 143.0,
+   "y": 500.5,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-113",
+   "page": 2,
+   "kind": "date",
+   "label": "(c) Date sold / line 22 row 4",
+   "x": 200.5,
+   "y": 500.5,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-114",
+   "page": 2,
+   "kind": "text",
+   "label": "(d) Sales price / line 22 row 4",
+   "x": 258.0,
+   "y": 500.5,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-115",
+   "page": 2,
+   "kind": "text",
+   "label": "(e) Cost or other basis / line 22 row 4",
+   "x": 330.0,
+   "y": 500.5,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-116",
+   "page": 2,
+   "kind": "text",
+   "label": "(f) LOSS / line 22 row 4",
+   "x": 402.0,
+   "y": 500.5,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-117",
+   "page": 2,
+   "kind": "text",
+   "label": "(g) GAIN / line 22 row 4",
+   "x": 481.0,
+   "y": 500.5,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-118",
+   "page": 2,
+   "kind": "text",
+   "label": "(a) Description of property / line 22 row 5",
+   "x": 42.0,
+   "y": 524.5,
+   "width": 101.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-119",
+   "page": 2,
+   "kind": "date",
+   "label": "(b) Date acquired / line 22 row 5",
+   "x": 143.0,
+   "y": 524.5,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-120",
+   "page": 2,
+   "kind": "date",
+   "label": "(c) Date sold / line 22 row 5",
+   "x": 200.5,
+   "y": 524.5,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-121",
+   "page": 2,
+   "kind": "text",
+   "label": "(d) Sales price / line 22 row 5",
+   "x": 258.0,
+   "y": 524.5,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-122",
+   "page": 2,
+   "kind": "text",
+   "label": "(e) Cost or other basis / line 22 row 5",
+   "x": 330.0,
+   "y": 524.5,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-123",
+   "page": 2,
+   "kind": "text",
+   "label": "(f) LOSS / line 22 row 5",
+   "x": 402.0,
+   "y": 524.5,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-124",
+   "page": 2,
+   "kind": "text",
+   "label": "(g) GAIN / line 22 row 5",
+   "x": 481.0,
+   "y": 524.5,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-125",
+   "page": 2,
+   "kind": "text",
+   "label": "(a) Description of property / line 22 row 6",
+   "x": 42.0,
+   "y": 548.5,
+   "width": 101.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-126",
+   "page": 2,
+   "kind": "date",
+   "label": "(b) Date acquired / line 22 row 6",
+   "x": 143.0,
+   "y": 548.5,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-127",
+   "page": 2,
+   "kind": "date",
+   "label": "(c) Date sold / line 22 row 6",
+   "x": 200.5,
+   "y": 548.5,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-128",
+   "page": 2,
+   "kind": "text",
+   "label": "(d) Sales price / line 22 row 6",
+   "x": 258.0,
+   "y": 548.5,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-129",
+   "page": 2,
+   "kind": "text",
+   "label": "(e) Cost or other basis / line 22 row 6",
+   "x": 330.0,
+   "y": 548.5,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-130",
+   "page": 2,
+   "kind": "text",
+   "label": "(f) LOSS / line 22 row 6",
+   "x": 402.0,
+   "y": 548.5,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-131",
+   "page": 2,
+   "kind": "text",
+   "label": "(g) GAIN / line 22 row 6",
+   "x": 481.0,
+   "y": 548.5,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-132",
+   "page": 2,
+   "kind": "text",
+   "label": "(a) Description of property / line 22 row 7",
+   "x": 42.0,
+   "y": 572.5,
+   "width": 101.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-133",
+   "page": 2,
+   "kind": "date",
+   "label": "(b) Date acquired / line 22 row 7",
+   "x": 143.0,
+   "y": 572.5,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-134",
+   "page": 2,
+   "kind": "date",
+   "label": "(c) Date sold / line 22 row 7",
+   "x": 200.5,
+   "y": 572.5,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-135",
+   "page": 2,
+   "kind": "text",
+   "label": "(d) Sales price / line 22 row 7",
+   "x": 258.0,
+   "y": 572.5,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-136",
+   "page": 2,
+   "kind": "text",
+   "label": "(e) Cost or other basis / line 22 row 7",
+   "x": 330.0,
+   "y": 572.5,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-137",
+   "page": 2,
+   "kind": "text",
+   "label": "(f) LOSS / line 22 row 7",
+   "x": 402.0,
+   "y": 572.5,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-138",
+   "page": 2,
+   "kind": "text",
+   "label": "(g) GAIN / line 22 row 7",
+   "x": 481.0,
+   "y": 572.5,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-139",
+   "page": 2,
+   "kind": "text",
+   "label": "(a) Description of property / line 22 row 8",
+   "x": 42.0,
+   "y": 596.5,
+   "width": 101.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-140",
+   "page": 2,
+   "kind": "date",
+   "label": "(b) Date acquired / line 22 row 8",
+   "x": 143.0,
+   "y": 596.5,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-141",
+   "page": 2,
+   "kind": "date",
+   "label": "(c) Date sold / line 22 row 8",
+   "x": 200.5,
+   "y": 596.5,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-142",
+   "page": 2,
+   "kind": "text",
+   "label": "(d) Sales price / line 22 row 8",
+   "x": 258.0,
+   "y": 596.5,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-143",
+   "page": 2,
+   "kind": "text",
+   "label": "(e) Cost or other basis / line 22 row 8",
+   "x": 330.0,
+   "y": 596.5,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-144",
+   "page": 2,
+   "kind": "text",
+   "label": "(f) LOSS / line 22 row 8",
+   "x": 402.0,
+   "y": 596.5,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-145",
+   "page": 2,
+   "kind": "text",
+   "label": "(g) GAIN / line 22 row 8",
+   "x": 481.0,
+   "y": 596.5,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-146",
+   "page": 2,
+   "kind": "text",
+   "label": "(a) Description of property / line 22 row 9",
+   "x": 42.0,
+   "y": 620.5,
+   "width": 101.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-147",
+   "page": 2,
+   "kind": "date",
+   "label": "(b) Date acquired / line 22 row 9",
+   "x": 143.0,
+   "y": 620.5,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-148",
+   "page": 2,
+   "kind": "date",
+   "label": "(c) Date sold / line 22 row 9",
+   "x": 200.5,
+   "y": 620.5,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-149",
+   "page": 2,
+   "kind": "text",
+   "label": "(d) Sales price / line 22 row 9",
+   "x": 258.0,
+   "y": 620.5,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-150",
+   "page": 2,
+   "kind": "text",
+   "label": "(e) Cost or other basis / line 22 row 9",
+   "x": 330.0,
+   "y": 620.5,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-151",
+   "page": 2,
+   "kind": "text",
+   "label": "(f) LOSS / line 22 row 9",
+   "x": 402.0,
+   "y": 620.5,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-152",
+   "page": 2,
+   "kind": "text",
+   "label": "(g) GAIN / line 22 row 9",
+   "x": 481.0,
+   "y": 620.5,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-153",
+   "page": 2,
+   "kind": "text",
+   "label": "(a) Description of property / line 22 row 10",
+   "x": 42.0,
+   "y": 644.5,
+   "width": 101.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-154",
+   "page": 2,
+   "kind": "date",
+   "label": "(b) Date acquired / line 22 row 10",
+   "x": 143.0,
+   "y": 644.5,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-155",
+   "page": 2,
+   "kind": "date",
+   "label": "(c) Date sold / line 22 row 10",
+   "x": 200.5,
+   "y": 644.5,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-156",
+   "page": 2,
+   "kind": "text",
+   "label": "(d) Sales price / line 22 row 10",
+   "x": 258.0,
+   "y": 644.5,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-157",
+   "page": 2,
+   "kind": "text",
+   "label": "(e) Cost or other basis / line 22 row 10",
+   "x": 330.0,
+   "y": 644.5,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-158",
+   "page": 2,
+   "kind": "text",
+   "label": "(f) LOSS / line 22 row 10",
+   "x": 402.0,
+   "y": 644.5,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-159",
+   "page": 2,
+   "kind": "text",
+   "label": "(g) GAIN / line 22 row 10",
+   "x": 481.0,
+   "y": 644.5,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-160",
+   "page": 2,
+   "kind": "text",
+   "label": "(a) Description of property / line 22 row 11",
+   "x": 42.0,
+   "y": 668.5,
+   "width": 101.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-161",
+   "page": 2,
+   "kind": "date",
+   "label": "(b) Date acquired / line 22 row 11",
+   "x": 143.0,
+   "y": 668.5,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-162",
+   "page": 2,
+   "kind": "date",
+   "label": "(c) Date sold / line 22 row 11",
+   "x": 200.5,
+   "y": 668.5,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-163",
+   "page": 2,
+   "kind": "text",
+   "label": "(d) Sales price / line 22 row 11",
+   "x": 258.0,
+   "y": 668.5,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-164",
+   "page": 2,
+   "kind": "text",
+   "label": "(e) Cost or other basis / line 22 row 11",
+   "x": 330.0,
+   "y": 668.5,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-165",
+   "page": 2,
+   "kind": "text",
+   "label": "(f) LOSS / line 22 row 11",
+   "x": 402.0,
+   "y": 668.5,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-166",
+   "page": 2,
+   "kind": "text",
+   "label": "(g) GAIN / line 22 row 11",
+   "x": 481.0,
+   "y": 668.5,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-167",
+   "page": 2,
+   "kind": "text",
+   "label": "(a) Description of property / line 22 row 12",
+   "x": 42.0,
+   "y": 692.5,
+   "width": 101.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-168",
+   "page": 2,
+   "kind": "date",
+   "label": "(b) Date acquired / line 22 row 12",
+   "x": 143.0,
+   "y": 692.5,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-169",
+   "page": 2,
+   "kind": "date",
+   "label": "(c) Date sold / line 22 row 12",
+   "x": 200.5,
+   "y": 692.5,
+   "width": 57.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-170",
+   "page": 2,
+   "kind": "text",
+   "label": "(d) Sales price / line 22 row 12",
+   "x": 258.0,
+   "y": 692.5,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-171",
+   "page": 2,
+   "kind": "text",
+   "label": "(e) Cost or other basis / line 22 row 12",
+   "x": 330.0,
+   "y": 692.5,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-172",
+   "page": 2,
+   "kind": "text",
+   "label": "(f) LOSS / line 22 row 12",
+   "x": 402.0,
+   "y": 692.5,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-173",
+   "page": 2,
+   "kind": "text",
+   "label": "(g) GAIN / line 22 row 12",
+   "x": 481.0,
+   "y": 692.5,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-174",
+   "page": 2,
+   "kind": "text",
+   "label": "(d) Sales price / line 23",
+   "x": 258.0,
+   "y": 716.5,
+   "width": 72.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-175",
+   "page": 2,
+   "kind": "text",
+   "label": "(f) LOSS / line 23",
+   "x": 402.0,
+   "y": 716.5,
+   "width": 79.0,
+   "height": 24.0
+  },
+  {
+   "id": "p2-176",
+   "page": 2,
+   "kind": "text",
+   "label": "(g) GAIN / line 23",
+   "x": 481.0,
+   "y": 716.5,
+   "width": 86.5,
+   "height": 24.0
+  }
+ ]
+}
