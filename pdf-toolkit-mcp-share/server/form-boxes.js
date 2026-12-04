@@ -655,3 +655,17 @@ export function suggestedPlacement(box, labelSize) {
   if (box.kind === "comb") return { font_size: round(Math.max(6, Math.min(12, box.height * 0.7))), comb: box.cells };
   return { font_size: round(size), valign: box.line ? "baseline" : "middle" };
 }
+
+// What detect_form_boxes says when the render check cannot be done here.
+export function renderCheckNote(renderCheck) {
+  if (renderCheck === "unavailable_encrypted") {
+    return "\nThis file is encrypted, and render_pdf_page cannot render it in this host: only the native renderer "
+      + "reads encrypted files (the macOS system renderer would need a decrypted copy on disk), and it is not "
+      + "available here. Check the boxes against the page in a PDF viewer instead.";
+  }
+  if (renderCheck === "unavailable") {
+    return "\nNo page renderer is available in this host (the native canvas is unavailable or blocked), so "
+      + "render_pdf_page cannot do the render check here. Check the boxes against the page in a PDF viewer instead.";
+  }
+  return "";
+}

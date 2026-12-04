@@ -309,7 +309,15 @@ const EXAMPLE_PDF = path.join(REPO_ROOT, "example-fw9.pdf");
 // and detect_form_boxes states what its confidence measures and suggests
 // rotate. Other tools unchanged.
 // Replaces d9184c233c33a4ba5c4be92aa39b0de5982a8ee5c4eafdf28bd82f1bc18f4a3b.
-const TOOL_CONTRACT_SHA256 = "b6680c780a8246915d7cb667e9e69b20eb290cf5e80c1584c6da5d7e892b9d29";
+// 2026-12-04: detect_form_boxes reports render_check, and render_pdf_page
+// and render_pdf_region read owner-locked encrypted files through the native
+// renderer. Other tools unchanged.
+// Replaces b6680c780a8246915d7cb667e9e69b20eb290cf5e80c1584c6da5d7e892b9d29.
+// 2026-12-04 (review): render_check gains "unavailable", the render tools'
+// typed errors include PDF_RENDERER_UNAVAILABLE, and the render tools and
+// detect_form_boxes describe their password as decrypted in memory.
+// Replaces a005a3e87a8e5fc4b05910d08323fe7bf12f4aaef92d09c34f788c26fc9162f5.
+const TOOL_CONTRACT_SHA256 = "924cef389f772b9080909ce1392746760b2b8110ead98fc603b3d2ac8047012f";
 
 const CLOSED_READ = Object.freeze({
   readOnlyHint: true,

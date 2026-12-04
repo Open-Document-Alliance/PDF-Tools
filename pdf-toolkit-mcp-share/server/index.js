@@ -38,6 +38,7 @@ import {
   withToolOutputSchema,
 } from "./output-schemas.js";
 import { publicAccessibilityInspectionError } from "./accessibility-inspection.js";
+import { renderCheckNote } from "./form-boxes.js";
 import { writeCsvExport } from "./csv-export.js";
 import {
   HOST_PDF_IMPORT_MAX_BASE64_CHARS,
@@ -664,6 +665,7 @@ import {
   MIN_TEXT_CHARS_WITH_IMAGES,
   openVerifiedRegularFile,
   PDF_LIB_ENCRYPTED_MESSAGE,
+  DECRYPTED_GEOMETRY_PASSWORD_DESCRIPTION,
   PDF_LIB_GEOMETRY_PASSWORD_DESCRIPTION,
 } from "./helpers.js";
 import { describeOutlineReport } from "./outline-carry.js";
@@ -4170,7 +4172,7 @@ async function listTools(request) {
             },
             password: {
               type: "string",
-              description: PDF_LIB_GEOMETRY_PASSWORD_DESCRIPTION,
+              description: DECRYPTED_GEOMETRY_PASSWORD_DESCRIPTION,
             }
           },
           required: ["pdf_path"],
@@ -4226,7 +4228,7 @@ async function listTools(request) {
             },
             password: {
               type: "string",
-              description: PDF_LIB_GEOMETRY_PASSWORD_DESCRIPTION,
+              description: DECRYPTED_GEOMETRY_PASSWORD_DESCRIPTION,
             }
           },
           required: ["pdf_path", "page", "x", "y", "width", "height"],
@@ -5135,7 +5137,7 @@ async function listTools(request) {
           properties: {
             pdf_path: { type: "string", description: "Path to the PDF file" },
             max_pages: { type: "integer", minimum: 1, maximum: 20, description: "Pages to read from the start (default 10, at most 20)" },
-            password: { type: "string", description: PDF_LIB_GEOMETRY_PASSWORD_DESCRIPTION }
+            password: { type: "string", description: DECRYPTED_GEOMETRY_PASSWORD_DESCRIPTION }
           },
           required: ["pdf_path"]
         },
@@ -6756,6 +6758,7 @@ async function handleToolCall(request) {
           if (error?.code === PDF_RESOURCE_LIMIT_CODE) throw error;
           return createTypedToolError({
             message: `Error rendering PDF page: ${error.message}\n\nPlease ensure the file path is correct and the requested page can be rendered.`,
+            ...(error?.code === "PDF_RENDERER_UNAVAILABLE" ? { code: "PDF_RENDERER_UNAVAILABLE" } : {}),
           });
         }
       }
@@ -6847,6 +6850,7 @@ async function handleToolCall(request) {
           if (error?.code === PDF_RESOURCE_LIMIT_CODE) throw error;
           return createTypedToolError({
             message: `Error rendering PDF region: ${error.message}\n\nPlease ensure the file path, page, and region coordinates are valid.`,
+            ...(error?.code === "PDF_RENDERER_UNAVAILABLE" ? { code: "PDF_RENDERER_UNAVAILABLE" } : {}),
           });
         }
       }
@@ -8485,7 +8489,7 @@ async function handleToolCall(request) {
         const { result } = await runPdfjsOperation(resolvedPath, {
           operation: "detect_form_boxes",
           password,
-          options: { max_pages: maxPages },
+          options: { max_pages: maxPages, renderer_policy: pdfjsRendererPolicy() },
         });
         const byKind = result.boxes.reduce((counts, box) => ({ ...counts, [box.kind]: (counts[box.kind] ?? 0) + 1 }), {});
         const pagesWith = state => result.pages.filter(page => page.evidence === state).map(page => page.page);
@@ -8510,6 +8514,7 @@ async function handleToolCall(request) {
               (noGeometry.length ? `\nThe page geometry of ${listPages(noGeometry)} could not be read (an encrypted file this server could not decrypt), so no boxes are returned there rather than at a guessed position.` : "") +
               (truncated.length ? `\n${listPages(truncated)} printed more lines and boxes than are read (512 boxes, 1,024 lines a page), so boxes there may be missing.` : "") +
               (rasterMissing ? "\nBoxes painted as images could not be checked on every page (no native renderer, or a page too large to render), so some may be missing." : "") +
+              renderCheckNote(result.render_check) +
               (result.boxes.length
                 ? "\nThese are candidates, not certainties: render the page (render_pdf_page) and check them before filling, especially any with lower confidence. Pass each confirmed box's x, y, width and height to fill_flat_form with its suggested settings, including any rotate."
                 : "")
