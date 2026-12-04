@@ -73,6 +73,19 @@ describe("what the server says about storage", () => {
     }
     expect(readFileSync(new URL("../remote-mcp.md", import.meta.url), "utf8")).toContain(F1);
   });
+
+  it("remote-mcp.md describes file transfers as available and never says the public endpoint keeps nothing", () => {
+    const page = readFileSync(new URL("../remote-mcp.md", import.meta.url), "utf8");
+    const files = page.slice(page.indexOf("## File transfers"), page.indexOf("## What this service does not do"));
+    expect(files).toContain(F1);
+    expect(files).not.toMatch(/not yet enabled|will be held up to|once the service offers/i);
+    const remoteRow = page.split("\n").find(line => line.startsWith("| **Remote MCP**"));
+    expect(remoteRow).toContain("held up to 2 hours");
+    expect(remoteRow).not.toMatch(/\| Nothing \|$/);
+    // The signing section describes a separate surface without file transfers, so it may say it stores nothing.
+    const publicPart = page.slice(0, page.indexOf("## Signing with Lumin"));
+    expect(publicPart).not.toMatch(NOTHING_STORED);
+  });
 });
 
 describe("the app-key route /mcp/connect", () => {
