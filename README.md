@@ -152,7 +152,7 @@ ACL-aware state adapter exists.
 
 Lumin also provides its own hosted MCP and an API-key-based local extension.
 These are separate connections, not automatically installed, authenticated, or
-invoked by PDF Tools. See [Lumin onboarding and integration boundaries](docs/LUMIN_ONBOARDING.md)
+invoked by PDF Tools. See [Lumin onboarding and integration boundaries](https://github.com/Open-Document-Alliance/PDF-Tools/blob/master/docs/LUMIN_ONBOARDING.md)
 for the capability comparison, first-time-user limitations, and attribution
 proposal. No signup tracking or analytics reporting is enabled by this work.
 
@@ -174,7 +174,7 @@ proposal. No signup tracking or analytics reporting is enabled by this work.
 - Inspect exactly eight shallow catalog-level accessibility signals with explicit missing or unavailable states and required human review
 - Build a private schema-bound extraction workspace, cite source chunks, and retain exact, computed, ambiguous, unverified, or failed results without numeric confidence; absence declarations remain unverified and uncertain results allow append-only correction
 
-See [Verified extraction workspaces](docs/VERIFIED_EXTRACTION.md) for the
+See [Verified extraction workspaces](https://github.com/Open-Document-Alliance/PDF-Tools/blob/master/docs/VERIFIED_EXTRACTION.md) for the
 complete lifecycle, supported methods, privacy boundary, and current limits.
 
 PDF Tools does not currently bundle an OCR engine. Text reads use the PDF.js
@@ -184,7 +184,7 @@ Page and region rendering produces raster images, not recognized text. A mixed
 text/raster PDF, or raster pages after page 1, may therefore contain content the
 broad text read does not recognize. Optional local OCR adapters and resumable
 proposal jobs require a separately installed engine and explicit configuration;
-their output remains unverified until reviewed. See [Optional local OCR](docs/LOCAL_OCR.md).
+their output remains unverified until reviewed. See [Optional local OCR](https://github.com/Open-Document-Alliance/PDF-Tools/blob/master/docs/LOCAL_OCR.md).
 
 `get_pdf_info` binds these observations to the exact race-aware source
 SHA-256, keeps widget annotations separate from ordinary annotations, and
@@ -330,9 +330,9 @@ the `.mcpb` manifest that ordinary model workflows discover.
 - `review_extraction_workspace`
 - `delete_extraction_workspace`
 
-The [Evidence view](docs/EVIDENCE_REVIEW.md) connects extraction values to
+The [Evidence view](https://github.com/Open-Document-Alliance/PDF-Tools/blob/master/docs/EVIDENCE_REVIEW.md) connects extraction values to
 source text, page coverage, and correction history. Optional local OCR and
-resumable page jobs require [explicit adapter setup](docs/LOCAL_OCR.md).
+resumable page jobs require [explicit adapter setup](https://github.com/Open-Document-Alliance/PDF-Tools/blob/master/docs/LOCAL_OCR.md).
 
 ### Active Document and Host Helpers
 
@@ -348,7 +348,7 @@ resumable page jobs require [explicit adapter setup](docs/LOCAL_OCR.md).
 
 PDF Tools asks a person before it signs a document, prepares a signing packet, or replaces an existing file, when the host supports MCP elicitation. An unattended run has no one to ask: headless `claude -p` and Agent SDK runs cancel every question, so PDF Tools signs nothing there and replaces no file other than the one document a call edits in place (for example `fill_pdf` saving over its own input), and its reply says so. To let an unattended run do these things, the operator answers the questions with a hook, within limits the operator sets. Passwords are never automated: a person enters them on PDF Tools' private page.
 
-[`docs/examples/pdf-tools-elicitation.mjs`](docs/examples/pdf-tools-elicitation.mjs) answers only what its settings allow and leaves everything else as a no:
+[`docs/examples/pdf-tools-elicitation.mjs`](https://github.com/Open-Document-Alliance/PDF-Tools/blob/master/docs/examples/pdf-tools-elicitation.mjs) answers only what its settings allow and leaves everything else as a no:
 
 | Setting | Effect |
 | --- | --- |
