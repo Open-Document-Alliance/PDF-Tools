@@ -6,7 +6,7 @@
 // takes an encrypted file. Nothing decrypted is written.
 import fs from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -110,6 +110,17 @@ describe("rendering encrypted files (stdio)", () => {
     60_000,
   );
 
+  it("tells the model to unlock, and never to use a decrypted copy, in both render tools' descriptions", async () => {
+    const { tools } = await client.listTools();
+    for (const name of ["render_pdf_page", "render_pdf_region"]) {
+      const description = tools.find(entry => entry.name === name).description;
+      expect(description, name).toContain("use unlock_pdf and enter the password in its local window");
+      expect(description, name).toContain("restricts editing renders where the native renderer is available");
+      expect(description, name).not.toContain("Encrypted PDFs remain unsupported");
+      expect(description, name).not.toContain("unencrypted copy");
+    }
+  });
+
   it("still refuses a file that needs a password, without one", async () => {
     const result = await client.callTool({ name: "render_pdf_page", arguments: { pdf_path: files.userPassword, page: 1 } });
     expect(result.isError).toBe(true);
@@ -179,6 +190,7 @@ describe("a server with no page renderer (stdio)", () => {
   let transport;
   let directory;
   let ownerLocked;
+  let textlessLocked;
   const text = result => result.content.map(block => block.text ?? "").join("\n");
 
   beforeAll(async () => {
@@ -186,6 +198,8 @@ describe("a server with no page renderer (stdio)", () => {
     directory = await createTestTempDirectory(REPO_ROOT, "render-no-renderer");
     ownerLocked = path.join(directory, "owner-locked.pdf");
     await fs.writeFile(ownerLocked, await encrypt(await form(), ["--user-password=", "--owner-password=owner-secret", "--bits=256", "--modify=none"]));
+    textlessLocked = path.join(directory, "textless-owner-locked.pdf");
+    await fs.writeFile(textlessLocked, await encrypt(await textless(), ["--user-password=", "--owner-password=owner-secret", "--bits=256", "--modify=none"]));
     transport = new StdioClientTransport({
       command: process.execPath,
       args: [path.join(REPO_ROOT, "server/index.js")],
@@ -212,6 +226,9 @@ describe("a server with no page renderer (stdio)", () => {
     expect(detected.isError, text(detected)).toBeFalsy();
     expect(detected.structuredContent.render_check).toBe("unavailable");
     expect(text(detected)).toMatch(/No page renderer is available in this host/);
+    // One instruction only: check against the page, never "render the page".
+    expect(text(detected)).toContain("check them against the page before filling");
+    expect(text(detected)).not.toContain("render the page (render_pdf_page)");
     for (const [name, args] of [
       ["render_pdf_page", { pdf_path: ownerLocked, page: 1 }],
       ["render_pdf_region", { pdf_path: ownerLocked, page: 1, x: 80, y: 120, width: 260, height: 60 }],
@@ -223,6 +240,89 @@ describe("a server with no page renderer (stdio)", () => {
       expect(validateStructuredToolResult(name, rendered).structuredContent.error.code, name).toBe("PDF_RENDERER_UNAVAILABLE");
     }
   });
+});
+
+describe("a server with no page renderer: read_pdf_content on a textless owner-locked file", () => {
+  const linux = process.platform === "linux";
+  it.skipIf(!linux)("says the page cannot be rendered here, not to check the password or use render_pdf_page", async () => {
+    const directory = await createTestTempDirectory(REPO_ROOT, "render-no-renderer-content");
+    const file = path.join(directory, "textless-owner-locked.pdf");
+    await fs.writeFile(file, await encrypt(await textless(), ["--user-password=", "--owner-password=owner-secret", "--bits=256", "--modify=none"]));
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [path.join(REPO_ROOT, "server/index.js")],
+      cwd: REPO_ROOT,
+      env: { ...process.env, ALLOWED_DIRECTORIES: directory, DEFAULT_PROFILES_DIR: path.join(directory, "state"), PDF_TOOLS_FORCE_SYSTEM_RENDERER: "1" },
+      stderr: "pipe",
+    });
+    const client = new Client({ name: "render-no-renderer-content-test", version: "1.0.0" });
+    try {
+      await client.connect(transport);
+      const result = await client.callTool({ name: "read_pdf_content", arguments: { pdf_path: file } });
+      const message = result.content.map(block => block.text ?? "").join("\n");
+      expect(result.isError).toBe(true);
+      expect(message).toContain("Page 1 cannot be rendered in this host");
+      expect(message).not.toContain("Check PDF access/password");
+      expect(result.structuredContent.retry_guidance).toContain("check the page in a PDF viewer");
+      expect(result.structuredContent.retry_guidance).not.toContain("password");
+    } finally {
+      await client.close();
+      await transport.close();
+      await removeTestTempDirectory(directory);
+    }
+  }, 60_000);
+});
+
+describe("a password-protected file where PDF.js runs in process (as in Claude Desktop)", () => {
+  let client;
+  let transport;
+  let directory;
+  let userPassword;
+
+  beforeAll(async () => {
+    directory = await createTestTempDirectory(REPO_ROOT, "render-in-process-password");
+    userPassword = path.join(directory, "user-password.pdf");
+    await fs.writeFile(userPassword, await encrypt(await form(), ["--user-password=user-secret", "--owner-password=owner-secret", "--bits=256"]));
+    const serverUrl = pathToFileURL(path.join(REPO_ROOT, "server", "index.js")).href;
+    const bootstrap = [
+      'process.type = "utility";',
+      'Object.defineProperty(process.versions, "electron", { value: "test", configurable: true });',
+      `await import(${JSON.stringify(serverUrl)});`,
+    ].join(" ");
+    transport = new StdioClientTransport({
+      command: process.execPath,
+      args: ["--input-type=module", "--eval", bootstrap],
+      cwd: REPO_ROOT,
+      env: { ...process.env, ALLOWED_DIRECTORIES: directory, DEFAULT_PROFILES_DIR: path.join(directory, "state"), PDF_TOOLS_DISABLE_SYSTEM_RENDERER: "1" },
+      stderr: "pipe",
+    });
+    client = new Client({ name: "render-in-process-password-test", version: "1.0.0" });
+    await client.connect(transport);
+  }, 60_000);
+
+  afterAll(async () => {
+    try {
+      await client?.close();
+      await transport?.close();
+    } finally {
+      await removeTestTempDirectory(directory);
+    }
+  });
+
+  it("points every PDF.js read to unlock_pdf instead of PDF.js's bare message", async () => {
+    for (const [name, args] of [
+      ["detect_form_boxes", { pdf_path: userPassword }],
+      ["read_pdf_content", { pdf_path: userPassword }],
+      ["read_pdf_pages", { pdf_path: userPassword, start_page: 1, end_page: 1 }],
+      ["search_pdf_text", { pdf_path: userPassword, query: "name" }],
+    ]) {
+      const result = await client.callTool({ name, arguments: args });
+      const message = result.content.map(block => block.text ?? "").join("\n");
+      expect(result.isError, name).toBe(true);
+      expect(message, name).toContain("unlock_pdf");
+      expect(message, name).not.toContain("No password given");
+    }
+  }, 60_000);
 });
 
 describe("the render check with a forced system renderer", () => {

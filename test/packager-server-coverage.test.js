@@ -281,6 +281,21 @@ describe("vendored font packager coverage", () => {
     expect(FLAT_FORM_FONT_FILES).toContain("vendor/fonts/NOTICE.md");
   });
 
+  it("names in its shipped notice only files that ship, or says a file stays in the repository", async () => {
+    const notice = await fs.readFile(path.join(REPO_ROOT, "vendor/fonts/NOTICE.md"), "utf8");
+    const named = [...notice.matchAll(/`([^`]+\.(?:json|txt|ttf|md))`/g)].map(match => match[1]);
+    expect(named.length).toBeGreaterThan(0);
+    // Members of the upstream release archive are named as its source, not as shipped files.
+    const provenance = JSON.parse(await fs.readFile(path.join(REPO_ROOT, FLAT_FORM_FONT_PROVENANCE_PATH), "utf8"));
+    const archiveMembers = new Set(provenance.files.map(file => file.source_member).filter(Boolean));
+    for (const name of named.filter(entry => !archiveMembers.has(entry))) {
+      const relativePath = name.includes("/") ? name : `${FLAT_FORM_FONT_DIRECTORY}/${name}`;
+      if (FLAT_FORM_FONT_FILES.includes(relativePath)) continue;
+      expect(relativePath, `${name} is named in the notice but does not ship`).toBe(FLAT_FORM_FONT_PROVENANCE_PATH);
+      expect(notice).toContain("It stays in the repository and is not shipped.");
+    }
+  });
+
   it("is shipped by both packagers", () => {
     for (const relativePath of FLAT_FORM_FONT_FILES) {
       expect(SHARE_FILES, `share packager does not archive ${relativePath}`).toContain(relativePath);

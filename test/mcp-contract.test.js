@@ -317,7 +317,11 @@ const EXAMPLE_PDF = path.join(REPO_ROOT, "example-fw9.pdf");
 // typed errors include PDF_RENDERER_UNAVAILABLE, and the render tools and
 // detect_form_boxes describe their password as decrypted in memory.
 // Replaces a005a3e87a8e5fc4b05910d08323fe7bf12f4aaef92d09c34f788c26fc9162f5.
-const TOOL_CONTRACT_SHA256 = "924cef389f772b9080909ce1392746760b2b8110ead98fc603b3d2ac8047012f";
+// 2026-12-05 (v0.18.0 artifact review): render_pdf_page and render_pdf_region
+// give the unlock_pdf guidance and say owner-locked files render where the
+// native renderer is available, instead of "use an unencrypted copy".
+// Replaces 924cef389f772b9080909ce1392746760b2b8110ead98fc603b3d2ac8047012f.
+const TOOL_CONTRACT_SHA256 = "3ca534cb4ddc482ff513d26cd7e7d7a5c99ba5472eeca0f2f687cf7bf9e94f77";
 
 const CLOSED_READ = Object.freeze({
   readOnlyHint: true,
