@@ -3582,7 +3582,7 @@ function withPrivatePasswordInputs(tool) {
   const hadPassword = LEGACY_PDF_PASSWORD_KEYS.some(key => Object.hasOwn(properties, key));
   for (const key of LEGACY_PDF_PASSWORD_KEYS) delete properties[key];
   const passwordGuidance = ENCRYPTED_GEOMETRY_UNSUPPORTED.has(tool.name)
-    ? " Encrypted PDFs remain unsupported by this operation, even after unlock_pdf. Private entry does not enable encrypted geometry or comparison. Use an unencrypted copy for this operation."
+    ? " This tool cannot read encrypted PDFs, even after unlock_pdf: it reads page geometry with pdf-lib, which cannot decrypt. To read or view an encrypted PDF, use read_pdf_layout, convert_pdf_to_markdown, get_pdf_info or render_pdf_page after unlock_pdf. Never pass passwords in chat or tool arguments."
     : ENCRYPTED_RENDER_TOOLS.has(tool.name)
       ? " For password-protected PDFs, use unlock_pdf and enter the password in its local window before retrying. A file that opens without a password but restricts editing renders where the native renderer is available; no password is needed for it. Never pass passwords in chat or tool arguments."
     : tool.name === "detect_signature_zones"

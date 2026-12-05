@@ -39,7 +39,6 @@ const PDF_LIB_ENCRYPTED_ERROR_MESSAGE = new EncryptedPDFError().message;
 export const PDF_LIB_ENCRYPTED_MESSAGE =
   "This PDF is encrypted and this operation cannot decrypt it: it reads the file with pdf-lib, "
   + "which has no decryption support, so supplying a password here will not help. "
-  + "Decrypt the file first (for example with qpdf) and retry. "
   + "To read an encrypted PDF as it is, use read_pdf_layout, convert_pdf_to_markdown, "
   + "or get_pdf_info after entering the password in the private window opened by unlock_pdf. Those tools decrypt with PDF.js.";
 

@@ -121,6 +121,16 @@ describe("rendering encrypted files (stdio)", () => {
     }
   });
 
+  it("says compare_pdfs and get_page_analysis cannot read encrypted files, and never suggests a decrypted copy", async () => {
+    const { tools } = await client.listTools();
+    for (const name of ["compare_pdfs", "get_page_analysis"]) {
+      const description = tools.find(entry => entry.name === name).description;
+      expect(description, name).toContain("This tool cannot read encrypted PDFs, even after unlock_pdf");
+      expect(description, name).toContain("use read_pdf_layout, convert_pdf_to_markdown, get_pdf_info or render_pdf_page after unlock_pdf");
+      expect(description, name).not.toMatch(/unencrypted copy|decrypted copy|qpdf/i);
+    }
+  });
+
   it("still refuses a file that needs a password, without one", async () => {
     const result = await client.callTool({ name: "render_pdf_page", arguments: { pdf_path: files.userPassword, page: 1 } });
     expect(result.isError).toBe(true);
@@ -262,6 +272,8 @@ describe("a server with no page renderer: read_pdf_content on a textless owner-l
       const message = result.content.map(block => block.text ?? "").join("\n");
       expect(result.isError).toBe(true);
       expect(message).toContain("Page 1 cannot be rendered in this host");
+      // The renderer's own reason, so the agent knows why.
+      expect(message).toContain("Page 1 cannot be rendered in this host: The requested system PDF renderer is unavailable.");
       expect(message).not.toContain("Check PDF access/password");
       expect(result.structuredContent.retry_guidance).toContain("check the page in a PDF viewer");
       expect(result.structuredContent.retry_guidance).not.toContain("password");

@@ -321,7 +321,10 @@ const EXAMPLE_PDF = path.join(REPO_ROOT, "example-fw9.pdf");
 // give the unlock_pdf guidance and say owner-locked files render where the
 // native renderer is available, instead of "use an unencrypted copy".
 // Replaces 924cef389f772b9080909ce1392746760b2b8110ead98fc603b3d2ac8047012f.
-const TOOL_CONTRACT_SHA256 = "3ca534cb4ddc482ff513d26cd7e7d7a5c99ba5472eeca0f2f687cf7bf9e94f77";
+// 2026-12-05 (v0.18.0 review of #297, L1): compare_pdfs and
+// get_page_analysis say they cannot read encrypted files and name the tools
+// that can, instead of "use an unencrypted copy". Replaces 3ca534cb4ddc482ff513d26cd7e7d7a5c99ba5472eeca0f2f687cf7bf9e94f77.
+const TOOL_CONTRACT_SHA256 = "c861eccbc3d1dca9c15449957c3862bcbafaad3aa60ba174935b425e0794216c";
 
 const CLOSED_READ = Object.freeze({
   readOnlyHint: true,
