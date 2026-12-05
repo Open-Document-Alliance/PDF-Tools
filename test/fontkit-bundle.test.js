@@ -25,6 +25,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   FONTKIT_BUNDLE_FILES,
+  FONTKIT_BUNDLE_PROVENANCE,
   FONTKIT_BUNDLE_PROVENANCE_PATH,
   verifyFontkitBundle,
   verifyFontkitBundleBuild,
@@ -87,7 +88,7 @@ function installedFontkitTree(bundleBytes = readFileSync(path.join(REPO_ROOT, re
 
 describe("the fontkit licence record", () => {
   it("binds every shipped file by size and SHA-256, and the directory holds nothing else", () => {
-    expect(record.files.length).toBe(35);
+    expect(record.files.length).toBe(36);
     for (const file of record.files) {
       const bytes = readFileSync(path.join(REPO_ROOT, ...file.path.split("/")));
       expect(bytes.length, file.path).toBe(file.size_bytes);
@@ -134,10 +135,26 @@ describe("the fontkit licence record", () => {
       }
     }
     const licenceFiles = record.files.map(file => file.path).filter(file => file.includes("/licenses/"));
-    expect(licenceFiles.length).toBe(34);
+    expect(licenceFiles.length).toBe(35);
     expect(licenceFiles.filter(file => !used.has(file))).toEqual([]);
     expect(record.files.map(file => file.path).filter(file => !file.includes("/licenses/")))
       .toEqual(["vendor/fontkit-bundle/NOTICE.md"]);
+  });
+});
+
+describe("licence texts that cover all of a package's code", () => {
+  it("ships the zlib notice for pako's Zlib part, with its copyright lines", () => {
+    const pako = FONTKIT_BUNDLE_PROVENANCE.components.find(component => component.name === "pako");
+    const zlib = pako.licence_texts.find(text => text.path.endsWith("zlib-notice.txt"));
+    const notice = readFileSync(path.join(REPO_ROOT, zlib.path), "utf8");
+    expect(notice).toContain("(C) 1995-2013 Jean-loup Gailly and Mark Adler");
+    expect(notice).toContain("3. This notice may not be removed or altered from any source distribution.");
+  });
+
+  it("concludes MIT AND Apache-2.0 for brotli and ships both texts", () => {
+    const brotli = FONTKIT_BUNDLE_PROVENANCE.components.find(component => component.name === "@pdf-lib/brotli");
+    expect(brotli.concluded).toBe("MIT AND Apache-2.0");
+    expect(brotli.licence_texts.map(text => path.basename(text.path))).toEqual(["SPDX-MIT.txt", "SPDX-Apache-2.0.txt"]);
   });
 });
 

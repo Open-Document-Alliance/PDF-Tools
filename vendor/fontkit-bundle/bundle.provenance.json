@@ -98,7 +98,11 @@
         {
           "path": "vendor/fontkit-bundle/licenses/SPDX-ISC.txt",
           "source": "SPDX License List 3.29.0 standard text (the package ships none)",
-          "note": "neither the package nor its repository carries a licence text. Its util polyfill keeps the Joyent, Inc. and other Node contributors MIT notice in the code itself (see the string_decoder text for the same notice); the standard ISC text is included for the declared licence"
+          "note": "its only licence file, src/es6/zlib-lib/LICENSE (in the package and its repository), covers a zlib port that is not bundled. The bundled Node-derived polyfills share the Joyent, Inc. and other Node contributors MIT text, kept in its util polyfill's code and shipped here as string_decoder's licence; the standard ISC text is included for the package's declared licence"
+        },
+        {
+          "path": "vendor/fontkit-bundle/licenses/string_decoder@0.10.31.txt",
+          "source": "the Joyent, Inc. and other Node contributors MIT text that its util polyfill carries in its code, identical to string_decoder's own LICENSE"
         }
       ]
     },
@@ -418,6 +422,11 @@
         {
           "path": "vendor/fontkit-bundle/licenses/pako@1.0.11.txt",
           "source": "the package's own LICENSE"
+        },
+        {
+          "path": "vendor/fontkit-bundle/licenses/pako@1.0.11.zlib-notice.txt",
+          "source": "the zlib notice at the head of pako 1.0.11's own lib/zlib/deflate.js",
+          "note": "pako declares (MIT AND Zlib); its LICENSE covers the MIT part, and its zlib port keeps this notice in its source files (2 of the 11 bundled zlib files carry it in the bundle), so it ships as the Zlib text"
         }
       ]
     },
@@ -515,7 +524,9 @@
           "path": "vendor/fontkit-bundle/licenses/SPDX-Apache-2.0.txt",
           "source": "SPDX License List 3.29.0 standard text (the package ships none)"
         }
-      ]
+      ],
+      "concluded": "MIT AND Apache-2.0",
+      "concluded_basis": "it declares MIT, and its decoder files keep Google's Apache-2.0 notice; both texts ship"
     },
     {
       "name": "base64-js",
@@ -566,8 +577,8 @@
   "files": [
     {
       "path": "vendor/fontkit-bundle/NOTICE.md",
-      "sha256": "4713cca984480a90fff48ce53980ca99911b5257d4f394abc2bb21fa4f5b3328",
-      "size_bytes": 6620
+      "sha256": "fc587a376288dc35511123204aa95082835758b33d8b49a3b406ebd08561e964",
+      "size_bytes": 7224
     },
     {
       "path": "vendor/fontkit-bundle/licenses/@babel__helpers@7.9.6.txt",
@@ -703,6 +714,11 @@
       "path": "vendor/fontkit-bundle/licenses/pako@1.0.11.txt",
       "sha256": "a04665b3b2de56c66730c1f720f528175739e4104f79073614aa611da1e85539",
       "size_bytes": 1104
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/pako@1.0.11.zlib-notice.txt",
+      "sha256": "976b1cf2dcf7d71ad4dd7799d30da84d19323983500e4bb123d0d5414db876b3",
+      "size_bytes": 909
     },
     {
       "path": "vendor/fontkit-bundle/licenses/process-es6@0.11.6.txt",

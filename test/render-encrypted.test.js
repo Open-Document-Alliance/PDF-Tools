@@ -126,7 +126,7 @@ describe("rendering encrypted files (stdio)", () => {
     for (const name of ["compare_pdfs", "get_page_analysis"]) {
       const description = tools.find(entry => entry.name === name).description;
       expect(description, name).toContain("This tool cannot read encrypted PDFs, even after unlock_pdf");
-      expect(description, name).toContain("use read_pdf_layout, convert_pdf_to_markdown, get_pdf_info or render_pdf_page after unlock_pdf");
+      expect(description, name).toContain("use read_pdf_layout, convert_pdf_to_markdown or get_pdf_info after unlock_pdf; render_pdf_page shows it where the native renderer is available");
       expect(description, name).not.toMatch(/unencrypted copy|decrypted copy|qpdf/i);
     }
   });

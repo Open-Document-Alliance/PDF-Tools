@@ -234,7 +234,10 @@ function expectedFontkitSbomShape(packageRoot) {
       return { path: relativePath, sha256: sha256(readFileSync(path.join(packageRoot, ...relativePath.split("/")))) };
     });
     if (licenceTexts.length === 0) throw new Error(`Shipped fontkit NOTICE.md gives ${identity} no licence text`);
-    components.push({ name, version, licence, licenceTexts });
+    // "MIT (concluded: MIT AND Apache-2.0)": the bill carries the concluded
+    // licence when the shipped code carries more than the package declares.
+    const concluded = licence.match(/ \(concluded: ([^)]+)\)$/)?.[1] ?? null;
+    components.push({ name, version, licence: concluded ?? licence, licenceTexts });
   }
   if (!sawPackage || components.length < 20) {
     throw new Error("Shipped fontkit NOTICE.md does not carry a plausible component table");

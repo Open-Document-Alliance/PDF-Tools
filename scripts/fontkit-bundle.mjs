@@ -6,8 +6,8 @@
  * rather than from a list anyone keeps by hand.
  *
  * `@pdf-lib/fontkit` declares MIT and ships no licence text, and the one build
- * Node loads (its package `main`, the UMD bundle) carries the code of 33 other
- * packages in a single file. None of them appears in `package-lock.json`, so
+ * Node loads (its package `main`, the UMD bundle) carries the code of 32 other
+ * package versions (30 packages) and of 2 build helpers in a single file. None of them appears in `package-lock.json`, so
  * the npm half of the bill could not name them and no licence text travelled
  * with them. The record names each one with the licence text that covers it,
  * and binds itself to the exact bundle bytes, so the texts ship at
@@ -29,6 +29,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  isSpdxLicenseExpression,
   licenseEntryForDeclaredString,
   packageNameFromLockPath,
 } from "./npm-license-provenance.mjs";
@@ -117,6 +118,10 @@ const BUNDLED_COMPONENTS = FONTKIT_BUNDLE_PROVENANCE.components.filter(component
   for (const component of FONTKIT_BUNDLE_PROVENANCE.components) {
     if (!Array.isArray(component.licence_texts) || component.licence_texts.length === 0) {
       throw new Error(`fontkit bundle provenance gives ${component.name} ${component.version} no licence text`);
+    }
+    if (component.concluded !== undefined
+      && (!isSpdxLicenseExpression(component.concluded) || typeof component.concluded_basis !== "string" || component.concluded_basis === "")) {
+      throw new Error(`fontkit bundle provenance gives ${component.name} ${component.version} a concluded licence that is not a valid SPDX expression with its basis`);
     }
     for (const text of component.licence_texts) {
       if (!ASSETS_BY_PATH.has(text.path)) {
@@ -279,7 +284,17 @@ export function fontkitBundledComponentBomRef(name, version) {
  * for it is a `license` reference hashed against the shipped bytes.
  */
 function bundledComponent(component) {
-  const { entry: licenseEntry, basis } = licenseEntryForDeclaredString(component.declared);
+  const declared = licenseEntryForDeclaredString(component.declared);
+  // Where the shipped code carries more than the package declares (brotli's
+  // decoder keeps Google's Apache-2.0 notice), the record gives a concluded
+  // expression. CycloneDX takes licences or one expression, not both, so the
+  // concluded expression is the licence and the declaration stays a property.
+  const licenseEntry = component.concluded
+    ? { expression: component.concluded, acknowledgement: "concluded" }
+    : declared.entry;
+  const basis = component.concluded
+    ? `concluded ${component.concluded}: ${component.concluded_basis}; the package itself declares ${component.declared}`
+    : declared.basis;
   const licenceTexts = component.licence_texts.map(text => ({ ...text, asset: ASSETS_BY_PATH.get(text.path) }));
   return {
     type: "library",

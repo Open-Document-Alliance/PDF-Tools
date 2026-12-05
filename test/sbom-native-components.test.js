@@ -287,7 +287,10 @@ const noticeRows = (await fs.readFile(path.join(FONTKIT_BUNDLE_DIR, "NOTICE.md")
     return {
       name: identity.slice(0, separator),
       version: identity.slice(separator + 1),
-      licence,
+      // "MIT (concluded: MIT AND Apache-2.0)": what the package declares, and
+      // the licence the shipped code carries when that is more.
+      licence: licence.replace(/ \(concluded: [^)]+\)$/, ""),
+      concluded: licence.match(/ \(concluded: ([^)]+)\)$/)?.[1] ?? null,
       role,
       texts: [...texts.matchAll(/`([^`]+)`/g)].map(match => `vendor/fontkit-bundle/${match[1]}`),
     };
@@ -432,9 +435,10 @@ describe("the packages bundled in @pdf-lib/fontkit reach both bills of materials
       const licence = component.licenses[0];
       // The npm rule: an SPDX id only for a single listed identifier, an
       // expression for a compound declaration such as pako's.
-      if (row.licence.includes(" ")) expect(licence).toEqual({ expression: row.licence, acknowledgement: "declared" });
+      if (row.concluded) expect(licence).toEqual({ expression: row.concluded, acknowledgement: "concluded" });
+      else if (row.licence.includes(" ")) expect(licence).toEqual({ expression: row.licence, acknowledgement: "declared" });
       else expect(licence).toEqual({ license: { id: row.licence, acknowledgement: "declared" } });
-      expect(spdxIds).toEqual(expect.arrayContaining(row.licence.replace(/[()]/g, "").split(/ (?:AND|OR) /)));
+      expect(spdxIds).toEqual(expect.arrayContaining((row.concluded ?? row.licence).replace(/[()]/g, "").split(/ (?:AND|OR) /)));
       const licenceReferences = component.externalReferences.filter(reference => reference.type === "license");
       expect(licenceReferences.map(reference => reference.url)).toEqual(row.texts);
       for (const reference of licenceReferences) {
@@ -478,6 +482,17 @@ describe("the packages bundled in @pdf-lib/fontkit reach both bills of materials
     // The package itself still ships no licence text, and the bill does not
     // claim that it does.
     expect(component.properties.some(property => property.name === "pdf-tools:npm-license-file")).toBe(false);
+  });
+
+  it.each(bills)("gives brotli the licence its shipped code carries, and pako its zlib text, in the %s bill", (label, bill) => {
+    const brotli = bill.components.find(component => component["bom-ref"] === "urn:pdf-tools:fontkit-bundled:@pdf-lib/brotli@0.0.0");
+    expect(brotli.licenses).toEqual([{ expression: "MIT AND Apache-2.0", acknowledgement: "concluded" }]);
+    expect(brotli.properties.find(property => property.name === "pdf-tools:fontkit-bundle-licence-basis").value)
+      .toContain("the package itself declares MIT");
+    const pako = bill.components.find(component => component["bom-ref"] === "urn:pdf-tools:fontkit-bundled:pako@1.0.11");
+    expect(pako.licenses).toEqual([{ expression: "(MIT AND Zlib)", acknowledgement: "declared" }]);
+    expect(pako.externalReferences.filter(reference => reference.type === "license").map(reference => reference.url))
+      .toContain("vendor/fontkit-bundle/licenses/pako@1.0.11.zlib-notice.txt");
   });
 
   it("rejects a bill whose bundled component was edited after generation", () => {
