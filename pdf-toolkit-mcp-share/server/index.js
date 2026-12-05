@@ -3571,9 +3571,11 @@ function passwordlessReadError(error) {
 // List available tools
 const PRIVATE_PDF_TOOL_NAMES = new Set(["unlock_pdf", "get_pdf_unlock_status", "lock_pdf"]);
 const LEGACY_PDF_PASSWORD_KEYS = ["password", "before_password", "after_password"];
-const ENCRYPTED_GEOMETRY_UNSUPPORTED = new Set([
-  "compare_pdfs", "render_pdf_page", "render_pdf_region", "get_page_analysis",
-]);
+const ENCRYPTED_GEOMETRY_UNSUPPORTED = new Set(["compare_pdfs", "get_page_analysis"]);
+// Rendering reads an encrypted file in memory (see the render rows in
+// CLAUDE.md's password table), so these tools get the unlock guidance and
+// never an instruction to make a decrypted copy.
+const ENCRYPTED_RENDER_TOOLS = new Set(["render_pdf_page", "render_pdf_region"]);
 
 function withPrivatePasswordInputs(tool) {
   const properties = { ...tool.inputSchema.properties };
@@ -3581,6 +3583,8 @@ function withPrivatePasswordInputs(tool) {
   for (const key of LEGACY_PDF_PASSWORD_KEYS) delete properties[key];
   const passwordGuidance = ENCRYPTED_GEOMETRY_UNSUPPORTED.has(tool.name)
     ? " Encrypted PDFs remain unsupported by this operation, even after unlock_pdf. Private entry does not enable encrypted geometry or comparison. Use an unencrypted copy for this operation."
+    : ENCRYPTED_RENDER_TOOLS.has(tool.name)
+      ? " For password-protected PDFs, use unlock_pdf and enter the password in its local window before retrying. A file that opens without a password but restricts editing renders where the native renderer is available; no password is needed for it. Never pass passwords in chat or tool arguments."
     : tool.name === "detect_signature_zones"
       ? " For encrypted PDFs, use unlock_pdf for private entry. Authenticated text detection may return partial results with encrypted AcroForm scanning unavailable; inspect detection_status and warnings. Never pass passwords in chat or tool arguments."
     : " For password-protected PDFs, use unlock_pdf and enter the password in its local window before retrying. Never pass passwords in chat or tool arguments.";
@@ -6152,8 +6156,14 @@ async function handleToolCall(request) {
                 });
               }
               console.error("[read_pdf_content] Image fallback failed:", imageError.message);
+              // No renderer in this host (or one that will not take this
+              // file): render_pdf_page would refuse too, and the file opened,
+              // so neither a password nor a retry helps.
+              const rendererUnavailable = imageError?.code === "PDF_RENDERER_UNAVAILABLE";
               response = `Error: PDF content extraction failed: no text was found and the page-image fallback was unavailable.\n`;
-              response += `Do not assume this PDF is empty or complete. Check PDF access/password, retry, and use render_pdf_page to diagnose page 1 before relying on the document contents.\n`;
+              response += rendererUnavailable
+                ? `Page 1 cannot be rendered in this host: ${imageError.message}\nDo not assume this PDF is empty or complete. render_pdf_page cannot render it here either.\n`
+                : `Do not assume this PDF is empty or complete. Check PDF access/password, retry, and use render_pdf_page to diagnose page 1 before relying on the document contents.\n`;
               return createTypedToolError({
                 message: response,
                 content: [{
@@ -6180,8 +6190,9 @@ async function handleToolCall(request) {
                   pages_with_unavailable_text_visibility: pagesWithUnavailableTextVisibility,
                   routing_guidance: routingGuidance,
                   error_codes: ["NO_EXTRACTABLE_TEXT", "IMAGE_FALLBACK_FAILED", ...pageReadErrorCodes],
-                  retry_guidance:
-                    "Do not treat this PDF as empty. Check PDF access/password and renderer availability, then retry read_pdf_content or render_pdf_page.",
+                  retry_guidance: rendererUnavailable
+                    ? "Do not treat this PDF as empty. Page 1 cannot be rendered in this host, so render_pdf_page cannot render it either; check the page in a PDF viewer."
+                    : "Do not treat this PDF as empty. Check PDF access/password and renderer availability, then retry read_pdf_content or render_pdf_page.",
                 },
               });
             }
@@ -8516,7 +8527,7 @@ async function handleToolCall(request) {
               (rasterMissing ? "\nBoxes painted as images could not be checked on every page (no native renderer, or a page too large to render), so some may be missing." : "") +
               renderCheckNote(result.render_check) +
               (result.boxes.length
-                ? "\nThese are candidates, not certainties: render the page (render_pdf_page) and check them before filling, especially any with lower confidence. Pass each confirmed box's x, y, width and height to fill_flat_form with its suggested settings, including any rotate."
+                ? `\nThese are candidates, not certainties: ${renderCheckNote(result.render_check) === "" ? "render the page (render_pdf_page) and check them" : "check them against the page"} before filling, especially any with lower confidence. Pass each confirmed box's x, y, width and height to fill_flat_form with its suggested settings, including any rotate.`
                 : "")
           }],
           structuredContent: { pdf_path: resolvedPath, ...result },
