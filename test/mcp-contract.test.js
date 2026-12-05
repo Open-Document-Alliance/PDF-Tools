@@ -317,11 +317,21 @@ const EXAMPLE_PDF = path.join(REPO_ROOT, "example-fw9.pdf");
 // typed errors include PDF_RENDERER_UNAVAILABLE, and the render tools and
 // detect_form_boxes describe their password as decrypted in memory.
 // Replaces a005a3e87a8e5fc4b05910d08323fe7bf12f4aaef92d09c34f788c26fc9162f5.
-// 2026-12-04 (v0.18.1 table work): detect_form_boxes takes first_page and
-// reports first_page, last_page_read and stopped; its confidence is measured
-// on eleven tuning forms. Other tools unchanged.
+// 2026-12-05 (v0.18.0 artifact review): render_pdf_page and render_pdf_region
+// give the unlock_pdf guidance and say owner-locked files render where the
+// native renderer is available, instead of "use an unencrypted copy".
 // Replaces 924cef389f772b9080909ce1392746760b2b8110ead98fc603b3d2ac8047012f.
-const TOOL_CONTRACT_SHA256 = "776c2b5945ea83a6ab78981f69ad78faee1ea3ec93b1ddf8cc3e3680966b17d0";
+// 2026-12-05 (v0.18.0 review of #297, L1): compare_pdfs and
+// get_page_analysis say they cannot read encrypted files and name the tools
+// that can, instead of "use an unencrypted copy". Replaces 3ca534cb4ddc482ff513d26cd7e7d7a5c99ba5472eeca0f2f687cf7bf9e94f77.
+// 2026-12-05 (#298 review, N3): compare_pdfs and get_page_analysis say
+// render_pdf_page shows an encrypted PDF only where the native renderer is
+// available. Replaces c861eccbc3d1dca9c15449957c3862bcbafaad3aa60ba174935b425e0794216c.
+// 2026-12-05 (v0.18.1 table work, #295, merged onto v0.18.0): detect_form_boxes
+// takes first_page and reports first_page, last_page_read and stopped; its
+// confidence is measured on eleven tuning forms. Other tools unchanged.
+// Replaces f64582cddf82e4b40ec979d3e15d0c4617ccfabf34dff92774c7f9e443075eed.
+const TOOL_CONTRACT_SHA256 = "bfb2e99191a8008a76de94ac9aba6810314b411b2b53141df06c6900a5c3f704";
 
 const CLOSED_READ = Object.freeze({
   readOnlyHint: true,

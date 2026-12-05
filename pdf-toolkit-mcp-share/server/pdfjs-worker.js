@@ -2724,7 +2724,11 @@ export async function executePdfjsWorkerRequest(inputRequest) {
         } catch (error) {
           // PDF.js re-wraps errors thrown inside its worker, so the class does
           // not survive; the call's budget records that a limit was reached.
-          throw error instanceof DecodeBudgetExceeded || decodeLimitReached() ? decodeLimitError() : error;
+          if (error instanceof DecodeBudgetExceeded || decodeLimitReached()) throw decodeLimitError();
+          // Mapped here as well as where a worker reports an error, so the
+          // in-process path (Claude Desktop) gives the same unlock_pdf
+          // guidance and code as the isolated ones.
+          throw passwordError(error, pdfjsLib) ?? error;
         }
       }, RENDER_OPERATIONS.has(request.operation) ? { maxImagePixels: MAX_CANVAS_PIXELS } : {});
     },

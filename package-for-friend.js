@@ -24,6 +24,15 @@ import {
   verifyFlatFormFont,
 } from "./scripts/flat-form-font.mjs";
 import {
+  FONTKIT_BUNDLE_FILES,
+  FONTKIT_BUNDLED_COMPONENT_REFS,
+  FONTKIT_BUNDLED_SBOM_COMPONENTS,
+  FONTKIT_BUNDLED_SBOM_DEPENDENCIES,
+  fontkitPackageSbomProperties,
+  verifyFontkitBundle,
+  verifyFontkitLockEntry,
+} from "./scripts/fontkit-bundle.mjs";
+import {
   deriveNpmComponentLicensing,
   licenseEntryForDeclaredString,
   verifyNpmLicenseProvenanceCoverage,
@@ -38,6 +47,10 @@ export {
   FLAT_FORM_FONT_FILES,
   FLAT_FORM_FONT_SBOM_COMPONENTS,
 } from "./scripts/flat-form-font.mjs";
+export {
+  FONTKIT_BUNDLE_FILES,
+  FONTKIT_BUNDLED_SBOM_COMPONENTS,
+} from "./scripts/fontkit-bundle.mjs";
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const PROJECT_ROOT = path.dirname(SCRIPT_PATH);
@@ -137,6 +150,12 @@ export const SHARE_FILES = [
    * `vendor/fonts/fonts.provenance.json`.
    */
   ...FLAT_FORM_FONT_FILES,
+  /*
+   * The licence texts of `@pdf-lib/fontkit` and of the packages bundled in
+   * its `dist/fontkit.umd.js`, derived from
+   * `vendor/fontkit-bundle/bundle.provenance.json`.
+   */
+  ...FONTKIT_BUNDLE_FILES,
 ];
 /**
  * The server modules the share bundle mirrors, derived from SHARE_FILES so the
@@ -156,6 +175,7 @@ export const SHARE_MIRRORED_FILES = [
   "dist-ui/index.html",
   ...QPDF_WASM_RUNTIME_FILES,
   ...FLAT_FORM_FONT_FILES,
+  ...FONTKIT_BUNDLE_FILES,
 ];
 const EXECUTABLE_SHARE_FILES = new Set([
   "configure-cursor.sh",
@@ -310,8 +330,19 @@ function npmComponent(packagePath, lockedPackage, installedPackagePaths) {
     purl: packagePurl(name, lockedPackage.version),
     licenses,
     externalReferences: [{ type: "distribution", url: lockedPackage.resolved }],
-    properties: [...properties, ...licenseProperties],
+    properties: [...properties, ...licenseProperties, ...fontkitPackageSbomProperties(name, lockedPackage.version)],
   };
+}
+
+/*
+ * What a locked package depends on in the bill: its locked dependencies, and
+ * for `@pdf-lib/fontkit` also the packages bundled in its `dist/fontkit.umd.js`,
+ * which ship inside it the way the native components ship inside the qpdf
+ * runtime. Used by the generator and the validator alike.
+ */
+function packageDependsOn(lock, packagePath, fontkitPackagePath) {
+  const dependsOn = dependencyPathsForPackage(lock, packagePath).map(packageBomRef);
+  return packagePath === fontkitPackagePath ? [...dependsOn, ...FONTKIT_BUNDLED_COMPONENT_REFS] : dependsOn;
 }
 
 /*
@@ -362,13 +393,16 @@ function componentScope(packagePath, lockedPackage, installedPackagePaths) {
 }
 
 /*
- * The bill is assembled from three pinned records, none of them written down
+ * The bill is assembled from several pinned records, none of them written down
  * here. The npm components come from `package-lock.json`;
  * their licence terms come from
  * `vendor/npm-licenses/npm-license-provenance.json`; the native components
  * come from `vendor/qpdf-wasm/runtime.provenance.json` by way of
  * `scripts/qpdf-wasm-sbom.mjs`; the vendored font comes from
- * `vendor/fonts/fonts.provenance.json` by way of `scripts/flat-form-font.mjs`. None of it is written down here, because a
+ * `vendor/fonts/fonts.provenance.json` by way of `scripts/flat-form-font.mjs`; the
+ * packages bundled inside `@pdf-lib/fontkit` come from
+ * `vendor/fontkit-bundle/bundle.provenance.json` by way of
+ * `scripts/fontkit-bundle.mjs`. None of it is written down here, because a
  * hand-maintained component list drifts from its lock the first time anyone
  * bumps a version — which is exactly how the QPDF WebAssembly runtime came to
  * ship with notices, hashes and provenance but no SBOM component at all, and
@@ -390,6 +424,13 @@ export function generateCycloneDxSbom(lock, sharePackage, options = {}) {
    * a component that says nothing about its terms.
    */
   verifyNpmLicenseProvenanceCoverage(lock);
+  /*
+   * The bundled components describe one exact `dist/fontkit.umd.js`. The MCPB
+   * carries that file and checks its bytes; the share ZIP carries no
+   * `node_modules`, so for it the binding is the lock: `npm ci` installs the
+   * tarball whose integrity the record names, or nothing.
+   */
+  const fontkitPackagePath = verifyFontkitLockEntry(lock);
   const rootRef = `pkg:npm/${encodeURIComponent(sharePackage.name)}@${encodeURIComponent(sharePackage.version)}`;
   const packageEntries = Object.entries(lock.packages)
     .filter(([packagePath]) => packagePath !== "")
@@ -403,10 +444,11 @@ export function generateCycloneDxSbom(lock, sharePackage, options = {}) {
     },
     ...packageEntries.map(([packagePath]) => ({
       ref: packageBomRef(packagePath),
-      dependsOn: dependencyPathsForPackage(lock, packagePath).map(packageBomRef),
+      dependsOn: packageDependsOn(lock, packagePath, fontkitPackagePath),
     })),
     ...QPDF_WASM_SBOM_DEPENDENCIES.map(entry => ({ ref: entry.ref, dependsOn: [...entry.dependsOn] })),
     ...FLAT_FORM_FONT_SBOM_DEPENDENCIES.map(entry => ({ ref: entry.ref, dependsOn: [...entry.dependsOn] })),
+    ...FONTKIT_BUNDLED_SBOM_DEPENDENCIES.map(entry => ({ ref: entry.ref, dependsOn: [...entry.dependsOn] })),
   ];
   /*
    * The identity seed is the reviewed graph plus the artifact inventory the
@@ -451,7 +493,12 @@ export function generateCycloneDxSbom(lock, sharePackage, options = {}) {
        */
       tools: { components: [QPDF_WASM_BUILD_TOOL_COMPONENT] },
     },
-    components: [...components, ...QPDF_WASM_SBOM_COMPONENTS, ...FLAT_FORM_FONT_SBOM_COMPONENTS],
+    components: [
+      ...components,
+      ...QPDF_WASM_SBOM_COMPONENTS,
+      ...FLAT_FORM_FONT_SBOM_COMPONENTS,
+      ...FONTKIT_BUNDLED_SBOM_COMPONENTS,
+    ],
     dependencies,
   };
   validateCycloneDxSbom(sbom, lock, sharePackage, options);
@@ -461,6 +508,7 @@ export function generateCycloneDxSbom(lock, sharePackage, options = {}) {
 export function validateCycloneDxSbom(sbom, lock, sharePackage, options = {}) {
   const { installedPackagePaths } = options;
   verifyNpmLicenseProvenanceCoverage(lock);
+  const fontkitPackagePath = verifyFontkitLockEntry(lock);
   if (sbom.$schema !== "http://cyclonedx.org/schema/bom-1.6.schema.json" ||
       sbom.bomFormat !== "CycloneDX" || sbom.specVersion !== "1.6" || sbom.version !== 1) {
     throw new Error("SBOM is not structurally identified as CycloneDX 1.6 JSON.");
@@ -474,11 +522,12 @@ export function validateCycloneDxSbom(sbom, lock, sharePackage, options = {}) {
     .filter(packagePath => packagePath !== "")
     .sort(compareCodePoints);
   /*
-   * The expected total is the npm graph plus the native graph, each counted
-   * from its own pinned record. Neither number is written down.
+   * The expected total is the npm graph, the native graph, the vendored font
+   * and the packages bundled in `@pdf-lib/fontkit`, each counted from its own
+   * pinned record. None of the numbers is written down.
    */
   const expectedComponentCount = packagePaths.length + QPDF_WASM_SBOM_COMPONENTS.length
-    + FLAT_FORM_FONT_SBOM_COMPONENTS.length;
+    + FLAT_FORM_FONT_SBOM_COMPONENTS.length + FONTKIT_BUNDLED_SBOM_COMPONENTS.length;
   if (sbom.components?.length !== expectedComponentCount) {
     throw new Error(`SBOM component coverage mismatch: ${sbom.components?.length} != ${expectedComponentCount}.`);
   }
@@ -502,6 +551,15 @@ export function validateCycloneDxSbom(sbom, lock, sharePackage, options = {}) {
       throw new Error(
         `SBOM font component does not exactly cover ${fontComponent["bom-ref"]}. `
         + "Regenerate it from vendor/fonts/fonts.provenance.json rather than editing it.",
+      );
+    }
+  }
+  for (const bundledComponent of FONTKIT_BUNDLED_SBOM_COMPONENTS) {
+    const component = componentsByRef.get(bundledComponent["bom-ref"]);
+    if (!component || !sameJson(component, bundledComponent)) {
+      throw new Error(
+        `SBOM fontkit bundled component does not exactly cover ${bundledComponent["bom-ref"]}. `
+        + "Regenerate it from vendor/fontkit-bundle/bundle.provenance.json rather than editing it.",
       );
     }
   }
@@ -553,7 +611,7 @@ export function validateCycloneDxSbom(sbom, lock, sharePackage, options = {}) {
     ...packagePaths.map(packagePath => ({
       ref: packageBomRef(packagePath),
       label: packagePath,
-      dependsOn: dependencyPathsForPackage(lock, packagePath).map(packageBomRef),
+      dependsOn: packageDependsOn(lock, packagePath, fontkitPackagePath),
     })),
     ...QPDF_WASM_SBOM_DEPENDENCIES.map(entry => ({
       ref: entry.ref,
@@ -561,6 +619,11 @@ export function validateCycloneDxSbom(sbom, lock, sharePackage, options = {}) {
       dependsOn: entry.dependsOn,
     })),
     ...FLAT_FORM_FONT_SBOM_DEPENDENCIES.map(entry => ({
+      ref: entry.ref,
+      label: entry.ref,
+      dependsOn: entry.dependsOn,
+    })),
+    ...FONTKIT_BUNDLED_SBOM_DEPENDENCIES.map(entry => ({
       ref: entry.ref,
       label: entry.ref,
       dependsOn: entry.dependsOn,
@@ -673,6 +736,7 @@ async function syncSharePackage() {
    */
   verifyQpdfWasmRuntime(PROJECT_ROOT, "checkout");
   verifyFlatFormFont(PROJECT_ROOT, "checkout");
+  verifyFontkitBundle(PROJECT_ROOT, "checkout");
   await Promise.all(SHARE_MIRRORED_FILES.map(async relativePath => {
     const target = path.join(SOURCE_DIR, ...relativePath.split("/"));
     await fs.mkdir(path.dirname(target), { recursive: true });
@@ -680,6 +744,7 @@ async function syncSharePackage() {
   }));
   verifyQpdfWasmRuntime(SOURCE_DIR, "share source tree");
   verifyFlatFormFont(SOURCE_DIR, "share source tree");
+  verifyFontkitBundle(SOURCE_DIR, "share source tree");
 
   const sharePackage = {
     name: rootPackage.name,
@@ -723,6 +788,7 @@ async function stageSharePackage(stageRoot, sharePackage, shareLock) {
   // contract rather than against another copy of the same file list.
   verifyQpdfWasmRuntime(stagedPackageRoot, "staged share package");
   verifyFlatFormFont(stagedPackageRoot, "staged share package");
+  verifyFontkitBundle(stagedPackageRoot, "staged share package");
 
   const sbom = generateCycloneDxSbom(shareLock, sharePackage);
   const sbomPath = path.join(stagedPackageRoot, SBOM_FILENAME);
@@ -746,7 +812,8 @@ async function stageSharePackage(stageRoot, sharePackage, shareLock) {
       spec_version: "1.6",
       validation: "deterministic structural checks, exact lock component/dependency coverage, and exact "
         + "coverage of the native components derived from vendor/qpdf-wasm/runtime.provenance.json "
-        + "and of the font component derived from vendor/fonts/fonts.provenance.json; "
+        + "and of the font component derived from vendor/fonts/fonts.provenance.json "
+        + "and of the fontkit bundled components derived from vendor/fontkit-bundle/bundle.provenance.json; "
         + "not external schema validation",
       sha256: sha256(sbomBytes),
     },
