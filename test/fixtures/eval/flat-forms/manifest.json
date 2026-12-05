@@ -15,7 +15,7 @@
     "us-usfs-of301-volunteer-app.pdf": "0.965/0.921 label 0.96 (82/85/89)"
    },
    "forms": 4,
-   "note": "The main estimate: never tuned on. Their numbers had been seen before."
+   "note": "General forms the table work mostly leaves unchanged (three of the four score as with the pre-table detector), so this set mostly checks that nothing broke. Never tuned on; their numbers had been seen before."
   },
   "held_out_fresh": {
    "precision": 0.592,
@@ -27,7 +27,7 @@
     "us-irs-1040sh-1996.pdf": "0.676/0.676 label 0.55 (46/68/68)"
    },
    "forms": 3,
-   "note": "Frozen in 261dc866 and annotated in a7580a46 after the review of #295 and before any change made for it; this is their first and only measurement."
+   "note": "The clean measurement of the table work. Frozen in 261dc866 and annotated in a7580a46 after the review of #295 and before any change made for it. Measured once at d0254368; its aggregates (scores and per-evidence counts) have been seen, no individual error was examined. It is no longer unseen: the next detector round needs a new held-out set."
   },
   "held_out_2026_12": {
    "precision": 0.827,
@@ -460,7 +460,7 @@
   "note": "Forms added 2026-12-04 for the table follow-up. The held-out three (set held_out_2026_12) were frozen in commit 6f704383 and annotated in bb66423e before any detector change; their first and only measurement is recorded below. Form 16 was added as a fifth tuning form during development because no other tuning form prints dotted answer lines."
  },
  "selection_fresh_held_out": {
-  "status": "frozen in 261dc866 after the review of #295 and before any change made for it; truth committed here, also before any detector change. Measured once after the fixes.",
+  "status": "frozen in 261dc866 after the review of #295 and before any change made for it; truth committed in a7580a46, also before any detector change. Measured once after the fixes; aggregates seen. A later round needs a new held-out set.",
   "why": "The three held-out forms of the table work were examined in that review, so they count as seen.",
   "draw": "Form 2441 and Form 2106 (1996) are the two reserve forms of the earlier seeded draw (selection_2026_12_04.reserve), set aside before the table work and never run. Schedule H (1996) was drawn from the downloaded IRS 1996 forms never run by the detector or the review (1040 Schedule H, 4684, 5329, 6252, 8606, 8829), ordered by sha256('flat-form fresh held-out draw after the #295 review 2026-12-04' + name). All three are IRS 1996 forms, like most of the tuning set.",
   "truth_boxes": {

@@ -258,5 +258,20 @@ describe("detect_form_boxes on difficult pages (stdio)", () => {
     if (content.stopped === "none") expect(content.pages_read).toBe(10);
     else expect(text(result)).toContain(`first_page ${content.last_page_read + 1}`);
     expect(content.boxes.length).toBeLessThanOrEqual(50_000);
-  }, 120_000);
+
+    // Fourteen pages hold more than one call's 50,000 boxes, so asking for all
+    // of them always stops early (at the box limit, or the time limit on a slow
+    // machine), and the reply the agent reads says where to continue.
+    const more = await PDFDocument.load(await doc.save({ useObjectStreams: false }));
+    for (const copy of await more.copyPages(more, [0, 1, 2, 3])) more.addPage(copy);
+    const fourteen = path.join(directory, "dense-fourteen.pdf");
+    await fs.writeFile(fourteen, await more.save({ useObjectStreams: false }));
+    const stopped = await client.callTool({ name: "detect_form_boxes", arguments: { pdf_path: fourteen, max_pages: 14 } });
+    expect(stopped.isError, text(stopped)).toBeFalsy();
+    expect(stopped.structuredContent.total_pages).toBe(14);
+    expect(stopped.structuredContent.stopped).not.toBe("none");
+    expect(stopped.structuredContent.last_page_read).toBeLessThan(14);
+    expect(text(stopped)).toContain(`Stopped after page ${stopped.structuredContent.last_page_read}`);
+    expect(text(stopped)).toContain(`Call again with first_page ${stopped.structuredContent.last_page_read + 1} to read on.`);
+  }, 240_000);
 });
