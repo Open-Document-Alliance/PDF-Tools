@@ -342,7 +342,10 @@ describe("tasks over stdio", { timeout: 120_000 }, () => {
   });
 
   it("returns a quick call directly, and never a task to a client without the extension or on the 2025 revision", async () => {
-    server = startPdfToolsServer({ root: ROOT, stateRoot });
+    // The longest grace the server allows (10 s), so "a call that finishes
+    // within its grace comes back directly" does not depend on how fast this
+    // host fills a form: a slower machine took over the default 1.5 s.
+    server = startPdfToolsServer({ root: ROOT, stateRoot, env: { PDF_TOOLS_TASK_PROMOTE_AFTER_MS: "10000" } });
     await server.request("server/discover", { _meta: modernMeta(TASKS) });
     const quick = await server.request("tools/call", { name: "bulk_fill_from_csv", arguments: bulkArgs("quick"), _meta: modernMeta(TASKS) });
     expect(quick.result.resultType).toBe("complete");
