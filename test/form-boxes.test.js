@@ -187,6 +187,19 @@ describe("mapping boxes back to MediaBox space", () => {
   });
 });
 
+describe("boxes at the page edge", () => {
+  it("keeps a box clipped to an edge that is not a multiple of 0.1 pt on the page after rounding", () => {
+    // A4: 595.276 x 841.89. Viewport: y flipped, no rotation.
+    const media = { x: 0, y: 0, width: 595.276, height: 841.89 };
+    const transform = [1, 0, 0, -1, 0, 841.89];
+    const placed = viewportBoxToMediaBox({ x: 561.27, y: -0.03, width: 34.006, height: 20.03 }, transform, media);
+    expect(placed.x + placed.width).toBeLessThanOrEqual(media.width);
+    expect(placed.x).toBeGreaterThanOrEqual(0);
+    expect(placed.y).toBeGreaterThanOrEqual(0);
+    expect(placed).toMatchObject({ x: 561.3, y: 0, width: 33.9 });
+  });
+});
+
 describe("suggested placement", () => {
   it("suggests a size near the page's label text, baseline for lines, and comb or tick settings", () => {
     expect(suggestedPlacement({ kind: "text", height: 18 }, 9)).toEqual({ font_size: 9, valign: "middle" });
@@ -275,6 +288,17 @@ describe("tables", () => {
     const text = [word("Rents received", 60, 104, 60), word("Royalties", 60, 116, 40), word("Other", 60, 128, 30)];
     const boxes = detectPageAnswerBoxes({ text, segments });
     expect(boxes.map(box => [Math.round(box.x), Math.round(box.width)])).toEqual([[300, 80], [300, 80], [300, 80]]);
+  });
+
+  it("names a cell by its column and its row, and takes the kind from the column alone", () => {
+    const segments = [h(300, 460, 100), h(300, 460, 112), h(300, 460, 124), h(300, 460, 136),
+      v(300, 100, 136), v(380, 100, 136), v(460, 100, 136)];
+    const text = [word("(a) Amount", 305, 103, 40), word("(b) Cost", 385, 103, 30),
+      word("1 Date of sale", 60, 116, 60), word("2 Year placed in service", 60, 128, 90)];
+    expect(detectPageAnswerBoxes({ text, segments }).map(box => [box.kind, box.label])).toEqual([
+      ["text", "(a) Amount / 1 Date of sale"], ["text", "(b) Cost / 1 Date of sale"],
+      ["text", "(a) Amount / 2 Year placed in service"], ["text", "(b) Cost / 2 Year placed in service"],
+    ]);
   });
 
   it("ticks the cells of a column headed Yes or No", () => {

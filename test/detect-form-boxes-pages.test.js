@@ -172,7 +172,7 @@ describe("detect_form_boxes on difficult pages (stdio)", () => {
     page.drawText("Tick each that applies", { x: 20, y: 760, size: 9, font });
     const { result } = await detect("many-boxes.pdf", await doc.save());
     expect(result.structuredContent.pages[0].evidence_truncated).toBe(true);
-    expect(text(result)).toMatch(/printed more lines and boxes than are read/);
+    expect(text(result)).toMatch(/printed more lines and boxes than are read \(4,096 boxes, 8,192 lines a page\)/);
   });
 
   it("does not call a page whose text all runs sideways scanned", async () => {

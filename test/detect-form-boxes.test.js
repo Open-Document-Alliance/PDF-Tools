@@ -110,6 +110,30 @@ describe("detect_form_boxes (stdio)", () => {
     expect(answer.y).toBeLessThan(my + mh - BOX.y);
   });
 
+  it("returns a box drawn past the edge of an A4 page clipped so that fill_flat_form fills it", async () => {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const page = doc.addPage([595.276, 841.89]);
+    page.drawText("Reference number", { x: 420, y: 712, size: 8, font });
+    page.drawRectangle({ x: 420, y: 680, width: 220, height: 24, borderColor: rgb(0, 0, 0), borderWidth: 0.75 });
+    const input = path.join(directory, "a4-past-edge.pdf");
+    await fs.writeFile(input, await doc.save());
+    const detected = await client.callTool({ name: "detect_form_boxes", arguments: { pdf_path: input } });
+    expect(detected.isError, text(detected)).toBeFalsy();
+    const boxes = detected.structuredContent.boxes;
+    expect(boxes.length).toBeGreaterThan(0);
+    for (const box of boxes) expect(box.x + box.width, box.id).toBeLessThanOrEqual(595.276);
+    const filled = await client.callTool({
+      name: "fill_flat_form",
+      arguments: {
+        pdf_path: input,
+        output_path: path.join(directory, "a4-past-edge-filled.pdf"),
+        items: boxes.map(box => ({ kind: "text", page: 1, x: box.x, y: box.y, width: box.width, height: box.height, value: "AB12", ...box.suggested })),
+      },
+    });
+    expect(filled.isError, text(filled)).toBeFalsy();
+  });
+
   it("labels each blank of a 'Signature ____ Date ____' line printed as one run of text by its own words", async () => {
     const doc = await PDFDocument.create();
     const font = await doc.embedFont(StandardFonts.Helvetica);

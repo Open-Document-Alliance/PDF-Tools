@@ -48,6 +48,7 @@ import {
   rasterRules,
   suggestedPlacement,
   viewportBoxToMediaBox,
+  FORM_BOX_CALL_LIMITS,
   FORM_BOX_EVIDENCE_LIMITS,
 } from "./form-boxes.js";
 import {
@@ -2267,7 +2268,7 @@ const FORM_BOX_MAX_PAGES = 20;
 // found this many boxes, and returns the pages it read with the reason, rather
 // than running into the worker's 30-second budget or returning an unbounded
 // list. A page is never cut: the next call starts at the next page.
-export const FORM_BOX_CALL_LIMITS = Object.freeze({ milliseconds: 20_000, boxes: 50_000 });
+export { FORM_BOX_CALL_LIMITS };
 const FORM_BOX_RASTER_SCALE = 2;
 
 // Answer boxes on a flat form, page by page: text, vector rules, and rules a
@@ -2328,7 +2329,8 @@ function renderCheck(nativeCanvas, policy, decrypted) {
   return decrypted ? "unavailable_encrypted" : "available";
 }
 
-async function formBoxes(bytes, password, options) {
+// `limits` is FORM_BOX_CALL_LIMITS; tests pass smaller ones.
+export async function formBoxes(bytes, password, options, limits = FORM_BOX_CALL_LIMITS) {
   const { document: geometryDocument, decrypted } = await formBoxGeometry(bytes, password);
   let canvasFactory = null;
   try {
@@ -2351,11 +2353,11 @@ async function formBoxes(bytes, password, options) {
     let pagesRead = 0;
     let lastPageRead = firstPage - 1;
     for (let pageNumber = firstPage; pageNumber <= lastWanted; pageNumber += 1) {
-      if (pageNumber > firstPage && Date.now() - started >= FORM_BOX_CALL_LIMITS.milliseconds) {
+      if (pageNumber > firstPage && Date.now() - started >= limits.milliseconds) {
         stopped = "time_limit";
         break;
       }
-      if (boxes.length >= FORM_BOX_CALL_LIMITS.boxes) {
+      if (boxes.length >= limits.boxes) {
         stopped = "box_limit";
         break;
       }

@@ -14,6 +14,9 @@
 // the detector never sees. Measured to keep a page within budget (see
 // test/form-boxes-scale.test.js).
 export const FORM_BOX_EVIDENCE_LIMITS = Object.freeze({ rectLimit: 4096, segmentLimit: 8192 });
+// One detect_form_boxes call stops before a further page once it has spent
+// this long or found this many boxes; a page is never cut.
+export const FORM_BOX_CALL_LIMITS = Object.freeze({ milliseconds: 20_000, boxes: 50_000 });
 const TOLERANCE = 1.5;
 const MIN_LINE = 24;
 const MIN_SHORT_LINE = 9;
@@ -917,14 +920,14 @@ function checkboxLabel(box, words) {
 // Kinds never seen on the tuning forms (bracket checkboxes) get 0.5,
 // meaning unmeasured.
 const CONFIDENCE = {
-  ruled_cells: [0.95, 0.91],
-  ruled_square: [0.93, 0.5],
+  ruled_cells: [0.95, 0.88],
+  ruled_square: [0.95, 0.5],
   checkbox_glyph: [0.95, 0.95],
   checkbox_brackets: [0.5, 0.5],
   table_cell: [0.91, 0.91],
-  ruled_cell: [0.69, 0.58],
+  ruled_cell: [0.62, 0.58],
   ruled_cell_with_label: [0.59, 0.59],
-  underscores: [0.57, 0.8],
+  underscores: [0.59, 0.75],
   dotted: [0.84, 0.67],
   answer_line: [0.66, 0.33],
 };
@@ -1064,7 +1067,23 @@ export function viewportBoxToMediaBox(box, viewportTransform, mediaBox) {
   const ys = corners.map(point => mediaBox.y + mediaBox.height - point.y);
   const x = Math.min(...xs);
   const y = Math.min(...ys);
-  return { x: round(x), y: round(y), width: round(Math.max(...xs) - x), height: round(Math.max(...ys) - y) };
+  return onMediaBox({ x: round(x), y: round(y), width: round(Math.max(...xs) - x), height: round(Math.max(...ys) - y) }, mediaBox);
+}
+
+// Rounding to 0.1 pt can carry a box clipped to the page edge past it (a
+// 595.276 pt page edge comes back as 595.3), and fill_flat_form refuses any
+// box past the page. Keep both edges on the page, rounding inward.
+const floorTenth = value => Math.floor(value * 10 + 1e-6) / 10;
+function onMediaBox(placed, mediaBox) {
+  const result = { ...placed };
+  for (const [start, size, limit] of [["x", "width", mediaBox.width], ["y", "height", mediaBox.height]]) {
+    if (result[start] <= 0) {
+      result[size] = floorTenth(result[size] + result[start]);
+      result[start] = 0;
+    }
+    if (result[start] + result[size] > limit) result[size] = floorTenth(limit - result[start]);
+  }
+  return result;
 }
 
 // The size and placement fill_flat_form should use for a box: about the size
@@ -1074,6 +1093,16 @@ export function suggestedPlacement(box, labelSize) {
   if (box.kind === "checkbox") return { mark: "tick" };
   if (box.kind === "comb") return { font_size: round(Math.max(6, Math.min(12, box.height * 0.7))), comb: box.cells };
   return { font_size: round(size), valign: box.line ? "baseline" : "middle" };
+}
+
+// What detect_form_boxes says when a call stopped before its last page.
+export function stoppedNote(result, limits = FORM_BOX_CALL_LIMITS) {
+  if (result.stopped === "none") return "";
+  const reason = result.stopped === "time_limit"
+    ? "this call's time limit was reached"
+    : `this call found ${limits.boxes.toLocaleString("en-US")} boxes`;
+  return `\nStopped after page ${result.last_page_read}: ${reason}, so later pages were not read. `
+    + `Call again with first_page ${result.last_page_read + 1} to read on.`;
 }
 
 // What detect_form_boxes says when the render check cannot be done here.

@@ -38,7 +38,7 @@ import {
   withToolOutputSchema,
 } from "./output-schemas.js";
 import { publicAccessibilityInspectionError } from "./accessibility-inspection.js";
-import { renderCheckNote } from "./form-boxes.js";
+import { FORM_BOX_EVIDENCE_LIMITS, renderCheckNote, stoppedNote } from "./form-boxes.js";
 import { writeCsvExport } from "./csv-export.js";
 import {
   HOST_PDF_IMPORT_MAX_BASE64_CHARS,
@@ -8511,13 +8511,11 @@ async function handleToolCall(request) {
               (result.boxes.length ? ` (${Object.entries(byKind).map(([kind, count]) => `${count} ${kind}`).join(", ")}).` : ".") +
               (lines.length ? `\n${lines.join("\n")}` : "") +
               (result.boxes.length > 60 ? `\n  ... ${result.boxes.length - 60} more in structuredContent.boxes` : "") +
-              (result.stopped !== "none"
-                ? `\nStopped after page ${result.last_page_read}: ${result.stopped === "time_limit" ? "this call's time limit was reached" : "this call found 50,000 boxes"}, so later pages were not read. Call again with first_page ${result.last_page_read + 1} to read on.`
-                : "") +
+              stoppedNote(result) +
               (scanned.length ? `\nNo text layer on ${listPages(scanned)}: it looks scanned, so no boxes are returned there (they could not be labelled). Render it and place items by eye.` : "") +
               (sideways.length ? `\nThe text on ${listPages(sideways)} runs sideways in both the page's own and its displayed orientation, so no boxes are returned there. Render it and place items by eye.` : "") +
               (noGeometry.length ? `\nThe page geometry of ${listPages(noGeometry)} could not be read (an encrypted file this server could not decrypt), so no boxes are returned there rather than at a guessed position.` : "") +
-              (truncated.length ? `\n${listPages(truncated)} printed more lines and boxes than are read (512 boxes, 1,024 lines a page), so boxes there may be missing.` : "") +
+              (truncated.length ? `\n${listPages(truncated)} printed more lines and boxes than are read (${FORM_BOX_EVIDENCE_LIMITS.rectLimit.toLocaleString("en-US")} boxes, ${FORM_BOX_EVIDENCE_LIMITS.segmentLimit.toLocaleString("en-US")} lines a page), so boxes there may be missing.` : "") +
               (rasterMissing ? "\nBoxes painted as images could not be checked on every page (no native renderer, or a page too large to render), so some may be missing." : "") +
               renderCheckNote(result.render_check) +
               (result.boxes.length

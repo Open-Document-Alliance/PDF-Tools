@@ -112,7 +112,7 @@
    "us-irs-2441-1996.json"
   ],
   "min_f1": 0.9,
-  "note": "Second agents with no access to the first annotations re-annotated two tuning-set-adjacent forms (W-4, FEC Form 1) and the two weakest held-out forms (940-PR, NRLY) under the same protocol (truth-second/). Agreement under the eval's own matching (kind and comb cells must agree): W-4 1.000, FEC Form 1 1.000, NRLY 1.000, 940-PR 0.969 (the second annotator added four unruled header fields and split one answer line). Agent against agent, not a person."
+  "note": "Second agents with no access to the first annotations re-annotated two tuning-set-adjacent forms (W-4, FEC Form 1) and the two weakest held-out forms (940-PR, NRLY) under the same protocol (truth-second/). Agreement under the eval's own matching (kind and comb cells must agree): W-4 1.000, FEC Form 1 1.000, NRLY 1.000, 940-PR 0.969 (the second annotator added four unruled header fields and split one answer line). Agent against agent, not a person. Three more pairs since: Form 4562 and FLR(P) from the set held out for the table work (1.000 and 1.000; 4562's second annotation shared geometry with the first on 219 of 223 boxes), and Form 2441 from the fresh set (0.971 after the protocol fix, 0.853 before; see selection_fresh_held_out). All seven share the model and protocol, so they show agreement, not independent confirmation."
  },
  "forms": [
   {
@@ -403,46 +403,52 @@
   }
  ],
  "confidence_by_evidence": {
-  "note": "Precision of each kind of evidence, matched / found. The tool's confidence is the tuning column, smoothed (matched + 1) / (found + 2) and capped at 0.95; the held-out columns are a check on it, never used to set it.",
+  "note": "Precision of each kind of evidence, matched / found. The tool's confidence is the tuning column, smoothed (matched + 1) / (found + 2) and capped at 0.95, recounted on the detector as shipped (2026-12-05); the held-out columns are from the single measurement at d0254368, a check on it, never used to set it.",
   "tuning": {
-   "table_cell (labelled)": "352/385",
-   "ruled_cells (labelled)": "105/106",
-   "ruled_cells (unlabelled)": "29/31",
-   "ruled_square (labelled)": "37/39",
-   "ruled_square (unlabelled)": "2/4",
-   "checkbox_glyph (labelled)": "81/81",
-   "ruled_cell (labelled)": "44/63",
-   "ruled_cell (unlabelled)": "25/43",
-   "ruled_cell_with_label": "69/117",
-   "underscores (labelled)": "11/19",
-   "underscores (unlabelled)": "3/3",
-   "dotted (labelled)": "15/17",
-   "dotted (unlabelled)": "1/1",
+   "table_cell (labelled)": "358/391",
    "answer_line (labelled)": "78/117",
-   "answer_line (unlabelled)": "1/4"
+   "ruled_cell_with_label": "69/117",
+   "ruled_cells (labelled)": "114/115",
+   "checkbox_glyph (labelled)": "81/81",
+   "ruled_cell (labelled)": "46/74",
+   "ruled_cell (unlabelled)": "25/43",
+   "ruled_square (labelled)": "22/22",
+   "ruled_cells (unlabelled)": "20/22",
+   "underscores (labelled)": "12/20",
+   "dotted (labelled)": "15/17",
+   "ruled_square (unlabelled)": "2/4",
+   "answer_line (unlabelled)": "1/4",
+   "underscores (unlabelled)": "2/2",
+   "dotted (unlabelled)": "1/1"
   },
   "held_out": {
-   "table_cell (labelled)": "22/22",
-   "ruled_cell (labelled)": "14/15",
-   "ruled_cell (unlabelled)": "27/27",
    "ruled_square (labelled)": "113/114",
+   "ruled_cell (unlabelled)": "27/27",
    "ruled_cell_with_label": "12/27",
-   "ruled_cells (labelled)": "11/12",
-   "answer_line (labelled)": "3/32",
-   "answer_line (unlabelled)": "0/17",
-   "unruled_space (labelled)": "0/1"
+   "answer_line (unlabelled)": "0/27",
+   "table_cell (labelled)": "22/22",
+   "answer_line (labelled)": "3/22",
+   "ruled_cell (labelled)": "13/15",
+   "ruled_cells (labelled)": "11/12"
   },
   "held_out_2026_12": {
-   "table_cell (labelled)": "295/330",
-   "ruled_cell (labelled)": "52/69",
-   "ruled_cell (unlabelled)": "16/23",
+   "table_cell (labelled)": "294/331",
+   "ruled_cell (labelled)": "47/62",
+   "ruled_cell (unlabelled)": "22/29",
+   "ruled_cells (unlabelled)": "24/27",
+   "ruled_cells (labelled)": "20/22",
+   "answer_line (labelled)": "0/18",
    "ruled_cell_with_label": "8/13",
    "ruled_square (labelled)": "5/5",
-   "ruled_cells (labelled)": "20/22",
-   "ruled_cells (unlabelled)": "24/27",
-   "answer_line (labelled)": "0/18",
-   "answer_line (unlabelled)": "0/1",
-   "unruled_space (labelled)": "0/1"
+   "answer_line (unlabelled)": "0/1"
+  },
+  "held_out_fresh": {
+   "table_cell (labelled)": "59/83",
+   "ruled_cell (labelled)": "31/46",
+   "answer_line (labelled)": "3/35",
+   "ruled_cell_with_label": "9/24",
+   "ruled_square (labelled)": "19/20",
+   "ruled_cell (unlabelled)": "11/15"
   }
  },
  "selection_2026_12_04": {
