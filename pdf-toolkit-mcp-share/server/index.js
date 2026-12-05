@@ -38,7 +38,7 @@ import {
   withToolOutputSchema,
 } from "./output-schemas.js";
 import { publicAccessibilityInspectionError } from "./accessibility-inspection.js";
-import { renderCheckNote } from "./form-boxes.js";
+import { FORM_BOX_EVIDENCE_LIMITS, renderCheckNote, stoppedNote } from "./form-boxes.js";
 import { writeCsvExport } from "./csv-export.js";
 import {
   HOST_PDF_IMPORT_MAX_BASE64_CHARS,
@@ -5135,12 +5135,13 @@ async function listTools(request) {
       },
       {
         name: "detect_form_boxes",
-        description: "Suggest candidate places to write, tick or sign on a flat PDF form (one without fillable fields), from what the page prints: ruled boxes and table cells, answer lines, rows of comb cells (one character per cell), checkbox squares and glyphs, and underscore blanks, each with the label printed beside it. Returns boxes in TOP-LEFT origin points, the exact space fill_flat_form takes, with a confidence (the share of boxes found from that kind of evidence that were real on six forms used to build the detector; it ranks boxes and is not a probability, and on four other measured forms the same kinds scored lower) and a suggested font size and alignment (or comb cell count, or a tick mark) for each. The boxes are candidates, not certainties: render the page (render_pdf_page) and check them before filling, leave out any box whose label does not fit, and add any the detector missed. Use it before fill_flat_form instead of guessing coordinates, then match the person's answers to the labels. Boxes a form reserves for official use are left out. A page without a text layer (a scan) returns no boxes and says so. For forms with fillable fields, use read_pdf_fields and fill_pdf.",
+        description: "Suggest candidate places to write, tick or sign on a flat PDF form (one without fillable fields), from what the page prints: ruled boxes and table cells, answer lines, rows of comb cells (one character per cell), checkbox squares and glyphs, and underscore blanks, each with the label printed beside it. Returns boxes in TOP-LEFT origin points, the exact space fill_flat_form takes, with a confidence (the share of boxes found from that kind of evidence that were real on eleven forms used to build the detector; it ranks boxes and is not a probability, and on seven other measured forms the same kinds scored lower) and a suggested font size and alignment (or comb cell count, or a tick mark) for each. The boxes are candidates, not certainties: render the page (render_pdf_page) and check them before filling, leave out any box whose label does not fit, and add any the detector missed. Use it before fill_flat_form instead of guessing coordinates, then match the person's answers to the labels. Boxes a form reserves for official use are left out. A page without a text layer (a scan) returns no boxes and says so. For forms with fillable fields, use read_pdf_fields and fill_pdf.",
         inputSchema: {
           type: "object",
           properties: {
             pdf_path: { type: "string", description: "Path to the PDF file" },
-            max_pages: { type: "integer", minimum: 1, maximum: 20, description: "Pages to read from the start (default 10, at most 20)" },
+            first_page: { type: "integer", minimum: 1, description: "Page to start reading at (default 1)" },
+            max_pages: { type: "integer", minimum: 1, maximum: 20, description: "Pages to read from first_page (default 10, at most 20)" },
             password: { type: "string", description: DECRYPTED_GEOMETRY_PASSWORD_DESCRIPTION }
           },
           required: ["pdf_path"]
@@ -8496,11 +8497,12 @@ async function handleToolCall(request) {
         const { pdf_path, password } = args;
         const maxPages = args.max_pages === undefined ? 10 : requireIntegerArgument(args.max_pages, "max_pages", { min: 1 });
         if (maxPages > 20) throw new Error("'max_pages' must be at most 20.");
+        const firstPage = args.first_page === undefined ? 1 : requireIntegerArgument(args.first_page, "first_page", { min: 1 });
         const resolvedPath = resolvePath(requireStringArgument(pdf_path, "pdf_path"));
         const { result } = await runPdfjsOperation(resolvedPath, {
           operation: "detect_form_boxes",
           password,
-          options: { max_pages: maxPages, renderer_policy: pdfjsRendererPolicy() },
+          options: { first_page: firstPage, max_pages: maxPages, renderer_policy: pdfjsRendererPolicy() },
         });
         const byKind = result.boxes.reduce((counts, box) => ({ ...counts, [box.kind]: (counts[box.kind] ?? 0) + 1 }), {});
         const pagesWith = state => result.pages.filter(page => page.evidence === state).map(page => page.page);
@@ -8520,10 +8522,11 @@ async function handleToolCall(request) {
               (result.boxes.length ? ` (${Object.entries(byKind).map(([kind, count]) => `${count} ${kind}`).join(", ")}).` : ".") +
               (lines.length ? `\n${lines.join("\n")}` : "") +
               (result.boxes.length > 60 ? `\n  ... ${result.boxes.length - 60} more in structuredContent.boxes` : "") +
+              stoppedNote(result) +
               (scanned.length ? `\nNo text layer on ${listPages(scanned)}: it looks scanned, so no boxes are returned there (they could not be labelled). Render it and place items by eye.` : "") +
               (sideways.length ? `\nThe text on ${listPages(sideways)} runs sideways in both the page's own and its displayed orientation, so no boxes are returned there. Render it and place items by eye.` : "") +
               (noGeometry.length ? `\nThe page geometry of ${listPages(noGeometry)} could not be read (an encrypted file this server could not decrypt), so no boxes are returned there rather than at a guessed position.` : "") +
-              (truncated.length ? `\n${listPages(truncated)} printed more lines and boxes than are read (512 boxes, 1,024 lines a page), so boxes there may be missing.` : "") +
+              (truncated.length ? `\n${listPages(truncated)} printed more lines and boxes than are read (${FORM_BOX_EVIDENCE_LIMITS.rectLimit.toLocaleString("en-US")} boxes, ${FORM_BOX_EVIDENCE_LIMITS.segmentLimit.toLocaleString("en-US")} lines a page), so boxes there may be missing.` : "") +
               (rasterMissing ? "\nBoxes painted as images could not be checked on every page (no native renderer, or a page too large to render), so some may be missing." : "") +
               renderCheckNote(result.render_check) +
               (result.boxes.length

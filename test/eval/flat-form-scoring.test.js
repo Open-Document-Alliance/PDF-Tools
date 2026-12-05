@@ -2,7 +2,7 @@
 // box the person would fill, in the right place, so the eval cannot flatter
 // the detector.
 import { describe, expect, it } from "vitest";
-import { matchBoxes, precisionRecall } from "./flat-form-scoring.js";
+import { labelAgreement, labelScore, matchBoxes, precisionRecall } from "./flat-form-scoring.js";
 
 const box = (kind, extra = {}) => ({ page: 1, kind, x: 100, y: 100, width: 200, height: 20, ...extra });
 
@@ -27,5 +27,19 @@ describe("flat-form eval matching", () => {
   it("counts boxes found on a page with nothing to fill against precision", () => {
     const result = precisionRecall([matchBoxes([], [box("text", { page: 3 })])]);
     expect(result).toMatchObject({ found: 1, matched: 0, precision: 0 });
+  });
+
+  it("scores a label by the share of the hand-written label's words it carries", () => {
+    expect(labelScore("(d) Sales price", "(d) Sales price (see page D-3)")).toBe(1);
+    // Numbers count: "line 1 row 2" asks for row 2 of line 1.
+    expect(labelScore("(d) Sales price / line 1 row 2", "(d) Sales price (see page D-3)")).toBe(0.5);
+    expect(labelScore("Properties A / 5 Advertising", "A / 5 Advertising")).toBeCloseTo(2 / 3);
+    expect(labelScore("6 taxable income", ",")).toBe(0);
+    expect(labelScore("/ (a)", "anything")).toBeNull();
+  });
+
+  it("averages label scores over matched boxes only", () => {
+    const result = matchBoxes([box("text", { label: "Full name" }), box("text", { page: 2, label: "Address" })], [box("text", { label: "Name" })]);
+    expect(labelAgreement([result])).toEqual({ scored: 1, mean: 0.5 });
   });
 });

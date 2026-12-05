@@ -48,6 +48,8 @@ import {
   rasterRules,
   suggestedPlacement,
   viewportBoxToMediaBox,
+  FORM_BOX_CALL_LIMITS,
+  FORM_BOX_EVIDENCE_LIMITS,
 } from "./form-boxes.js";
 import {
   PDF_OBSERVATION_LIMITS,
@@ -101,7 +103,7 @@ let nextThreadSystemCommandId = 1;
 const OPERATION_OPTION_KEYS = new Map([
   ["analyze_pages", ["max_pages"]],
   ["detect_signature_zones", []],
-  ["detect_form_boxes", ["max_pages", "renderer_policy"]],
+  ["detect_form_boxes", ["first_page", "max_pages", "renderer_policy"]],
   ["observe_document", ["max_output_characters", "max_pages"]],
   [
     "extract_layout",
@@ -268,6 +270,7 @@ function validateOptions(operation, options) {
       break;
     case "detect_form_boxes":
       boundedInteger(options.max_pages, "max_pages", 1, FORM_BOX_MAX_PAGES);
+      boundedInteger(options.first_page, "first_page", 1, Number.MAX_SAFE_INTEGER);
       rendererPolicy(options.renderer_policy);
       break;
   }
@@ -2261,6 +2264,11 @@ async function analyzePages(bytes, password, options) {
 }
 
 const FORM_BOX_MAX_PAGES = 20;
+// One call stops before reading a further page once it has spent this long or
+// found this many boxes, and returns the pages it read with the reason, rather
+// than running into the worker's 30-second budget or returning an unbounded
+// list. A page is never cut: the next call starts at the next page.
+export { FORM_BOX_CALL_LIMITS };
 const FORM_BOX_RASTER_SCALE = 2;
 
 // Answer boxes on a flat form, page by page: text, vector rules, and rules a
@@ -2288,8 +2296,9 @@ async function formBoxGeometry(bytes, password) {
 
 // Renders a page on white for the raster pass, at 2x, or 1x for a page too
 // large for that; null when even 1x is over the canvas limits.
-async function renderForRules(page, canvasFactory, rotation) {
-  for (const scale of [FORM_BOX_RASTER_SCALE, 1]) {
+async function renderForRules(page, canvasFactory, rotation, unit = 1) {
+  for (const zoom of [FORM_BOX_RASTER_SCALE, 1]) {
+    const scale = zoom * unit;
     const viewport = page.getViewport({ scale, rotation });
     let pixels;
     try {
@@ -2303,7 +2312,9 @@ async function renderForRules(page, canvasFactory, rotation) {
     context.fillStyle = "white";
     context.fillRect(0, 0, pixels.width, pixels.height);
     await page.render({ canvasContext: context, viewport }).promise;
-    return { image: context.getImageData(0, 0, pixels.width, pixels.height), scale, width: pixels.width, height: pixels.height };
+    // PDF.js multiplies the scale by the page's UserUnit, so one pixel is
+    // 1 / zoom of the page's own units.
+    return { image: context.getImageData(0, 0, pixels.width, pixels.height), scale: zoom, width: pixels.width, height: pixels.height };
   }
   return null;
 }
@@ -2318,7 +2329,8 @@ function renderCheck(nativeCanvas, policy, decrypted) {
   return decrypted ? "unavailable_encrypted" : "available";
 }
 
-async function formBoxes(bytes, password, options) {
+// `limits` is FORM_BOX_CALL_LIMITS; tests pass smaller ones.
+export async function formBoxes(bytes, password, options, limits = FORM_BOX_CALL_LIMITS) {
   const { document: geometryDocument, decrypted } = await formBoxGeometry(bytes, password);
   let canvasFactory = null;
   try {
@@ -2331,10 +2343,26 @@ async function formBoxes(bytes, password, options) {
     // is reported as the system renderer will treat it.
     // getPermissions reads only the trailer's /Encrypt, never the XMP packet.
     const encrypted = decrypted || (await document.getPermissions()) !== null;
-    const pagesRead = Math.min(options.max_pages, document.numPages);
+    const firstPage = options.first_page;
+    if (firstPage > document.numPages) throw new Error(`first_page ${firstPage} is past the last page (${document.numPages}).`);
+    const lastWanted = Math.min(firstPage + options.max_pages - 1, document.numPages);
     const pages = [];
     const boxes = [];
-    for (let pageNumber = 1; pageNumber <= pagesRead; pageNumber += 1) {
+    const started = Date.now();
+    let stopped = "none";
+    let pagesRead = 0;
+    let lastPageRead = firstPage - 1;
+    for (let pageNumber = firstPage; pageNumber <= lastWanted; pageNumber += 1) {
+      if (pageNumber > firstPage && Date.now() - started >= limits.milliseconds) {
+        stopped = "time_limit";
+        break;
+      }
+      if (boxes.length >= limits.boxes) {
+        stopped = "box_limit";
+        break;
+      }
+      pagesRead += 1;
+      lastPageRead = pageNumber;
       const page = await document.getPage(pageNumber);
       try {
         // Read the page in whichever orientation its text is upright: most
@@ -2346,11 +2374,15 @@ async function formBoxes(bytes, password, options) {
           const [a, b] = pdfjs.Util.transform(candidate.transform, item.transform);
           return a > 0 && Math.abs(b) <= 0.01 * a;
         }).length;
-        const displayed = page.getViewport({ scale: 1 });
-        const native = page.getViewport({ scale: 1, rotation: 0 });
+        // PDF.js scales its viewport by the page's UserUnit; read the page in
+        // its own units instead, so every size threshold means the same on a
+        // UserUnit page as on any other.
+        const userUnit = page.userUnit || 1;
+        const unit = 1 / userUnit;
+        const displayed = page.getViewport({ scale: unit });
+        const native = page.getViewport({ scale: unit, rotation: 0 });
         const rotation = uprightIn(native) > uprightIn(displayed) ? 0 : page.rotate;
         const viewport = rotation === page.rotate ? displayed : native;
-        const userUnit = page.userUnit || 1;
         const libPage = geometryDocument?.getPages()[pageNumber - 1] ?? null;
         const box = libPage ? getPageBoxGeometry(libPage) : null;
         const text = printed.map(item => {
@@ -2360,13 +2392,13 @@ async function formBoxes(bytes, password, options) {
             text: item.str,
             x: e,
             y: f - size,
-            width: item.width * userUnit,
+            width: item.width,
             height: size,
             rotated: Math.abs(b) > 0.01 * Math.abs(a) || a < 0,
           };
         });
         const words = text.filter(item => !item.rotated);
-        const evidence = deriveOperatorEvidence(pdfjs, await page.getOperatorList(), viewport.transform);
+        const evidence = deriveOperatorEvidence(pdfjs, await page.getOperatorList(), viewport.transform, FORM_BOX_EVIDENCE_LIMITS);
         const truncated = evidence.ruled_rects.status === "truncated" || evidence.ruling_segments.truncated === true;
         const vectorRules = evidence.ruling_segments.items.length + evidence.ruled_rects.items.length;
         let pageEvidence = "text_and_rules";
@@ -2380,7 +2412,7 @@ async function formBoxes(bytes, password, options) {
         let raster = "skipped";
         let rasterSegments = [];
         if (pageEvidence === "text_and_rules" && canvasFactory) {
-          const rendered = await renderForRules(page, canvasFactory, rotation);
+          const rendered = await renderForRules(page, canvasFactory, rotation, unit);
           if (rendered) {
             rasterSegments = rasterRules(rendered.image.data, rendered.width, rendered.height, rendered.scale);
             raster = "used";
@@ -2391,7 +2423,7 @@ async function formBoxes(bytes, password, options) {
           raster = "unavailable";
         }
         const labelSize = words.length > 0
-          ? [...words.map(item => item.height)].sort((left, right) => left - right)[Math.floor(words.length / 2)] / userUnit
+          ? [...words.map(item => item.height)].sort((left, right) => left - right)[Math.floor(words.length / 2)]
           : 9;
         const found = pageEvidence !== "text_and_rules" ? [] : detectPageAnswerBoxes({
           text,
@@ -2399,6 +2431,7 @@ async function formBoxes(bytes, password, options) {
           rects: evidence.ruled_rects.items,
           rasterSegments,
           pageWidth: viewport.width,
+          pageHeight: viewport.height,
         });
         pages.push({
           page: pageNumber,
@@ -2436,6 +2469,9 @@ async function formBoxes(bytes, password, options) {
     return {
       total_pages: document.numPages,
       pages_read: pagesRead,
+      first_page: firstPage,
+      last_page_read: lastPageRead,
+      stopped: lastPageRead < lastWanted ? stopped : "none",
       // Whether render_pdf_page can draw this file here: the native renderer
       // needs the canvas; without it the macOS system renderer is the only
       // one, and it takes no encrypted file.

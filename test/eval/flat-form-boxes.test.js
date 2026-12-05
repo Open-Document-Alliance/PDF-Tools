@@ -1,7 +1,8 @@
 // detect_form_boxes measured on a fixed set of public flat forms with
-// hand-annotated answer boxes (test/fixtures/eval/flat-forms). Six forms were
-// used to tune the detector; four were held out and must stay held out: never
-// tune against them. A drop below the recorded figures fails here.
+// hand-annotated answer boxes (test/fixtures/eval/flat-forms). Eleven forms
+// were used to tune the detector; the held-out sets (the original four, and
+// three picked before the table work) must stay held out: never tune against
+// them. A drop below the recorded figures fails here.
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -9,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { matchBoxes, precisionRecall } from "./flat-form-scoring.js";
+import { labelAgreement, matchBoxes, precisionRecall } from "./flat-form-scoring.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const SET_ROOT = path.join(REPO_ROOT, "test/fixtures/eval/flat-forms");
@@ -37,7 +38,7 @@ describe("detect_form_boxes on the public flat-form set", () => {
       });
       results.set(form.file, result);
     }
-  }, 240_000);
+  }, 480_000);
 
   afterAll(async () => {
     await client?.close();
@@ -52,6 +53,10 @@ describe("detect_form_boxes on the public flat-form set", () => {
   });
 
   async function score(set) {
+    return precisionRecall(await matched(set));
+  }
+
+  async function matched(set) {
     const scored = [];
     for (const form of manifest.forms.filter(entry => entry.set === set)) {
       const truth = JSON.parse(await fs.readFile(path.join(SET_ROOT, "truth", form.truth), "utf8"));
@@ -64,14 +69,21 @@ describe("detect_form_boxes on the public flat-form set", () => {
       const found = result.structuredContent.boxes.filter(box => scoredPages.includes(box.page));
       scored.push(matchBoxes(truth.boxes, found));
     }
-    return precisionRecall(scored);
+    return scored;
   }
 
-  it.each(["tuning", "held_out"])("stays at or above its recorded floor on the %s forms", async set => {
+  it.each(Object.keys(manifest.floors))("stays at or above its recorded floor on the %s forms", async set => {
     const measured = await score(set);
     const floor = manifest.floors[set];
     expect(measured.precision, `${set} precision ${measured.precision.toFixed(3)}`).toBeGreaterThanOrEqual(floor.precision);
     expect(measured.recall, `${set} recall ${measured.recall.toFixed(3)}`).toBeGreaterThanOrEqual(floor.recall);
+  });
+
+  // Claude matches answers to boxes by their labels, so how much of each
+  // hand-written label a matched box's label carries is scored too.
+  it.each(Object.keys(manifest.label_floors ?? {}))("names its boxes at or above the recorded label floor on the %s forms", async set => {
+    const agreement = labelAgreement(await matched(set));
+    expect(agreement.mean, `${set} label score ${agreement.mean.toFixed(3)}`).toBeGreaterThanOrEqual(manifest.label_floors[set]);
   });
 
   it("returns no boxes on a scanned form and says to place items from a render", () => {

@@ -327,7 +327,11 @@ const EXAMPLE_PDF = path.join(REPO_ROOT, "example-fw9.pdf");
 // 2026-12-05 (#298 review, N3): compare_pdfs and get_page_analysis say
 // render_pdf_page shows an encrypted PDF only where the native renderer is
 // available. Replaces c861eccbc3d1dca9c15449957c3862bcbafaad3aa60ba174935b425e0794216c.
-const TOOL_CONTRACT_SHA256 = "f64582cddf82e4b40ec979d3e15d0c4617ccfabf34dff92774c7f9e443075eed";
+// 2026-12-05 (v0.18.1 table work, #295, merged onto v0.18.0): detect_form_boxes
+// takes first_page and reports first_page, last_page_read and stopped; its
+// confidence is measured on eleven tuning forms. Other tools unchanged.
+// Replaces f64582cddf82e4b40ec979d3e15d0c4617ccfabf34dff92774c7f9e443075eed.
+const TOOL_CONTRACT_SHA256 = "bfb2e99191a8008a76de94ac9aba6810314b411b2b53141df06c6900a5c3f704";
 
 const CLOSED_READ = Object.freeze({
   readOnlyHint: true,

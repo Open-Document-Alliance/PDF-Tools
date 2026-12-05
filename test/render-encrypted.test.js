@@ -357,7 +357,7 @@ describe("the render check with a forced system renderer", () => {
           size_bytes: bytes.length,
         },
         password: null,
-        options: { max_pages: 1, renderer_policy: "system" },
+        options: { first_page: 1, max_pages: 1, renderer_policy: "system" },
         allowedDirectories: [directory],
       }));
       expect(result.render_check).toBe("unavailable_encrypted");

@@ -71,7 +71,7 @@ const renderRegion = (file, policy) => request(file, "render_region", { height: 
   .then(executePdfjsWorkerRequest);
 const render = (file, policy) => request(file, "render_page", { max_dimension_px: 512, page: 1, renderer_policy: policy, scale_override: null })
   .then(executePdfjsWorkerRequest);
-const detect = (file, policy) => request(file, "detect_form_boxes", { max_pages: 1, renderer_policy: policy })
+const detect = (file, policy) => request(file, "detect_form_boxes", { first_page: 1, max_pages: 1, renderer_policy: policy })
   .then(executePdfjsWorkerRequest);
 
 beforeAll(async () => {
