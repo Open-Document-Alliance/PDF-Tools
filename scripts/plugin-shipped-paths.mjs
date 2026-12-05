@@ -47,6 +47,7 @@ export const SHIPPED_PATHS = Object.freeze([
   "scripts/build-mcpb.mjs",
   "scripts/build-toolchain.mjs",
   "scripts/flat-form-font.mjs",
+  "scripts/fontkit-bundle.mjs",
   "scripts/mcpb-packaging-policy.mjs",
   "scripts/npm-license-provenance.mjs",
   "scripts/plugin-version.mjs",

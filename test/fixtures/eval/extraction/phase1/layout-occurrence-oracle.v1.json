@@ -103,8 +103,8 @@
     {
       "role": "pdf_comparison_module",
       "path": "server/pdf-comparison.js",
-      "bytes": 76626,
-      "sha256": "db1c91bd87e308f1ff4d071eb32ee57ac9cd4f621d2d07419d0989df4c6681f6"
+      "bytes": 76530,
+      "sha256": "d5030b2cc5019ed6d121d1d5c8092f74e949db11086c812c37ff7ef171fb1277"
     },
     {
       "role": "pdf_observations_module",
@@ -131,7 +131,7 @@
       "sha256": "ef40501b2afbe4cd2adfa80480344783bbec1a00e8e9850086a5d044231d1f53"
     }
   ],
-  "validator_source_set_sha256": "01c38bc65c5b9956523367b2972ae33562e1162083fc00710ab626f6c3bf8583",
+  "validator_source_set_sha256": "7eb463d2525225a3477521586947a7aa3516be3415986935a6080b3f7997aecf",
   "pdfjs_version": "5.4.624",
   "generation_contract": {
     "source_path": "source.pdf",

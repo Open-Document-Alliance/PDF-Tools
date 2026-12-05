@@ -50,10 +50,17 @@ import {
   FLAT_FORM_FONT_FILES,
   verifyFlatFormFont,
 } from "./flat-form-font.mjs";
+import {
+  FONTKIT_BUNDLE_ASSETS,
+  FONTKIT_BUNDLE_FILES,
+  verifyFontkitBundle,
+  verifyFontkitBundleBuild,
+} from "./fontkit-bundle.mjs";
 import { generateCycloneDxSbom } from "../package-for-friend.js";
 export { isForbiddenArchivePath } from "./mcpb-packaging-policy.mjs";
 export { QPDF_WASM_RUNTIME_FILES } from "./qpdf-wasm-runtime.mjs";
 export { FLAT_FORM_FONT_FILES } from "./flat-form-font.mjs";
+export { FONTKIT_BUNDLE_FILES } from "./fontkit-bundle.mjs";
 
 import { SKILL_FILES } from "../server/skill-files.js";
 
@@ -300,6 +307,15 @@ export function copyRuntimeSource(stagingDir, { includeMcpbManifest = true } = {
    */
   verifyFlatFormFont(REPO_ROOT, "checkout");
   for (const relativePath of FLAT_FORM_FONT_FILES) {
+    copyRegularFile(relativePath, relativePath, stagingDir);
+  }
+  /*
+   * The licence texts of `@pdf-lib/fontkit` and of the packages bundled in its
+   * `dist/fontkit.umd.js`, bound to `vendor/fontkit-bundle/bundle.provenance.json`
+   * before anything is copied, for the same reason as the font above.
+   */
+  verifyFontkitBundle(REPO_ROOT, "checkout");
+  for (const relativePath of FONTKIT_BUNDLE_FILES) {
     copyRegularFile(relativePath, relativePath, stagingDir);
   }
   for (const filename of ["icon.png", "LICENSE", "README.md", "package-lock.json"]) {
@@ -1064,11 +1080,17 @@ function verifyStagedProductionGraph(stagingDir, packages) {
   }
   const stagedVendorFiles = paths.filter(filename => filename.startsWith("vendor/"));
   if (JSON.stringify([...stagedVendorFiles].sort())
-    !== JSON.stringify([...QPDF_WASM_RUNTIME_FILES, ...FLAT_FORM_FONT_FILES].sort())) {
+    !== JSON.stringify([...QPDF_WASM_RUNTIME_FILES, ...FLAT_FORM_FONT_FILES, ...FONTKIT_BUNDLE_FILES].sort())) {
     throw new Error(`Staged vendor inventory carries unreviewed files: ${stagedVendorFiles.join(", ")}`);
   }
   verifyQpdfWasmRuntime(stagingDir, "staged MCPB");
   verifyFlatFormFont(stagingDir, "staged MCPB");
+  verifyFontkitBundle(stagingDir, "staged MCPB");
+  /*
+   * The staged tree carries the installed `@pdf-lib/fontkit`, so this is where
+   * the licence texts above are proven to describe the bundle that ships.
+   */
+  verifyFontkitBundleBuild(stagingDir, "staged MCPB");
   for (const required of [
     "manifest.json",
     "package.json",
@@ -1082,6 +1104,7 @@ function verifyStagedProductionGraph(stagingDir, packages) {
     ...CMAP_ORACLE_ASSETS.map(asset => asset.path),
     ...QPDF_WASM_RUNTIME_FILES,
     ...FLAT_FORM_FONT_FILES,
+    ...FONTKIT_BUNDLE_FILES,
   ]) {
     if (!paths.includes(required)) throw new Error(`Staged MCPB is missing required runtime file: ${required}`);
   }
@@ -1105,6 +1128,12 @@ function verifyStagedProductionGraph(stagingDir, packages) {
     const file = expectedByPath.get(binding.path);
     if (!file || file.size !== binding.size_bytes || file.sha256 !== binding.sha256) {
       throw new Error(`Staged MCPB font file does not match font provenance: ${binding.path}`);
+    }
+  }
+  for (const binding of FONTKIT_BUNDLE_ASSETS) {
+    const file = expectedByPath.get(binding.path);
+    if (!file || file.size !== binding.size_bytes || file.sha256 !== binding.sha256) {
+      throw new Error(`Staged MCPB fontkit licence file does not match its provenance: ${binding.path}`);
     }
   }
   for (const filename of paths) {
@@ -1297,6 +1326,8 @@ function verifyCandidateWithPinnedMcpb(candidatePath) {
      */
     verifyQpdfWasmRuntime(unpacked, "unpacked MCPB");
     verifyFlatFormFont(unpacked, "unpacked MCPB");
+    verifyFontkitBundle(unpacked, "unpacked MCPB");
+    verifyFontkitBundleBuild(unpacked, "unpacked MCPB");
     verifyCanvasNativeStageManifest(
       buildExpectedFileManifest(unpacked),
       canvasPolicy,

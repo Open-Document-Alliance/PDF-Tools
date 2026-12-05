@@ -1,0 +1,759 @@
+{
+  "schema_version": 1,
+  "purpose": "What @pdf-lib/fontkit's dist/fontkit.umd.js (the build Node loads; the MCPB ships only this build) contains, and the licence text for each part. The package declares MIT and ships no licence text, and its bundle carries the code of the packages below.",
+  "package": {
+    "name": "@pdf-lib/fontkit",
+    "version": "1.1.1",
+    "declared": "MIT",
+    "licence_text_in_package": false
+  },
+  "bundle": {
+    "path": "node_modules/@pdf-lib/fontkit/dist/fontkit.umd.js",
+    "sha256": "d60739f02b41b636ee0cc2fb79ba589958144f9240e585dbc19e6a3b08d82825",
+    "size_bytes": 1506282
+  },
+  "derivation": {
+    "source": "https://github.com/Hopding/fontkit",
+    "commit": "72b8e42bd6a398d496a63a6d483eabeed43861fb",
+    "steps": [
+      "yarn install --frozen-lockfile --ignore-scripts (yarn 1.22.22)",
+      "MODULE_TYPE=commonjs babel-node src/opentype/shapers/{generate-data,gen-use,gen-indic}.js",
+      "MODULE_TYPE=umd UGLIFY=false rollup -c rollup.config.js, with a plugin that lists the bundle's modules"
+    ],
+    "result": "byte-identical to the published dist/fontkit.umd.js",
+    "modules": 238,
+    "date": "2026-12-05"
+  },
+  "components": [
+    {
+      "name": "@pdf-lib/fontkit",
+      "version": "1.1.1",
+      "declared": "MIT",
+      "role": "the package itself (its own source, src/)",
+      "modules": 114,
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/@pdf-lib__fontkit@1.1.1.upstream-foliojs-fontkit.txt",
+          "source": "https://github.com/foliojs/fontkit/blob/d65a577ea30bfce9ce84dc8045860b2abbc1968b/LICENSE",
+          "note": "the package and its repository (github.com/Hopding/fontkit) carry no licence text; this is the LICENSE of the fontkit repository it was forked from"
+        }
+      ],
+      "tarball": "https://registry.npmjs.org/@pdf-lib/fontkit/-/fontkit-1.1.1.tgz",
+      "integrity": "sha512-KjMd7grNapIWS/Dm0gvfHEilSyAmeLvrEGVcqLGi0VYebuqqzTbgF29efCx7tvx+IEbG3zQciRSWl3GkUSvjZg=="
+    },
+    {
+      "name": "base64-js",
+      "version": "1.3.1",
+      "declared": "MIT",
+      "role": "bundled package",
+      "modules": 1,
+      "tarball": "https://registry.npmjs.org/base64-js/-/base64-js-1.3.1.tgz",
+      "integrity": "sha512-mLQ4i2QO1ytvGWFWmcngKO//JXAQueZvwEKtjgQFM4jIK0kU+ytMfplL8j+n5mspOfjHwoAg+9yhb7BwAHm36g==",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/base64-js@1.3.1.txt",
+          "source": "the package's own LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "ieee754",
+      "version": "1.1.13",
+      "declared": "BSD-3-Clause",
+      "role": "bundled package",
+      "modules": 1,
+      "tarball": "https://registry.npmjs.org/ieee754/-/ieee754-1.1.13.tgz",
+      "integrity": "sha512-4vf7I2LYV/HaWerSo3XmlMkp5eZ83i+/CDluXi/IGTs/O1sejBNhTtnxzmRZfvOUqj7lZjqHkeTvpgSFDlWZTg==",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/ieee754@1.1.13.txt",
+          "source": "the package's own LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "buffer",
+      "version": "5.6.0",
+      "declared": "MIT",
+      "role": "bundled package",
+      "modules": 1,
+      "tarball": "https://registry.npmjs.org/buffer/-/buffer-5.6.0.tgz",
+      "integrity": "sha512-/gDYp/UtU0eA1ys8bOs9J6a+E/KWIY+DZ+Q2WESNUA0jFRsJOc0SNUO6xJ5SGA1xueg3NL65W6s+NY5l9cunuw==",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/buffer@5.6.0.txt",
+          "source": "the package's own LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "rollup-plugin-node-builtins",
+      "version": "2.1.2",
+      "declared": "ISC",
+      "role": "bundled package",
+      "modules": 10,
+      "tarball": "https://registry.npmjs.org/rollup-plugin-node-builtins/-/rollup-plugin-node-builtins-2.1.2.tgz",
+      "integrity": "sha1-JKH+1KQyV7a2Q3HYq8bOGrFFl+k=",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/SPDX-ISC.txt",
+          "source": "SPDX License List 3.29.0 standard text (the package ships none)",
+          "note": "its only licence file, src/es6/zlib-lib/LICENSE (in the package and its repository), covers a zlib port that is not bundled. The bundled Node-derived polyfills share the Joyent, Inc. and other Node contributors MIT text, kept in its util polyfill's code and shipped here as string_decoder's licence; the standard ISC text is included for the package's declared licence"
+        },
+        {
+          "path": "vendor/fontkit-bundle/licenses/string_decoder@0.10.31.txt",
+          "source": "the Joyent, Inc. and other Node contributors MIT text that its util polyfill carries in its code, identical to string_decoder's own LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "rollup-plugin-node-globals",
+      "version": "1.4.0",
+      "declared": "MIT",
+      "role": "bundled package",
+      "modules": 1,
+      "tarball": "https://registry.npmjs.org/rollup-plugin-node-globals/-/rollup-plugin-node-globals-1.4.0.tgz",
+      "integrity": "sha512-xRkB+W/m1KLIzPUmG0ofvR+CPNcvuCuNdjVBVS7ALKSxr3EDhnzNceGkGi1m8MToSli13AzKFYH4ie9w3I5L3g==",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/SPDX-MIT.txt",
+          "source": "SPDX License List 3.29.0 standard text (the package ships none)",
+          "note": "neither the package nor its repository carries a licence text; the standard MIT text is included for the declared licence"
+        }
+      ]
+    },
+    {
+      "name": "process-es6",
+      "version": "0.11.6",
+      "declared": "MIT",
+      "role": "bundled package",
+      "modules": 1,
+      "tarball": "https://registry.npmjs.org/process-es6/-/process-es6-0.11.6.tgz",
+      "integrity": "sha1-xrs4n5qVH4K9TrFpYAEFvS/5x3g=",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/process-es6@0.11.6.txt",
+          "source": "the package's own LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "string_decoder",
+      "version": "0.10.31",
+      "declared": "MIT",
+      "role": "bundled package",
+      "modules": 1,
+      "tarball": "https://registry.npmjs.org/string_decoder/-/string_decoder-0.10.31.tgz",
+      "integrity": "sha512-ev2QzSzWPYmy9GuqfIVildA4OdcGLeFZQrq5ys6RtiuF+RQQiZWr8TZNyAcuVXyQRYfEO+MsoB/1BuQVhOJuoQ==",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/string_decoder@0.10.31.txt",
+          "source": "the package's own LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "safer-buffer",
+      "version": "2.1.2",
+      "declared": "MIT",
+      "role": "bundled package",
+      "modules": 1,
+      "tarball": "https://registry.npmjs.org/safer-buffer/-/safer-buffer-2.1.2.tgz",
+      "integrity": "sha512-YZo3K82SD7Riyi0E1EQPojLz7kpepnSQI9IyPbHHg1XXXevb5dJI7tpyN2ADxGcQbHG7vcyRHk0cbwqcQriUtg==",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/safer-buffer@2.1.2.txt",
+          "source": "the package's own LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "iconv-lite",
+      "version": "0.4.24",
+      "declared": "MIT",
+      "role": "bundled package",
+      "modules": 29,
+      "tarball": "https://registry.npmjs.org/iconv-lite/-/iconv-lite-0.4.24.tgz",
+      "integrity": "sha512-v3MXnZAcvnywkTUEZomIActle7RXXeedOR31wwl7VlyoXO4Qi9arvSenNQWne1TcRwhCL1HwLI21bEqdpj8/rA==",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/iconv-lite@0.4.24.txt",
+          "source": "the package's own LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "@pdf-lib/restructure",
+      "version": "0.0.1",
+      "declared": "MIT",
+      "role": "bundled package",
+      "modules": 17,
+      "tarball": "https://registry.npmjs.org/@pdf-lib/restructure/-/restructure-0.0.1.tgz",
+      "integrity": "sha512-CgCG7w7GiYxBLo8AyjP3viIiyPyYuoZWXczNTxZQtElXWQN5Vw8A2TGcrvwstCwOrJHfT4KeNGpEvLApVYoBuA==",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/@pdf-lib__restructure@0.0.1.upstream-devongovett-restructure.txt",
+          "source": "https://github.com/devongovett/restructure/blob/5cb1826410000af0c0294dda2db783437d016c9f/LICENSE",
+          "note": "the package and its fork's repository (github.com/Hopding/restructure) carry no licence text; this is the LICENSE of the repository it was forked from"
+        }
+      ]
+    },
+    {
+      "name": "object-keys",
+      "version": "1.1.1",
+      "declared": "MIT",
+      "role": "bundled package",
+      "modules": 3,
+      "tarball": "https://registry.npmjs.org/object-keys/-/object-keys-1.1.1.tgz",
+      "integrity": "sha512-NuAESUOUMrlIXOfHKzD6bpPu3tYt3xvjNdRIQ+FeT0lNb4K8WR70CaDxhuNguS2XG+GjkyMwOzsN5ZktImfhLA==",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/object-keys@1.1.1.txt",
+          "source": "the package's own LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "is-arguments",
+      "version": "1.0.4",
+      "declared": "MIT",
+      "role": "bundled package",
+      "modules": 1,
+      "tarball": "https://registry.npmjs.org/is-arguments/-/is-arguments-1.0.4.tgz",
+      "integrity": "sha512-xPh0Rmt8NE65sNzvyUmWgI1tz3mKq74lGA0mL8LYZcoIzKOzDh6HmrYm3d18k60nHerC8A9Km8kYu87zfSFnLA==",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/is-arguments@1.0.4.txt",
+          "source": "the package's own LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "define-properties",
+      "version": "1.1.3",
+      "declared": "MIT",
+      "role": "bundled package",
+      "modules": 1,
+      "tarball": "https://registry.npmjs.org/define-properties/-/define-properties-1.1.3.tgz",
+      "integrity": "sha512-3MqfYKj2lLzdMSf8ZIZE/V+Zuy+BgD6f164e8K2w7dgnpKArBDerGYpM46IYYcjnkdPNMjPk9A6VFB8+3SKlXQ==",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/define-properties@1.1.3.txt",
+          "source": "the package's own LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "function-bind",
+      "version": "1.1.1",
+      "declared": "MIT",
+      "role": "bundled package",
+      "modules": 2,
+      "tarball": "https://registry.npmjs.org/function-bind/-/function-bind-1.1.1.tgz",
+      "integrity": "sha512-yIovAzMX49sF8Yl58fSCWJ5svSLuaibPxXQJFLmBObTuCr0Mf1KiPopGM9NiFjiYBCbfaa2Fh6breQ6ANVTI0A==",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/function-bind@1.1.1.txt",
+          "source": "the package's own LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "has-symbols",
+      "version": "1.0.1",
+      "declared": "MIT",
+      "role": "bundled package",
+      "modules": 2,
+      "tarball": "https://registry.npmjs.org/has-symbols/-/has-symbols-1.0.1.tgz",
+      "integrity": "sha512-PLcsoqu++dmEIZB+6totNFKq/7Do+Z0u4oT0zKOJNl3lYK6vGwwu2hjHs+68OEZbTjiUE9bgOABXbP/GvrS0Kg==",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/has-symbols@1.0.1.txt",
+          "source": "the package's own LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "es-abstract",
+      "version": "1.17.5",
+      "declared": "MIT",
+      "role": "bundled package",
+      "modules": 2,
+      "tarball": "https://registry.npmjs.org/es-abstract/-/es-abstract-1.17.5.tgz",
+      "integrity": "sha512-BR9auzDbySxOcfog0tLECW8l28eRGpDpU3Dm3Hp4q/N+VtLTmyj4EUN088XZWQDW/hzj6sYRDXeOFsaAODKvpg==",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/es-abstract@1.17.5.txt",
+          "source": "the package's own LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "object-is",
+      "version": "1.1.2",
+      "declared": "MIT",
+      "role": "bundled package",
+      "modules": 4,
+      "tarball": "https://registry.npmjs.org/object-is/-/object-is-1.1.2.tgz",
+      "integrity": "sha512-5lHCz+0uufF6wZ7CRFWJN3hp8Jqblpgve06U5CMQ3f//6iDjPr2PEo9MWCjEssDsa+UZEL4PkFpr+BMop6aKzQ==",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/object-is@1.1.2.txt",
+          "source": "the package's own LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "has",
+      "version": "1.0.3",
+      "declared": "MIT",
+      "role": "bundled package",
+      "modules": 1,
+      "tarball": "https://registry.npmjs.org/has/-/has-1.0.3.tgz",
+      "integrity": "sha512-f2dvO0VU6Oej7RkWJGrehjbzMAjFp5/VKPp5tTpWIV4JHHZK1/BxbFRtf/siA2SWTe09caDmVtYYzWEIbBS4zw==",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/has@1.0.3.txt",
+          "source": "the package's own LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "is-regex",
+      "version": "1.0.5",
+      "declared": "MIT",
+      "role": "bundled package",
+      "modules": 1,
+      "tarball": "https://registry.npmjs.org/is-regex/-/is-regex-1.0.5.tgz",
+      "integrity": "sha512-vlKW17SNq44owv5AQR3Cq0bQPEb8+kF3UKZ2fiZNOWtztYE5i0CzCZxFDwO58qAOWtxdBRVO/V5Qin1wjCqFYQ==",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/is-regex@1.0.5.txt",
+          "source": "the package's own LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "regexp.prototype.flags",
+      "version": "1.3.0",
+      "declared": "MIT",
+      "role": "bundled package",
+      "modules": 4,
+      "tarball": "https://registry.npmjs.org/regexp.prototype.flags/-/regexp.prototype.flags-1.3.0.tgz",
+      "integrity": "sha512-2+Q0C5g951OlYlJz6yu5/M33IcsESLlLfsyIaLJaG4FA2r4yP8MvVMJUUP/fVBkSpbbbZlS5gynbEWLipiiXiQ==",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/regexp.prototype.flags@1.3.0.txt",
+          "source": "the package's own LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "is-date-object",
+      "version": "1.0.2",
+      "declared": "MIT",
+      "role": "bundled package",
+      "modules": 1,
+      "tarball": "https://registry.npmjs.org/is-date-object/-/is-date-object-1.0.2.tgz",
+      "integrity": "sha512-USlDT524woQ08aoZFzh3/Z6ch9Y/EWXEHQ/AaRN0SkKq4t2Jw2R2339tSXmwuVoY7LLlBCbOIlx2myP/L5zk0g==",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/is-date-object@1.0.2.txt",
+          "source": "the package's own LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "deep-equal",
+      "version": "1.1.1",
+      "declared": "MIT",
+      "role": "bundled package",
+      "modules": 1,
+      "tarball": "https://registry.npmjs.org/deep-equal/-/deep-equal-1.1.1.tgz",
+      "integrity": "sha512-yd9c5AdiqVcR+JjcwUQb9DkhJc8ngNr0MahEBGvDiJw8puWab2yZlh+nkasOnZP+EGTAP6rRp2JzJhJZzvNF8g==",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/deep-equal@1.1.1.txt",
+          "source": "the package's own LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "tiny-inflate",
+      "version": "1.0.2",
+      "declared": "MIT",
+      "role": "bundled package",
+      "modules": 1,
+      "tarball": "https://registry.npmjs.org/tiny-inflate/-/tiny-inflate-1.0.2.tgz",
+      "integrity": "sha512-fEndoHfuiSlXtvG0EA1gB4uAdy2dbQ3WfOtQw1/Y8NQ9rxtGbGkENwfGmN0wK7OkxDz1lgc5Ei2LQ0oxKDUcVw==",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/tiny-inflate@1.0.2.upstream-devongovett-tiny-inflate.txt",
+          "source": "https://github.com/devongovett/tiny-inflate/blob/391f45e304ff422404e6d8465bdd9cb67bb364ea/LICENSE",
+          "note": "this version ships no licence text (1.0.3, also bundled, does); this is its repository's LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "unicode-trie",
+      "version": "0.3.1",
+      "declared": "MIT",
+      "role": "bundled package",
+      "modules": 1,
+      "tarball": "https://registry.npmjs.org/unicode-trie/-/unicode-trie-0.3.1.tgz",
+      "integrity": "sha512-WgVuO0M2jDl7hVfbPgXv2LUrD81HM0bQj/bvLGiw6fJ4Zo8nNFnDrA0/hU2Te/wz6pjxCm5cxJwtLjo2eyV51Q==",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/unicode-trie@0.3.1.upstream-devongovett-unicode-trie.txt",
+          "source": "https://github.com/devongovett/unicode-trie/blob/8ab9b14025ff7c26c2aec1bbd1e71d5f83eb3bd1/LICENSE",
+          "note": "the package ships no licence text; this is its repository's LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "pako",
+      "version": "1.0.11",
+      "declared": "(MIT AND Zlib)",
+      "role": "bundled package",
+      "modules": 16,
+      "tarball": "https://registry.npmjs.org/pako/-/pako-1.0.11.tgz",
+      "integrity": "sha512-4hLB8Py4zZce5s4yd9XzopqwVv/yGNhV1Bl8NTmCq1763HeK2+EwVTv+leGeL13Dnh2wfbqowVPXCIO0z4taYw==",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/pako@1.0.11.txt",
+          "source": "the package's own LICENSE"
+        },
+        {
+          "path": "vendor/fontkit-bundle/licenses/pako@1.0.11.zlib-notice.txt",
+          "source": "the zlib notice at the head of pako 1.0.11's own lib/zlib/deflate.js",
+          "note": "pako declares (MIT AND Zlib); its LICENSE covers the MIT part, and its zlib port keeps this notice in its source files (2 of the 11 bundled zlib files carry it in the bundle), so it ships as the Zlib text"
+        }
+      ]
+    },
+    {
+      "name": "base64-arraybuffer",
+      "version": "0.1.5",
+      "declared": "MIT",
+      "role": "bundled package",
+      "modules": 1,
+      "tarball": "https://registry.npmjs.org/base64-arraybuffer/-/base64-arraybuffer-0.1.5.tgz",
+      "integrity": "sha1-c5JncZI7Whl0etZmqlzUv5xunOg=",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/base64-arraybuffer@0.1.5.txt",
+          "source": "the package's own LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "@pdf-lib/unicode-properties",
+      "version": "0.0.1",
+      "declared": "MIT",
+      "role": "bundled package",
+      "modules": 3,
+      "tarball": "https://registry.npmjs.org/@pdf-lib/unicode-properties/-/unicode-properties-0.0.1.tgz",
+      "integrity": "sha512-zPhtCnQ4YuR2CX0h7zqBN7dPe/XN2dL71qi7Xh8JQON2IibogLdezwlEn1AIzs3m/+kjeKxXsQClN/D4U2i5NA==",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/@pdf-lib__unicode-properties@0.0.1.txt",
+          "source": "the package's own LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "dfa",
+      "version": "1.2.0",
+      "declared": "MIT",
+      "role": "bundled package",
+      "modules": 1,
+      "tarball": "https://registry.npmjs.org/dfa/-/dfa-1.2.0.tgz",
+      "integrity": "sha512-ED3jP8saaweFTjeGX8HQPjeC1YYyZs98jGNZx6IiBvxW7JG5v492kamAQB3m2wop07CvU/RQmzcKr6bgcC5D/Q==",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/SPDX-MIT.txt",
+          "source": "SPDX License List 3.29.0 standard text (the package ships none)",
+          "note": "neither the package nor its repository carries a licence text; the standard MIT text is included for the declared licence"
+        }
+      ]
+    },
+    {
+      "name": "clone",
+      "version": "1.0.4",
+      "declared": "MIT",
+      "role": "bundled package",
+      "modules": 1,
+      "tarball": "https://registry.npmjs.org/clone/-/clone-1.0.4.tgz",
+      "integrity": "sha512-JQHZ2QMW6l3aH/j6xCqQThY/9OH4D/9ls34cgkUBiEeocRTU04tHfKPBsUK1PqZCUQM7GiA0IIXJSuXHI64Kbg==",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/clone@1.0.4.txt",
+          "source": "the package's own LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "tiny-inflate",
+      "version": "1.0.3",
+      "declared": "MIT",
+      "role": "bundled package",
+      "modules": 1,
+      "tarball": "https://registry.npmjs.org/tiny-inflate/-/tiny-inflate-1.0.3.tgz",
+      "integrity": "sha512-pkY1fj1cKHb2seWDy0B16HeWyczlJA9/WW3u3c4z/NiWDsO3DOU5D7nhTLE9CF0yXv/QZFY7sEJmj24dK+Rrqw==",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/tiny-inflate@1.0.3.txt",
+          "source": "the package's own LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "@pdf-lib/brotli",
+      "version": "0.0.0",
+      "declared": "MIT",
+      "role": "bundled package",
+      "modules": 11,
+      "tarball": "https://registry.npmjs.org/@pdf-lib/brotli/-/brotli-0.0.0.tgz",
+      "integrity": "sha512-hUQg09XRVvWglv395r36psY6ysNDOfIRTgVMfsA0/ZXwCk/b0bxjQj/QfpwPWQ/NUkQiiyEDTBoS5Rm0amUbhQ==",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/SPDX-MIT.txt",
+          "source": "SPDX License List 3.29.0 standard text (the package ships none)",
+          "note": "neither the package nor its repository (or the brotli.js repository it was forked from) carries a licence text. It declares MIT, but its decoder files keep the notice 'Copyright 2013 Google Inc. All Rights Reserved. Licensed under the Apache License, Version 2.0', so the standard MIT and Apache-2.0 texts are both included"
+        },
+        {
+          "path": "vendor/fontkit-bundle/licenses/SPDX-Apache-2.0.txt",
+          "source": "SPDX License List 3.29.0 standard text (the package ships none)"
+        }
+      ],
+      "concluded": "MIT AND Apache-2.0",
+      "concluded_basis": "it declares MIT, and its decoder files keep Google's Apache-2.0 notice; both texts ship"
+    },
+    {
+      "name": "base64-js",
+      "version": "1.3.0",
+      "declared": "MIT",
+      "role": "bundled package",
+      "modules": 1,
+      "tarball": "https://registry.npmjs.org/base64-js/-/base64-js-1.3.0.tgz",
+      "integrity": "sha512-ccav/yGvoa80BQDljCxsmmQ3Xvx60/UpBIij5QN21W3wBi/hhIC9OoO+KLpu9IJTS9j4DRVJ3aDDF9cMSoa2lw==",
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/base64-js@1.3.0.txt",
+          "source": "the package's own LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "@rollup/plugin-commonjs",
+      "version": "11.1.0",
+      "declared": "MIT",
+      "role": "build tool: its CommonJS helper module is emitted into the bundle",
+      "modules": 1,
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/@rollup__plugin-commonjs@11.1.0.txt",
+          "source": "the package's own LICENSE"
+        }
+      ],
+      "tarball": "https://registry.npmjs.org/@rollup/plugin-commonjs/-/plugin-commonjs-11.1.0.tgz",
+      "integrity": "sha512-Ycr12N3ZPN96Fw2STurD21jMqzKwL9QuFhms3SD7KKRK7oaXUsBU9Zt0jL/rOPHiPYisI21/rXGO3jr9BnLHUA=="
+    },
+    {
+      "name": "@babel/helpers",
+      "version": "7.9.6",
+      "declared": "MIT",
+      "role": "build tool: its helpers are inlined into the bundle (babelHelpers: inline)",
+      "modules": 0,
+      "licence_texts": [
+        {
+          "path": "vendor/fontkit-bundle/licenses/@babel__helpers@7.9.6.txt",
+          "source": "the package's own LICENSE"
+        }
+      ],
+      "tarball": "https://registry.npmjs.org/@babel/helpers/-/helpers-7.9.6.tgz",
+      "integrity": "sha512-tI4bUbldloLcHWoRUMAj4g1bF313M/o6fBKhIsb3QnGVPwRm9JsNf/gqMkQ7zjqReABiffPV6RWj7hEglID5Iw=="
+    }
+  ],
+  "files": [
+    {
+      "path": "vendor/fontkit-bundle/NOTICE.md",
+      "sha256": "fc587a376288dc35511123204aa95082835758b33d8b49a3b406ebd08561e964",
+      "size_bytes": 7224
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/@babel__helpers@7.9.6.txt",
+      "sha256": "117da2af0d4ce0fe1c8e19b5cff9dcd806adf973d328d27b11d4448c4ff24f76",
+      "size_bytes": 1106
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/@pdf-lib__fontkit@1.1.1.upstream-foliojs-fontkit.txt",
+      "sha256": "cf22b8198f0886a8d4626121579114f23141070e1fceab02ab3c1c361e163440",
+      "size_bytes": 1077
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/@pdf-lib__restructure@0.0.1.upstream-devongovett-restructure.txt",
+      "sha256": "c0df7f551401f8f80197ff31bf69b8cd23727d127423403282514d242a3ab132",
+      "size_bytes": 1077
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/@pdf-lib__unicode-properties@0.0.1.txt",
+      "sha256": "43439dbd4f43837aadab215cdbe5a422cc6323a50c4ea84d8d6bbc3671666a1d",
+      "size_bytes": 1040
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/@rollup__plugin-commonjs@11.1.0.txt",
+      "sha256": "7b8136f76c483d03597500bfa991aae9be68d4629e1121cbf9b93aa727efe305",
+      "size_bytes": 1151
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/SPDX-Apache-2.0.txt",
+      "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+      "size_bytes": 10280
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/SPDX-ISC.txt",
+      "sha256": "521c6f0ed8e64736684f89843d16a4df6b4b7449acbcfc6ca6630a3037ca8c53",
+      "size_bytes": 737
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/SPDX-MIT.txt",
+      "sha256": "b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5",
+      "size_bytes": 1078
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/base64-arraybuffer@0.1.5.txt",
+      "sha256": "f3eca6ff762533fa5a77caf954a143e48afa204668cf97dce758c45a9e006be3",
+      "size_bytes": 1062
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/base64-js@1.3.0.txt",
+      "sha256": "136239d1783a151cdbf6fd7935dd945082b9d0ee2cbb8497cc0ae49e8a743a47",
+      "size_bytes": 1066
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/base64-js@1.3.1.txt",
+      "sha256": "5b37224c080cdcc97c871ada971c224e9926370fe74f11b539aa1cf9f3b1aca1",
+      "size_bytes": 1081
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/buffer@5.6.0.txt",
+      "sha256": "06bafa45fdad2579ba0e43b0c9b2c6290287c99c4203c300254a462b38a307f6",
+      "size_bytes": 1106
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/clone@1.0.4.txt",
+      "sha256": "3fb0857ef0133928cf72c88dfc464e931486e88778961eedec25585e2321507f",
+      "size_bytes": 1070
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/deep-equal@1.1.1.txt",
+      "sha256": "4839125439c51ef70db530780f90cfa90e3a09b7e18694fc914d5daa2e463d14",
+      "size_bytes": 1140
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/define-properties@1.1.3.txt",
+      "sha256": "00d402c2bbe7c67369bd01ce2c16b8ed46ccc949a1ee2d6bb8f9606afa8c7434",
+      "size_bytes": 1080
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/es-abstract@1.17.5.txt",
+      "sha256": "00d402c2bbe7c67369bd01ce2c16b8ed46ccc949a1ee2d6bb8f9606afa8c7434",
+      "size_bytes": 1080
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/function-bind@1.1.1.txt",
+      "sha256": "773e131a7684726005a7e4688a80b4620033bc08499bc1404dd1a1eb3bca725e",
+      "size_bytes": 1052
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/has-symbols@1.0.1.txt",
+      "sha256": "206c1adcf206dc0031b11232f5b054ec5f1662407ab1ca415247921cab2068ab",
+      "size_bytes": 1071
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/has@1.0.3.txt",
+      "sha256": "4fe5fd7b3318def0b74f8bf8c9276403f01da628fa8888822661519d80f237d3",
+      "size_bytes": 1060
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/iconv-lite@0.4.24.txt",
+      "sha256": "ac779f7314c74f232ef847ea86e714abe25cf6eeb5cc97b69451b74e2af6492d",
+      "size_bytes": 1064
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/ieee754@1.1.13.txt",
+      "sha256": "18d45466ba3253deae04667e267a91ea8de8548f18c1125264d1c9db28194cc1",
+      "size_bytes": 1465
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/is-arguments@1.0.4.txt",
+      "sha256": "dc0fe5a22d9336f345ee984f9bf56f11f22877a3aa5fd16a1db9a8ca0e23a5d1",
+      "size_bytes": 1081
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/is-date-object@1.0.2.txt",
+      "sha256": "c61652db3d2808f667b48af0a358f0d85fd07ad4a0d0b1a50882dec3b764c522",
+      "size_bytes": 1082
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/is-regex@1.0.5.txt",
+      "sha256": "dc0fe5a22d9336f345ee984f9bf56f11f22877a3aa5fd16a1db9a8ca0e23a5d1",
+      "size_bytes": 1081
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/object-is@1.1.2.txt",
+      "sha256": "dc0fe5a22d9336f345ee984f9bf56f11f22877a3aa5fd16a1db9a8ca0e23a5d1",
+      "size_bytes": 1081
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/object-keys@1.1.1.txt",
+      "sha256": "5640e5cbe2e9f57f6ccfdd8dbfbeadb875495bdbcb69d2666ce3177ccd0942e4",
+      "size_bytes": 1080
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/pako@1.0.11.txt",
+      "sha256": "a04665b3b2de56c66730c1f720f528175739e4104f79073614aa611da1e85539",
+      "size_bytes": 1104
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/pako@1.0.11.zlib-notice.txt",
+      "sha256": "976b1cf2dcf7d71ad4dd7799d30da84d19323983500e4bb123d0d5414db876b3",
+      "size_bytes": 909
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/process-es6@0.11.6.txt",
+      "sha256": "59a400d04c5078579acc27ddd6452c1bdf763f9506e01364700935fbb1a7c91b",
+      "size_bytes": 1098
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/regexp.prototype.flags@1.3.0.txt",
+      "sha256": "0c3fb74dd54705869d561cb765495b64c4dada8a127e9cd3390303cd7cb8a770",
+      "size_bytes": 1080
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/safer-buffer@2.1.2.txt",
+      "sha256": "4bc935e71be198c67ddf3c2b5fddb195f6edc182bfc155a96a6db61b44b494b9",
+      "size_bytes": 1094
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/string_decoder@0.10.31.txt",
+      "sha256": "21a82bbee91262a076c2e34533d51d73475d55e889f1c42cf884c86b2a0d5773",
+      "size_bytes": 1076
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/tiny-inflate@1.0.2.upstream-devongovett-tiny-inflate.txt",
+      "sha256": "c0df7f551401f8f80197ff31bf69b8cd23727d127423403282514d242a3ab132",
+      "size_bytes": 1077
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/tiny-inflate@1.0.3.txt",
+      "sha256": "c0df7f551401f8f80197ff31bf69b8cd23727d127423403282514d242a3ab132",
+      "size_bytes": 1077
+    },
+    {
+      "path": "vendor/fontkit-bundle/licenses/unicode-trie@0.3.1.upstream-devongovett-unicode-trie.txt",
+      "sha256": "43439dbd4f43837aadab215cdbe5a422cc6323a50c4ea84d8d6bbc3671666a1d",
+      "size_bytes": 1040
+    }
+  ]
+}

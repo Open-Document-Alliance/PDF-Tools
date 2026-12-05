@@ -20,6 +20,12 @@ import { spawnSync } from "child_process";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import {
+  FONTKIT_BUNDLED_SBOM_COMPONENTS,
+  FONTKIT_PACKAGE,
+  verifyFontkitBundle,
+  verifyFontkitBundleBuild,
+} from "./fontkit-bundle.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SCRIPT_DIR, "..");
@@ -209,6 +215,35 @@ export function validatePackedSbomLicences(sbom, extensionDir) {
   };
 }
 
+/*
+ * The packages bundled inside `@pdf-lib/fontkit`'s `dist/fontkit.umd.js` have
+ * no `node_modules` path of their own, so the per-package check above cannot
+ * see them. Checked here against the packed tree: the licence texts that
+ * shipped, the bundle that shipped, and a component in the bill for every
+ * bundled package, each hanging off the packed `@pdf-lib/fontkit`.
+ */
+export function validatePackedFontkitBundle(sbom, extensionDir) {
+  verifyFontkitBundle(extensionDir, "packed MCPB");
+  verifyFontkitBundleBuild(extensionDir, "packed MCPB");
+  const fontkitPath = `node_modules/${FONTKIT_PACKAGE.name}`;
+  const fontkitComponent = (sbom?.components || []).find(component => component.properties
+    ?.some(property => property.name === "pdf-tools:npm-package-path" && property.value === fontkitPath));
+  if (!fontkitComponent) throw new Error(`Packed SBOM has no component for ${fontkitPath}`);
+  const fontkitEdges = (sbom.dependencies || [])
+    .find(entry => entry.ref === fontkitComponent["bom-ref"])?.dependsOn || [];
+  const byRef = new Map(sbom.components.map(component => [component["bom-ref"], component]));
+  for (const expected of FONTKIT_BUNDLED_SBOM_COMPONENTS) {
+    const component = byRef.get(expected["bom-ref"]);
+    if (!component || JSON.stringify(component) !== JSON.stringify(expected)) {
+      throw new Error(`Packed SBOM does not carry the fontkit bundled component ${expected["bom-ref"]}`);
+    }
+    if (!fontkitEdges.includes(expected["bom-ref"])) {
+      throw new Error(`Packed SBOM does not attach ${expected["bom-ref"]} to ${FONTKIT_PACKAGE.name}`);
+    }
+  }
+  return { bundled: FONTKIT_BUNDLED_SBOM_COMPONENTS.length };
+}
+
 export function validateAccessibilitySmokeResult(result, expectedSource) {
   if (!expectedSource
     || typeof expectedSource.file_name !== "string"
@@ -305,10 +340,9 @@ async function main() {
 
     const sbomPath = path.join(extensionDir, "SBOM.cdx.json");
     if (!existsSync(sbomPath)) throw new Error("Packed MCPB ships no SBOM.cdx.json");
-    const licenceEvidence = validatePackedSbomLicences(
-      JSON.parse(readFileSync(sbomPath, "utf8")),
-      extensionDir,
-    );
+    const packedSbom = JSON.parse(readFileSync(sbomPath, "utf8"));
+    const licenceEvidence = validatePackedSbomLicences(packedSbom, extensionDir);
+    validatePackedFontkitBundle(packedSbom, extensionDir);
 
     const tools = await client.listTools();
     const prompts = await client.listPrompts();

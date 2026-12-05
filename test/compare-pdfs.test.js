@@ -645,7 +645,11 @@ describe("compare_pdfs deterministic product", () => {
       // named tools are exactly the ones the pdf-lib family message names, and
       // test/encrypted-pdf-password-truth.test.js proves each of them opens an
       // encrypted document with its password.
-      expect(message).toMatch(/Decrypt both documents first \(for example with qpdf\)/);
+      // It never tells the caller to make a decrypted copy, here or in the
+      // family message: an agent with a shell would write one to disk.
+      for (const text of [message, PDF_LIB_ENCRYPTED_MESSAGE]) {
+        expect(text).not.toMatch(/qpdf|decrypt (?:both|the file|every)|decrypted cop|unencrypted cop/i);
+      }
       for (const tool of ["read_pdf_layout", "convert_pdf_to_markdown", "get_pdf_info"]) {
         expect(PDF_LIB_ENCRYPTED_MESSAGE, tool).toContain(tool);
         expect(message, tool).toContain(tool);
@@ -688,8 +692,7 @@ describe("compare_pdfs deterministic product", () => {
     }, 60_000);
 
     it("still compares two unprotected documents, which is the advice it gives", async () => {
-      // The refusal tells the caller to compare decrypted copies. That has to
-      // remain a real route, so the same run proves it.
+      // Unprotected documents still compare; the refusal is only for encrypted ones.
       const result = await compare({
         before_pdf_path: BASE,
         after_pdf_path: path.join(FIXTURES, PAIRS.material_text[0]),
