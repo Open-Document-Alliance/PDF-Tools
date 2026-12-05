@@ -30,7 +30,7 @@
 #
 # Sharding. The vitest projects run one file at a time on purpose (see
 # vite.config.mjs), so one job spent 26 to 32 minutes in `npm test` on a
-# runner with idle cores. Each Node version now splits the suite across three
+# runner with idle cores. Each Node version now splits the suite across four
 # runners, still one file at a time on each, and the release steps run in a
 # job of their own. scripts/balanced-shard-sequencer.mjs decides the split.
 name: Pull-request gate
@@ -50,14 +50,15 @@ concurrency:
 
 jobs:
   gate:
-    name: gate (node ${{ matrix.node }}, shard ${{ matrix.shard }}/3)
+    name: gate (node ${{ matrix.node }}, shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
-    # A shard takes 10 to 25 minutes, shard 1 being the slowest. The test step
-    # has its own limit below, but a runner that stops responding never reaches
-    # that timer (bead kgiv: on 2026-12-04 one ran 63 minutes until GitHub
-    # failed it as lost). This job limit is a backstop, if GitHub enforces it
-    # without the runner, which its documentation does not say. Keep it about
-    # 10 minutes above the step limit: install and clean-up take about 1.
+    # With three shards, shard 1 took up to 25 minutes, and on 2026-12-05 its
+    # runner was lost twice in a row on one head (bead kgiv); four shards
+    # shorten the slowest one. The test step has its own limit below, but a
+    # runner that stops responding never reaches that timer. This job limit is
+    # the backstop: GitHub has cancelled lost runners at it (2026-12-04 and
+    # 2026-12-05), where before they ran 55 to 63 minutes. Keep it about 10
+    # minutes above the step limit: install and clean-up take about 1.
     timeout-minutes: 40
     strategy:
       # Do not stop the 22 job because 20 failed, or vice versa: which of
@@ -66,7 +67,7 @@ jobs:
       fail-fast: false
       matrix:
         node: ["20.19", "22.12"]
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
 
     steps:
       # Pinned by commit SHA, matching the two Windows workflows. A floating
@@ -116,9 +117,9 @@ jobs:
       # reporter makes Vitest drop its automatic GitHub Actions reporter,
       # which turns failed tests into file and line annotations on the pull
       # request, so it is named too.
-      - name: Test suite (shard ${{ matrix.shard }}/3)
+      - name: Test suite (shard ${{ matrix.shard }}/4)
         timeout-minutes: 30
-        run: npm test -- --shard=${{ matrix.shard }}/3 --reporter=default --reporter=github-actions --reporter=./scripts/ci-shard-progress-reporter.mjs
+        run: npm test -- --shard=${{ matrix.shard }}/4 --reporter=default --reporter=github-actions --reporter=./scripts/ci-shard-progress-reporter.mjs
         env:
           PDF_TOOLS_TIMING_CALIBRATED: skip
 
