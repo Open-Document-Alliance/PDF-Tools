@@ -16,6 +16,7 @@
  * a source added to the lock without a component fails here.
  */
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,11 +35,13 @@ import {
 } from "../scripts/qpdf-wasm-sbom.mjs";
 import { QPDF_WASM_RUNTIME_PROVENANCE } from "../scripts/qpdf-wasm-runtime.mjs";
 import { FLAT_FORM_FONT_COMPONENT_BOM_REF } from "../scripts/flat-form-font.mjs";
+import { packageNameFromLockPath } from "../scripts/npm-license-provenance.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const RECIPE_DIR = path.join(REPO_ROOT, "vendor", "qpdf-wasm");
 const RUNTIME_DIR = path.join(RECIPE_DIR, "runtime");
 const FONT_DIR = path.join(REPO_ROOT, "vendor", "fonts");
+const FONTKIT_BUNDLE_DIR = path.join(REPO_ROOT, "vendor", "fontkit-bundle");
 
 function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
@@ -256,15 +259,39 @@ describe("the native half of the bill hangs off the runtime that ships it", () =
       .toContain(QPDF_WASM_RUNTIME_COMPONENT_BOM_REF);
   });
 
-  it("counts the npm graph, the native graph and the vendored fonts, each from its own record", async () => {
+  it("counts the npm graph, the native graph, the vendored fonts and the fontkit-bundled packages, each from its own record", async () => {
     const npmComponents = Object.keys(shareLock.packages).length - 1;
     const nativeComponents = sourcesLock.sources.length + toolchainNotices.length + 1;
     const fontComponents = (await fs.readdir(FONT_DIR)).filter(name => /\.(ttf|otf)$/i.test(name)).length;
     expect(fontComponents).toBe(1);
-    expect(sbom.components.length).toBe(npmComponents + nativeComponents + fontComponents);
-    expect(sbom.dependencies.length).toBe(npmComponents + nativeComponents + fontComponents + 1);
+    // Every row of the shipped NOTICE.md table except the package itself.
+    const fontkitBundledComponents = noticeRows.length - 1;
+    expect(fontkitBundledComponents).toBe(34);
+    const total = npmComponents + nativeComponents + fontComponents + fontkitBundledComponents;
+    expect(sbom.components.length).toBe(total);
+    expect(sbom.dependencies.length).toBe(total + 1);
   });
 });
+
+/*
+ * The rows of the shipped `vendor/fontkit-bundle/NOTICE.md` table, read as an
+ * independent statement of what `@pdf-lib/fontkit` bundles. The generator
+ * reads `bundle.provenance.json` instead, which does not ship.
+ */
+const noticeRows = (await fs.readFile(path.join(FONTKIT_BUNDLE_DIR, "NOTICE.md"), "utf8"))
+  .split(/\r?\n/)
+  .filter(line => line.startsWith("| ") && !line.startsWith("| Component") && !line.startsWith("| ---"))
+  .map(line => {
+    const [identity, licence, role, texts] = line.split("|").slice(1, -1).map(cell => cell.trim());
+    const separator = identity.lastIndexOf(" ");
+    return {
+      name: identity.slice(0, separator),
+      version: identity.slice(separator + 1),
+      licence,
+      role,
+      texts: [...texts.matchAll(/`([^`]+)`/g)].map(match => `vendor/fontkit-bundle/${match[1]}`),
+    };
+  });
 
 /*
  * The vendored font, checked against the font and licence bytes on disk
@@ -369,5 +396,119 @@ describe("the generated bill is validated, not trusted", () => {
     delete tampered.metadata.tools;
     expect(() => validateCycloneDxSbom(tampered, shareLock, sharePackage))
       .toThrow(/build toolchain as build tooling/);
+  });
+});
+
+/*
+ * The packages bundled inside `@pdf-lib/fontkit`'s `dist/fontkit.umd.js`, in
+ * both bills: the share ZIP's (an install specification) and the MCPB's (an
+ * installed tree, here every production lock path). Checked against the
+ * shipped NOTICE.md table and the licence bytes on disk.
+ */
+describe("the packages bundled in @pdf-lib/fontkit reach both bills of materials", () => {
+  const rootLock = JSON.parse(readFileSync(path.join(REPO_ROOT, "package-lock.json"), "utf8"));
+  const productionLock = {
+    ...rootLock,
+    packages: Object.fromEntries(Object.entries(rootLock.packages)
+      .filter(([packagePath, lockedPackage]) => packagePath === "" || lockedPackage.dev !== true)),
+  };
+  const installedPackagePaths = new Set(Object.keys(productionLock.packages).filter(Boolean));
+  const mcpbSbom = generateCycloneDxSbom(productionLock, sharePackage, { installedPackagePaths });
+  const bills = [["share ZIP", sbom, shareLock, {}], ["MCPB", mcpbSbom, productionLock, { installedPackagePaths }]];
+  const bundledRows = noticeRows.filter(row => !(row.name === "@pdf-lib/fontkit" && row.version === "1.1.1"));
+  const refFor = row => `urn:pdf-tools:fontkit-bundled:${row.name}@${row.version}`;
+  const fontkitRef = bill => bill.components.find(component => component.properties?.some(property =>
+    property.name === "pdf-tools:npm-package-path" && property.value === "node_modules/@pdf-lib/fontkit"))["bom-ref"];
+
+  it.each(bills)("lists every bundled package with its declared licence in the %s bill", (label, bill) => {
+    expect(bundledRows.length).toBe(34);
+    const byRef = new Map(bill.components.map(component => [component["bom-ref"], component]));
+    for (const row of bundledRows) {
+      const component = byRef.get(refFor(row));
+      expect(component, `${label} bill omits ${row.name} ${row.version}`).toBeTruthy();
+      expect(component.name).toBe(row.name);
+      expect(component.version).toBe(row.version);
+      expect(component.purl).toBe(`pkg:npm/${row.name.split("/").map(encodeURIComponent).join("/")}@${row.version}`);
+      const licence = component.licenses[0];
+      // The npm rule: an SPDX id only for a single listed identifier, an
+      // expression for a compound declaration such as pako's.
+      if (row.licence.includes(" ")) expect(licence).toEqual({ expression: row.licence, acknowledgement: "declared" });
+      else expect(licence).toEqual({ license: { id: row.licence, acknowledgement: "declared" } });
+      expect(spdxIds).toEqual(expect.arrayContaining(row.licence.replace(/[()]/g, "").split(/ (?:AND|OR) /)));
+      const licenceReferences = component.externalReferences.filter(reference => reference.type === "license");
+      expect(licenceReferences.map(reference => reference.url)).toEqual(row.texts);
+      for (const reference of licenceReferences) {
+        expect(reference.hashes).toEqual([{
+          alg: "SHA-256",
+          content: sha256(readFileSync(path.join(REPO_ROOT, ...reference.url.split("/")))),
+        }]);
+      }
+      const properties = new Map(component.properties.map(property => [property.name, property.value]));
+      expect(properties.get("pdf-tools:fontkit-bundled-in")).toMatch(/^@pdf-lib\/fontkit 1\.1\.1 dist\/fontkit\.umd\.js /);
+      expect(properties.get("pdf-tools:fontkit-bundle-role")).toBe(row.role);
+      expect(properties.has("pdf-tools:npm-package-path")).toBe(false);
+      expect(component.hashes).toHaveLength(1);
+      expect(component.hashes[0].alg).toMatch(/^SHA-(1|512)$/);
+    }
+    // The build tools are listed too, and say they are emitted code.
+    for (const name of ["@rollup/plugin-commonjs", "@babel/helpers"]) {
+      const component = bill.components.find(candidate => candidate.name === name);
+      expect(component.properties.find(property => property.name === "pdf-tools:fontkit-bundle-role").value)
+        .toMatch(/^build tool: .*(emitted|inlined) into the bundle/);
+    }
+  });
+
+  it.each(bills)("hangs every bundled package off @pdf-lib/fontkit in the %s bill", (label, bill) => {
+    const edges = new Map(bill.dependencies.map(entry => [entry.ref, entry.dependsOn]));
+    const fontkitEdges = edges.get(fontkitRef(bill));
+    const pakoLockRef = bill.components.find(component => component.properties?.some(property =>
+      property.name === "pdf-tools:npm-package-path" && property.value === "node_modules/pako"))["bom-ref"];
+    expect([...fontkitEdges].sort()).toEqual([pakoLockRef, ...bundledRows.map(refFor)].sort());
+    for (const row of bundledRows) expect(edges.get(refFor(row)), refFor(row)).toEqual([]);
+    expect(edges.get(bill.metadata.component["bom-ref"])).not.toContain(refFor(bundledRows[0]));
+  });
+
+  it.each(bills)("points the @pdf-lib/fontkit component in the %s bill at the licence text shipped beside it", (label, bill) => {
+    const component = bill.components.find(candidate => candidate["bom-ref"] === fontkitRef(bill));
+    const properties = component.properties.filter(property => property.name.startsWith("pdf-tools:fontkit-bundle-"));
+    const textPath = "vendor/fontkit-bundle/licenses/@pdf-lib__fontkit@1.1.1.upstream-foliojs-fontkit.txt";
+    const textHash = sha256(readFileSync(path.join(REPO_ROOT, ...textPath.split("/"))));
+    expect(properties.find(property => property.name === "pdf-tools:fontkit-bundle-package-licence-text").value)
+      .toMatch(new RegExp(`^${textPath.replace(/[.@]/g, "\\$&")} sha256:${textHash}; shipped beside the artifact, not inside the package`));
+    // The package itself still ships no licence text, and the bill does not
+    // claim that it does.
+    expect(component.properties.some(property => property.name === "pdf-tools:npm-license-file")).toBe(false);
+  });
+
+  it("rejects a bill whose bundled component was edited after generation", () => {
+    const tampered = structuredClone(sbom);
+    tampered.components.find(component => component["bom-ref"] === "urn:pdf-tools:fontkit-bundled:pako@1.0.11")
+      .licenses = [{ license: { id: "MIT" } }];
+    expect(() => validateCycloneDxSbom(tampered, shareLock, sharePackage))
+      .toThrow(/fontkit bundled component does not exactly cover urn:pdf-tools:fontkit-bundled:pako@1\.0\.11/);
+  });
+
+  it("rejects a bill that drops a bundled component", () => {
+    const tampered = structuredClone(sbom);
+    tampered.components = tampered.components.filter(component =>
+      component["bom-ref"] !== "urn:pdf-tools:fontkit-bundled:dfa@1.2.0");
+    expect(() => validateCycloneDxSbom(tampered, shareLock, sharePackage)).toThrow(/component coverage mismatch/);
+  });
+
+  it("rejects a bill that detaches a bundled component from @pdf-lib/fontkit", () => {
+    const tampered = structuredClone(sbom);
+    const entry = tampered.dependencies.find(candidate => candidate.ref === fontkitRef(tampered));
+    entry.dependsOn = entry.dependsOn.filter(ref => ref !== "urn:pdf-tools:fontkit-bundled:dfa@1.2.0");
+    expect(() => validateCycloneDxSbom(tampered, shareLock, sharePackage))
+      .toThrow(/dependency edges do not exactly cover node_modules\/@pdf-lib\/fontkit/);
+  });
+
+  it("refuses to describe a @pdf-lib/fontkit other than the one the record was derived from", () => {
+    const bumped = structuredClone(shareLock);
+    const fontkitPath = Object.keys(bumped.packages).find(packagePath =>
+      packagePath && packageNameFromLockPath(packagePath) === "@pdf-lib/fontkit");
+    bumped.packages[fontkitPath].integrity = "sha512-" + Buffer.alloc(64).toString("base64");
+    // The npm licence evidence is bound to the integrity too; both refuse.
+    expect(() => generateCycloneDxSbom(bumped, sharePackage)).toThrow(/different tarball|bundle\.provenance\.json/);
   });
 });

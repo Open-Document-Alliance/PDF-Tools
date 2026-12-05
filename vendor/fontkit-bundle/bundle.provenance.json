@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "purpose": "What @pdf-lib/fontkit's dist/fontkit.umd.js (the build Node loads, and the only one shipped) contains, and the licence text for each part. The package declares MIT and ships no licence text, and its bundle carries the code of the packages below.",
+  "purpose": "What @pdf-lib/fontkit's dist/fontkit.umd.js (the build Node loads; the MCPB ships only this build) contains, and the licence text for each part. The package declares MIT and ships no licence text, and its bundle carries the code of the packages below.",
   "package": {
     "name": "@pdf-lib/fontkit",
     "version": "1.1.1",
@@ -566,8 +566,8 @@
   "files": [
     {
       "path": "vendor/fontkit-bundle/NOTICE.md",
-      "sha256": "471204cc69c069c43d51fb485744c27e0cee35a3c043561109601626a6a1f5d5",
-      "size_bytes": 6298
+      "sha256": "4713cca984480a90fff48ce53980ca99911b5257d4f394abc2bb21fa4f5b3328",
+      "size_bytes": 6620
     },
     {
       "path": "vendor/fontkit-bundle/licenses/@babel__helpers@7.9.6.txt",

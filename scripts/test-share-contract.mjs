@@ -29,6 +29,13 @@ import {
   QPDF_WASM_RUNTIME_FILES,
   verifyQpdfWasmRuntime,
 } from "./qpdf-wasm-runtime.mjs";
+import {
+  FONTKIT_BUNDLE_DIRECTORY,
+  FONTKIT_PACKAGE,
+  fontkitBundledComponentBomRef,
+  verifyFontkitBundle,
+  verifyFontkitBundleBuild,
+} from "./fontkit-bundle.mjs";
 import { SHARE_MIRRORED_FILES } from "../package-for-friend.js";
 import { SKILL_FILES } from "../server/skill-files.js";
 
@@ -57,6 +64,7 @@ const EXPECTED_SHARE_EXECUTABLES = new Set([
 const ISOLATED_PACKAGER_SCRIPT_SOURCES = Object.freeze([
   "scripts/eval-strict-json.mjs",
   "scripts/flat-form-font.mjs",
+  "scripts/fontkit-bundle.mjs",
   "scripts/npm-license-provenance.mjs",
   "scripts/qpdf-wasm-runtime.mjs",
   "scripts/qpdf-wasm-sbom.mjs",
@@ -194,6 +202,69 @@ function assertFontSbomCoverage(sbom, expectation) {
     }
     if (!rootEdges.includes(component["bom-ref"])) {
       throw new Error(`SBOM does not attach the font ${font.path} to the application it ships inside`);
+    }
+  }
+}
+
+/*
+ * The fontkit half of the bill, read from the shipped
+ * `vendor/fontkit-bundle/NOTICE.md` table and the licence texts beside it,
+ * not from `bundle.provenance.json`, which stays in the checkout and is what
+ * the generator reads. Every row but the package itself is a bundled package
+ * that owes a component, licensed as the row says and pointing at the texts
+ * the row names, hashed against the shipped bytes.
+ */
+function expectedFontkitSbomShape(packageRoot) {
+  const notice = readFileSync(path.join(packageRoot, ...`${FONTKIT_BUNDLE_DIRECTORY}/NOTICE.md`.split("/")), "utf8");
+  const rows = notice.split(/\r?\n/)
+    .filter(line => line.startsWith("| ") && !line.startsWith("| Component") && !line.startsWith("| ---"))
+    .map(line => line.split("|").slice(1, -1).map(cell => cell.trim()));
+  const components = [];
+  let sawPackage = false;
+  for (const [identity, licence, , texts] of rows) {
+    const separator = identity.lastIndexOf(" ");
+    const name = identity.slice(0, separator);
+    const version = identity.slice(separator + 1);
+    if (name === FONTKIT_PACKAGE.name && version === FONTKIT_PACKAGE.version) {
+      sawPackage = true;
+      continue;
+    }
+    const licenceTexts = [...texts.matchAll(/`([^`]+)`/g)].map(match => {
+      const relativePath = `${FONTKIT_BUNDLE_DIRECTORY}/${match[1]}`;
+      return { path: relativePath, sha256: sha256(readFileSync(path.join(packageRoot, ...relativePath.split("/")))) };
+    });
+    if (licenceTexts.length === 0) throw new Error(`Shipped fontkit NOTICE.md gives ${identity} no licence text`);
+    components.push({ name, version, licence, licenceTexts });
+  }
+  if (!sawPackage || components.length < 20) {
+    throw new Error("Shipped fontkit NOTICE.md does not carry a plausible component table");
+  }
+  return { components };
+}
+
+function assertFontkitSbomCoverage(sbom, expectation) {
+  const fontkitComponent = sbom.components.find(component => component.properties?.some(property =>
+    property.name === "pdf-tools:npm-package-path" && property.value === `node_modules/${FONTKIT_PACKAGE.name}`));
+  if (!fontkitComponent) throw new Error(`SBOM has no component for ${FONTKIT_PACKAGE.name}`);
+  const fontkitEdges = sbom.dependencies.find(entry => entry.ref === fontkitComponent["bom-ref"])?.dependsOn || [];
+  for (const expected of expectation.components) {
+    const ref = fontkitBundledComponentBomRef(expected.name, expected.version);
+    const component = sbom.components.find(candidate => candidate["bom-ref"] === ref);
+    if (!component) throw new Error(`SBOM omits the fontkit bundled package ${expected.name} ${expected.version}`);
+    const licence = component.licenses?.[0];
+    assertEqual(
+      licence?.expression ?? licence?.license?.id ?? licence?.license?.name,
+      expected.licence,
+      `SBOM licence for bundled ${expected.name} ${expected.version} disagrees with the shipped NOTICE.md`,
+    );
+    const licenceReferences = (component.externalReferences || []).filter(reference => reference.type === "license");
+    assertEqual(
+      JSON.stringify(licenceReferences.map(reference => ({ path: reference.url, sha256: reference.hashes?.[0]?.content }))),
+      JSON.stringify(expected.licenceTexts),
+      `SBOM component for bundled ${expected.name} ${expected.version} does not point at its shipped licence texts`,
+    );
+    if (!fontkitEdges.includes(ref)) {
+      throw new Error(`SBOM does not attach bundled ${expected.name} ${expected.version} to ${FONTKIT_PACKAGE.name}`);
     }
   }
 }
@@ -433,6 +504,13 @@ function populatePackageBuildRoot(buildRoot) {
   cpSync(
     path.join(REPO_ROOT, "vendor", "fonts"),
     path.join(buildRoot, "vendor", "fonts"),
+    { recursive: true },
+  );
+  // The fontkit licence texts and the record the packager derives their file
+  // list and SBOM components from.
+  cpSync(
+    path.join(REPO_ROOT, "vendor", "fontkit-bundle"),
+    path.join(buildRoot, "vendor", "fontkit-bundle"),
     { recursive: true },
   );
   for (const directory of ["server", "dist-ui", "pdf-toolkit-mcp-share"]) {
@@ -1023,12 +1101,14 @@ async function main() {
      */
     const nativeExpectation = expectedNativeSbomShape(sourcePackageRoot);
     const fontExpectation = expectedFontSbomShape(sourcePackageRoot);
+    const fontkitExpectation = expectedFontkitSbomShape(sourcePackageRoot);
     const expectedComponents = Object.keys(shareLock.packages).length - 1 + nativeExpectation.componentCount
-      + fontExpectation.fonts.length;
+      + fontExpectation.fonts.length + fontkitExpectation.components.length;
     assertEqual(sbom.components.length, expectedComponents, "SBOM component coverage drifted");
     assertEqual(sbom.dependencies.length, expectedComponents + 1, "SBOM dependency coverage drifted");
     assertNativeSbomCoverage(sbom, nativeExpectation);
     assertFontSbomCoverage(sbom, fontExpectation);
+    assertFontkitSbomCoverage(sbom, fontkitExpectation);
     /*
      * Every component says something about its terms. Two thirds of them used
      * to say nothing at all, because the generator only emitted a licence when
@@ -1081,6 +1161,7 @@ async function main() {
      * archive that faithfully mirrors a drifted checkout still fails.
      */
     verifyQpdfWasmRuntime(sourcePackageRoot, "extracted share archive");
+    verifyFontkitBundle(sourcePackageRoot, "extracted share archive");
 
     /*
      * `install-transactional.sh` copies a hand-written allow-list of top-level
@@ -1237,6 +1318,14 @@ async function main() {
      * sound before anything depends on it.
      */
     verifyQpdfWasmRuntime(packageRoot, "installed share package");
+    /*
+     * The share ZIP carries no `node_modules`; the fontkit bundle its licence
+     * texts describe arrives through `npm ci` from the shipped lock. This is
+     * the first tree that holds it, so this is where the share package proves
+     * the texts describe the bundle that runs.
+     */
+    verifyFontkitBundle(packageRoot, "installed share package");
+    verifyFontkitBundleBuild(packageRoot, "installed share package");
     const qpdfSmoke = spawnSync(
       process.execPath,
       [
