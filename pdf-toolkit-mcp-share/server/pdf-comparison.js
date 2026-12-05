@@ -1202,8 +1202,7 @@ export function pdfComparisonEncryptedMessage(sides) {
     + "fields, annotations and metadata with PDF.js, which does decrypt, but it takes every page's "
     + "raw geometry — and every rendered page, when the visual channel is requested — through "
     + "pdf-lib, which has no decryption support, so supplying a password here will not help. "
-    + "Rather than report a comparison of whichever channels survive, it stops. Decrypt both "
-    + "documents first (for example with qpdf) and compare the decrypted copies. To read an "
+    + "Rather than report a comparison of whichever channels survive, it stops. To read an "
     + "encrypted PDF as it is, use read_pdf_layout, convert_pdf_to_markdown, or get_pdf_info, "
     + "after entering the password in the private window opened by unlock_pdf. Those tools decrypt with PDF.js.";
 }

@@ -18,11 +18,14 @@
  */
 import { SKILL_FILES } from "../server/skills.js";
 import { createHash } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
 import fs from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  copyRuntimeSource,
   SERVER_FILES,
   VERIFIED_EXTRACTION_RUNTIME_FILES,
 } from "../scripts/build-mcpb.mjs";
@@ -40,6 +43,13 @@ import {
   verifyFlatFormFont,
 } from "../scripts/flat-form-font.mjs";
 import { FLAT_FORM_FONT_SHA256, FLAT_FORM_FONT_URL } from "../server/flat-form.js";
+import {
+  FONTKIT_BUNDLE_ASSETS,
+  FONTKIT_BUNDLE_DIRECTORY,
+  FONTKIT_BUNDLE_FILES,
+  FONTKIT_BUNDLE_PROVENANCE_PATH,
+  verifyFontkitBundle,
+} from "../scripts/fontkit-bundle.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SERVER_DIR = path.join(REPO_ROOT, "server");
@@ -96,6 +106,7 @@ describe("share packager server coverage", () => {
       "dist-ui/index.html",
       ...QPDF_WASM_RUNTIME_FILES,
       ...FLAT_FORM_FONT_FILES,
+      ...FONTKIT_BUNDLE_FILES,
     ]);
     for (const relativePath of SHARE_MIRRORED_FILES) expect(SHARE_FILES).toContain(relativePath);
   });
@@ -304,6 +315,70 @@ describe("vendored font packager coverage", () => {
     expect(loaded).toBe(FLAT_FORM_FONT_FILE);
     expect(FLAT_FORM_FONT_ASSETS.find(asset => asset.path === FLAT_FORM_FONT_FILE)?.sha256)
       .toBe(FLAT_FORM_FONT_SHA256);
+  });
+});
+
+/**
+ * The licence texts of `@pdf-lib/fontkit` and of the packages bundled in its
+ * `dist/fontkit.umd.js`. Nothing loads them, so no import walk would ever
+ * notice them missing; they ship at `vendor/fontkit-bundle/` in the MCPB and
+ * the share ZIP because the bundled code they cover ships, and the allow-list
+ * coverage here is what keeps them there.
+ */
+describe("fontkit licence texts packager coverage", () => {
+  async function bundleDirectoryPaths(root) {
+    const found = [];
+    const walk = async relativeDirectory => {
+      const entries = await fs.readdir(path.join(root, ...relativeDirectory.split("/")), { withFileTypes: true });
+      for (const entry of entries) {
+        const relativePath = `${relativeDirectory}/${entry.name}`;
+        if (entry.isDirectory()) await walk(relativePath);
+        else {
+          expect(entry.isFile(), `${relativePath} is not a regular file`).toBe(true);
+          found.push(relativePath);
+        }
+      }
+    };
+    await walk(FONTKIT_BUNDLE_DIRECTORY);
+    expect(found.length).toBeGreaterThan(30);
+    return found.sort();
+  }
+
+  it("ships every file under vendor/fontkit-bundle/ except the provenance record", async () => {
+    expect([...FONTKIT_BUNDLE_FILES].sort()).toEqual(
+      (await bundleDirectoryPaths(REPO_ROOT)).filter(relativePath => relativePath !== FONTKIT_BUNDLE_PROVENANCE_PATH),
+    );
+    expect(FONTKIT_BUNDLE_FILES).not.toContain(FONTKIT_BUNDLE_PROVENANCE_PATH);
+    expect(FONTKIT_BUNDLE_FILES).toContain("vendor/fontkit-bundle/NOTICE.md");
+    expect(FONTKIT_BUNDLE_FILES).toContain("vendor/fontkit-bundle/licenses/pako@1.0.11.txt");
+  });
+
+  it("is archived and mirrored by the share packager, without the provenance record", () => {
+    for (const relativePath of FONTKIT_BUNDLE_FILES) {
+      expect(SHARE_FILES, `share packager does not archive ${relativePath}`).toContain(relativePath);
+      expect(SHARE_MIRRORED_FILES, `share packager does not mirror ${relativePath}`).toContain(relativePath);
+    }
+    expect(SHARE_FILES).not.toContain(FONTKIT_BUNDLE_PROVENANCE_PATH);
+    expect(SHARE_MIRRORED_FILES).not.toContain(FONTKIT_BUNDLE_PROVENANCE_PATH);
+  });
+
+  it("is staged by the MCPB packager, without the provenance record", async () => {
+    // The real copy step the MCPB and both plugin builders run, not a list
+    // standing in for it.
+    const stage = mkdtempSync(path.join(tmpdir(), "pdf-tools-fontkit-stage-"));
+    try {
+      copyRuntimeSource(stage);
+      expect(await bundleDirectoryPaths(stage)).toEqual([...FONTKIT_BUNDLE_FILES].sort());
+      expect(verifyFontkitBundle(stage, "staged tree")).toEqual(FONTKIT_BUNDLE_ASSETS);
+    } finally {
+      rmSync(stage, { recursive: true, force: true });
+    }
+  });
+
+  it("carries exactly the reviewed bytes in the checkout and the checked-in share tree", async () => {
+    expect(verifyFontkitBundle(REPO_ROOT, "checkout")).toEqual(FONTKIT_BUNDLE_ASSETS);
+    expect(verifyFontkitBundle(SHARE_ROOT, "share tree")).toEqual(FONTKIT_BUNDLE_ASSETS);
+    expect(await bundleDirectoryPaths(SHARE_ROOT)).toEqual([...FONTKIT_BUNDLE_FILES].sort());
   });
 });
 
