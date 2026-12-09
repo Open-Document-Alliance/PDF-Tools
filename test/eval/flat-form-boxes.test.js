@@ -1,9 +1,10 @@
 // detect_form_boxes measured on a fixed set of public flat forms with
 // hand-annotated answer boxes (test/fixtures/eval/flat-forms). Eleven forms
-// were used to tune the detector; the held-out sets (the original four, three
+// were used to tune the detector. The held-out sets (the original four, three
 // picked before the table work, three after its review, and three for the
-// label work) must stay held out: never tune against them. A drop below the
-// recorded figures fails here.
+// label work) have each been measured, and are now seen; their floors rise
+// only on a clean gain on a new held-out set. A drop below the recorded
+// figures fails here.
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -85,6 +86,14 @@ describe("detect_form_boxes on the public flat-form set", () => {
   it.each(Object.keys(manifest.label_floors ?? {}))("names its boxes at or above the recorded label floor on the %s forms", async set => {
     const agreement = labelAgreement(await matched(set));
     expect(agreement.mean, `${set} label score ${agreement.mean.toFixed(3)}`).toBeGreaterThanOrEqual(manifest.label_floors[set]);
+  });
+
+  // And how much of each matched box's label belongs to its answer: a label
+  // that carries another question's words is worse than a short one.
+  it.each(Object.keys(manifest.label_precision_floors ?? {}))("names its boxes at least as precisely as master on the %s forms", async set => {
+    const agreement = labelAgreement(await matched(set));
+    expect(agreement.precision.mean, `${set} label precision ${agreement.precision.mean.toFixed(3)}`)
+      .toBeGreaterThanOrEqual(manifest.label_precision_floors[set]);
   });
 
   it("returns no boxes on a scanned form and says to place items from a render", () => {

@@ -1,9 +1,10 @@
 // How detect_form_boxes names its boxes. Claude matches answers to boxes by
-// label, so a label that is only a line number, a format hint or an option
-// word is completed from the print around it (bead 17j1). Only the label
-// changes: each box keeps the kind its nearest print gave it.
+// label, so a label that is only a line number or a format hint is completed
+// from the print around it (bead 17j1). Only the label changes: each box
+// keeps the kind its nearest print gave it, and a completed label never
+// names another line's question.
 import { describe, expect, it } from "vitest";
-import { detectPageAnswerBoxes } from "../server/form-boxes.js";
+import { boxConfidence, detectPageAnswerBoxes } from "../server/form-boxes.js";
 
 const word = (text, x, y, width, height = 7) => ({ text, x, y, width, height });
 const h = (x1, x2, y) => ({ orientation: "horizontal", x1, y1: y, x2, y2: y });
@@ -38,6 +39,58 @@ describe("line numbers", () => {
       segments: [h(535, 590, 107)],
     });
     expect(boxes[0].label).not.toMatch(/Section 291/);
+  });
+
+  it("reads the question in the box's own column on a form with two columns of lines", () => {
+    // Schedule C 1996: the right column's line number sits 2 pt lower than
+    // the number beside its box, and the left column's line runs on the
+    // same baseline.
+    const boxes = detectPageAnswerBoxes({
+      text: [
+        word("11", 42, 421.7, 8), word("Commissions and fees", 63, 421.7, 80), word("11", 185, 419.7, 8),
+        word("22", 307, 421.7, 8), word("Supplies", 323, 421.7, 30), word("22", 451.5, 419.7, 8),
+      ],
+      segments: [h(200, 290, 429), h(467, 567, 429)],
+    });
+    const supplies = boxes.find(box => box.x > 400);
+    expect(supplies.label).toMatch(/^22 Supplies/);
+    expect(supplies.label).not.toMatch(/Commissions/);
+  });
+
+  it("keeps a label that already has its question when the number beside the box has another line's words before it", () => {
+    const boxes = detectPageAnswerBoxes({
+      text: [
+        word("11", 42, 421.7, 8), word("Commissions and fees", 63, 421.7, 80), word("11", 185, 419.7, 8),
+        word("22 Supplies (not included in Part III)", 307, 421.7, 130), word("22", 451.5, 419.7, 8),
+      ],
+      segments: [h(200, 290, 429), h(467, 567, 429)],
+    });
+    expect(boxes.find(box => box.x > 400).label).toBe("22 Supplies (not included in Part III) 22");
+  });
+
+  it("does not take a sidebar heading for a line's question", () => {
+    // Schedule A 1996: "Taxes You Paid" printed in the margin, left of line 5.
+    const boxes = detectPageAnswerBoxes({
+      // The number by the box sits 2 pt above the one in the margin.
+      text: [word("Taxes You", 20, 100, 40), word("5", 80, 100, 6), word("State and local income taxes", 92, 100, 110), word("5", 330, 98, 6)],
+      segments: [h(345, 420, 107)],
+    });
+    expect(boxes).toHaveLength(1);
+    expect(boxes[0].label).toMatch(/State and local income taxes/);
+    expect(boxes[0].label).not.toMatch(/Taxes You/);
+    const marginOnly = detectPageAnswerBoxes({
+      text: [word("Taxes You", 20, 100, 40), word("5", 80, 100, 6), word("State and local income taxes", 92, 100, 110)],
+      segments: [h(345, 420, 107)],
+    });
+    expect(marginOnly[0].label).not.toMatch(/Taxes You/);
+  });
+
+  it("does not read a part's name as a line number", () => {
+    const boxes = detectPageAnswerBoxes({
+      text: [word("Totals carried to Part I", 56, 100, 90), word("I", 42, 88, 4), word("Income from employment", 56, 88, 90)],
+      segments: [h(200, 290, 107)],
+    });
+    expect(boxes[0].label).not.toMatch(/Income from employment/);
   });
 
   it("keeps the kind the line number gave, whatever the question says", () => {
@@ -76,40 +129,51 @@ describe("captions", () => {
     for (const label of labels) expect(label).toMatch(/^Your date of birth/);
   });
 
-  it("names the second row of a comb grid after the first", () => {
+  it("names the second row of a comb grid after the first, keeping the confidence of a box its own print did not name", () => {
     const boxes = detectPageAnswerBoxes({
       text: [word("Surname", 40, 86, 40)],
       rects: [...comb(40, 100, 10), ...comb(40, 114, 10)],
     });
-    expect(boxes.filter(box => box.kind === "comb").map(box => box.label)).toEqual(["Surname", "Surname"]);
+    const combs = boxes.filter(box => box.kind === "comb").sort((left, right) => left.y - right.y);
+    expect(combs.map(box => box.label)).toEqual(["Surname", "Surname"]);
+    expect(boxConfidence(combs[1])).toBe(boxConfidence({ ...combs[1], label: "" }));
+    expect(boxConfidence(combs[0])).toBe(boxConfidence({ ...combs[0] }));
+  });
+
+  it("does not give an unlabelled comb a neighbour's label when their cells differ or print stands between them", () => {
+    // FLR(P) style: an account number comb of 8 cells, and below it a sort
+    // code comb of narrower cells.
+    const differ = detectPageAnswerBoxes({
+      text: [word("Account number", 40, 86, 60)],
+      rects: [...comb(40, 100, 8), ...comb(40, 118, 6, 12)],
+    });
+    expect(differ.filter(box => box.kind === "comb" && box.y > 110).map(box => box.label)).toEqual([""]);
+    const between = detectPageAnswerBoxes({
+      text: [word("Account number", 40, 86, 60), word("of", 184, 104, 8)],
+      rects: [...comb(40, 100, 10), ...comb(200, 100, 4)],
+    });
+    expect(between.filter(box => box.kind === "comb" && box.x > 190).map(box => box.label)).not.toContain("Account number");
   });
 });
 
 describe("options", () => {
-  it("names an option by the question printed in the top-left of its cell", () => {
+  it("keeps an option's own word, whatever question is printed near it", () => {
+    // N1 style: a tall cell with an instruction at its top, and a separate
+    // question with Yes and No far below it.
     const boxes = detectPageAnswerBoxes({
       text: [
-        word("9. MARITAL STATUS AT TIME OF DEATH", 167, 111, 117, 6),
-        word("☐ Married", 168, 120, 30, 6), word("☐ Widowed", 240, 120, 32, 6),
+        word("You must indicate your preferred hearing centre here", 44, 100, 300),
+        word("Does, or will, your claim include any issues under the Human Rights Act 1998?", 44, 486, 400),
+        word("Yes", 93, 511, 16), word("No", 93, 533, 12),
       ],
-      segments: [h(165, 330, 109), h(165, 330, 140), v(165, 109, 140), v(330, 109, 140)],
+      segments: [h(40, 560, 96), h(40, 560, 560), v(40, 96, 560), v(560, 96, 560)],
+      rects: [rect(73, 506, 14, 14), rect(73, 528, 14, 14)],
     });
-    expect(boxes.filter(box => box.kind === "checkbox").sort((left, right) => left.x - right.x).map(box => box.label))
-      .toEqual(["9. MARITAL STATUS AT TIME OF DEATH: Married", "9. MARITAL STATUS AT TIME OF DEATH: Widowed"]);
-  });
-
-  it("names an option by the question printed just before it on its line", () => {
-    const boxes = detectPageAnswerBoxes({
-      text: [word("7g. INSIDE CITY LIMITS?", 428, 98, 71, 6), word("☐ Yes", 506, 98, 16, 6), word("☐ No", 528, 98, 14, 6)],
+    expect(boxes.filter(box => box.kind === "checkbox").map(box => box.label)).toEqual(["Yes", "No"]);
+    const inline = detectPageAnswerBoxes({
+      text: [word("Accounting method:", 60, 98, 70, 6), word("☐ Cash", 140, 98, 22, 6), word("☐ Accrual", 200, 98, 30, 6)],
     });
-    expect(boxes.sort((left, right) => left.x - right.x).map(box => box.label)).toEqual(["7g. INSIDE CITY LIMITS?: Yes", "7g. INSIDE CITY LIMITS?: No"]);
-  });
-
-  it("does not take another field's words, or a letter marking the option, for its question", () => {
-    const boxes = detectPageAnswerBoxes({
-      text: [word("in the next column", 131, 100, 72, 8), word("d", 210, 100, 4, 8), word("☐ Shipping income", 218, 100, 60, 8)],
-    });
-    expect(boxes.map(box => box.label)).toEqual(["Shipping income"]);
+    expect(inline.map(box => box.label).sort()).toEqual(["Accrual", "Cash"]);
   });
 });
 
@@ -125,5 +189,30 @@ describe("table headings", () => {
     const boxes = detectPageAnswerBoxes({ text, segments });
     expect(boxes.length).toBeGreaterThan(0);
     for (const box of boxes) expect(box.label).toBe("(e) Depreciation allowed or allowable since acquisition");
+  });
+
+  it("stops a heading's lines at the line before the table", () => {
+    // Form 4562 1996 line 6: line 5's words sit just above the headings.
+    const text = [
+      word("5", 30, 62, 6, 7), word("filing separately, see page 2", 300, 62, 80, 7),
+      word("(c) Elected cost", 300, 70, 60, 7),
+    ];
+    const rows = [80, 94, 108, 122];
+    const segments = [...rows.map(y => h(300, 380, y)), v(300, 80, 122), v(380, 80, 122)];
+    const boxes = detectPageAnswerBoxes({ text, segments });
+    expect(boxes.length).toBeGreaterThan(0);
+    for (const box of boxes) expect(box.label).not.toMatch(/filing separately|^5 /);
+  });
+
+  it("names a cell in a Yes/No column by its row, and shortens a long row so the column survives", () => {
+    const question = "Did you sell or dispose of any property you placed in service during the tax year or in any earlier year that was listed property";
+    const text = [word("Yes", 500, 70, 14, 7), word("No", 530, 70, 12, 7), word("36", 30, 84, 8, 7), word(question, 42, 84, 440, 7)];
+    const segments = [h(495, 555, 80), h(495, 555, 94), h(495, 555, 108), v(495, 80, 108), v(525, 80, 108), v(555, 80, 108)];
+    const boxes = detectPageAnswerBoxes({ text, segments }).filter(box => box.kind === "checkbox" && box.y < 90).sort((left, right) => left.x - right.x);
+    expect(boxes.map(box => box.label.split(" / ").at(-1))).toEqual(["Yes", "No"]);
+    for (const box of boxes) {
+      expect(box.label.length).toBeLessThanOrEqual(120);
+      expect(box.label).toMatch(/^36 Did you sell/);
+    }
   });
 });

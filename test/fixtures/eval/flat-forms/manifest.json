@@ -16,7 +16,7 @@
    },
    "forms": 4,
    "note": "General forms the table work mostly leaves unchanged (three of the four score as with the pre-table detector), so this set mostly checks that nothing broke. Never tuned on; their numbers had been seen before.",
-   "label_17j1": "0.665 at 1fb97941 (master 5149a8e6 0.657); precision and recall unchanged at 0.756/0.657. Per form, Optional Form 301's label score fell from 0.96 to 0.92; not examined, since this set is held out (bead follow-up)."
+   "label_17j1": "0.665 at 1fb97941 (master 5149a8e6 0.657); precision and recall unchanged at 0.756/0.657. Per form, Optional Form 301's label score fell from 0.96 to 0.92; not examined, since this set is held out (bead follow-up). The fix after #302's review found the cause, an option word cut short, and option words are now kept whole (measured_labels_seen)."
   },
   "held_out_fresh": {
    "precision": 0.592,
@@ -96,7 +96,7 @@
     "uk-hmrc-p60-cont-2022.pdf": "0.623/0.805 label 0.31 (33/53/41)"
    },
    "forms": 3,
-   "note": "The clean measurement of the label work (bead 17j1). Frozen in e4e1103e and annotated in 79907e67 before any change made for it. Measured once at 1fb97941; master 5149a8e6 on the same forms: 0.719/0.821 label 0.469. Precision and recall are unchanged because the change only renames boxes. Its aggregates have been seen, no individual error was examined."
+   "note": "The clean measurement of the label work (bead 17j1). Frozen in e4e1103e and annotated in 79907e67 before any change made for it. Measured once at 1fb97941; master 5149a8e6 on the same forms: 0.719/0.821 label 0.469. Precision and recall are unchanged because the change only renames boxes. Its aggregates have been seen, no individual error was examined. These figures predate the fix made after #302's review, which was checked on every set, this one included: the set is now seen (measured_labels_seen)."
   }
  },
  "floors": {
@@ -554,12 +554,73 @@
   "blindness": "Annotators saw no detector code or output and worked from a copy of ANNOTATION.md outside the repository, so no repository CLAUDE.md was loaded into their context (the exposure recorded for the earlier sets)."
  },
  "label_floors": {
-  "tuning": 0.693,
-  "held_out": 0.635,
-  "held_out_2026_12": 0.427,
-  "held_out_fresh": 0.469,
-  "held_out_2026_12_09": 0.636
+  "tuning": 0.526,
+  "held_out": 0.627,
+  "held_out_2026_12": 0.234,
+  "held_out_fresh": 0.391,
+  "held_out_2026_12_09": 0.439
  },
  "label_score": "test/eval/flat-form-scoring.js labelScore: the share of a hand-written label's content words (lower case, three or more letters or any number, without a few filler words) that the matched box's label carries; labelAgreement averages it over matched boxes.",
- "label_floors_note": "Each label floor is 0.03 below the label score measured at 1fb97941 (bead 17j1). They rose with that change because the held-out set frozen for it (held_out_2026_12_09) gained cleanly (0.469 to 0.666, precision and recall unchanged)."
+ "label_floors_note": "Every set has now been seen: held_out_2026_12_09 was measured once at 1fb97941, and the fix for its review (#302) was checked against every set. So no label floor rises with the label work. The four older sets keep master's floors, and held_out_2026_12_09 gets master's score on it (0.469) less 0.03. A floor rises again only on a clean gain on a new held-out set.",
+ "label_precision_floors": {
+  "tuning": 0.717,
+  "held_out": 0.854,
+  "held_out_2026_12": 0.467,
+  "held_out_fresh": 0.559,
+  "held_out_2026_12_09": 0.812
+ },
+ "label_precision_floors_note": "Label precision: the share of a matched box's label words that its true label also carries (flat-form-scoring.js). Label recall alone rewards a label for carrying extra words, even another question's. Each floor is master 5149a8e6's own score on that set, with no margin: no set may name its boxes less precisely than master did.",
+ "measured_labels_seen": {
+  "note": "Label recall and label precision on every set, master 5149a8e6 against the label work as fixed after its review (#302). Every set had been seen when these were taken, so they are a check, not a held-out measurement. Box precision and recall are master's on every set.",
+  "tuning": {
+   "label_recall": {
+    "master": 0.556,
+    "branch": 0.668
+   },
+   "label_precision": {
+    "master": 0.718,
+    "branch": 0.734
+   }
+  },
+  "held_out": {
+   "label_recall": {
+    "master": 0.657,
+    "branch": 0.68
+   },
+   "label_precision": {
+    "master": 0.854,
+    "branch": 0.867
+   }
+  },
+  "held_out_2026_12": {
+   "label_recall": {
+    "master": 0.264,
+    "branch": 0.462
+   },
+   "label_precision": {
+    "master": 0.467,
+    "branch": 0.512
+   }
+  },
+  "held_out_fresh": {
+   "label_recall": {
+    "master": 0.421,
+    "branch": 0.54
+   },
+   "label_precision": {
+    "master": 0.56,
+    "branch": 0.562
+   }
+  },
+  "held_out_2026_12_09": {
+   "label_recall": {
+    "master": 0.469,
+    "branch": 0.679
+   },
+   "label_precision": {
+    "master": 0.812,
+    "branch": 0.845
+   }
+  }
+ }
 }

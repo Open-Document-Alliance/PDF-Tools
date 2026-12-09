@@ -2,7 +2,7 @@
 // box the person would fill, in the right place, so the eval cannot flatter
 // the detector.
 import { describe, expect, it } from "vitest";
-import { labelAgreement, labelScore, matchBoxes, precisionRecall } from "./flat-form-scoring.js";
+import { labelAgreement, labelPrecisionScore, labelScore, matchBoxes, precisionRecall } from "./flat-form-scoring.js";
 
 const box = (kind, extra = {}) => ({ page: 1, kind, x: 100, y: 100, width: 200, height: 20, ...extra });
 
@@ -38,8 +38,19 @@ describe("flat-form eval matching", () => {
     expect(labelScore("/ (a)", "anything")).toBeNull();
   });
 
+  it("scores a label's precision by the share of its own words that belong to the true label", () => {
+    // Another question's words cost a label nothing in recall; they cost it here.
+    expect(labelScore("22 Supplies", "22 Supplies 11 Commissions and fees")).toBe(1);
+    expect(labelPrecisionScore("22 Supplies", "22 Supplies 11 Commissions and fees")).toBeCloseTo(2 / 5);
+    expect(labelPrecisionScore("22 Supplies", "22 Supplies")).toBe(1);
+    expect(labelPrecisionScore("Supplies", "Commissions and fees")).toBe(0);
+    // A label with no words says nothing wrong, so it is not scored.
+    expect(labelPrecisionScore("Supplies", "")).toBeNull();
+    expect(labelPrecisionScore("/ (a)", "Supplies")).toBeNull();
+  });
+
   it("averages label scores over matched boxes only", () => {
     const result = matchBoxes([box("text", { label: "Full name" }), box("text", { page: 2, label: "Address" })], [box("text", { label: "Name" })]);
-    expect(labelAgreement([result])).toEqual({ scored: 1, mean: 0.5 });
+    expect(labelAgreement([result])).toEqual({ scored: 1, mean: 0.5, precision: { scored: 1, mean: 1 } });
   });
 });
