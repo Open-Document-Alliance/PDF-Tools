@@ -1,8 +1,9 @@
 // detect_form_boxes measured on a fixed set of public flat forms with
 // hand-annotated answer boxes (test/fixtures/eval/flat-forms). Eleven forms
-// were used to tune the detector; the held-out sets (the original four, and
-// three picked before the table work) must stay held out: never tune against
-// them. A drop below the recorded figures fails here.
+// were used to tune the detector; the held-out sets (the original four, three
+// picked before the table work, three after its review, and three for the
+// label work) must stay held out: never tune against them. A drop below the
+// recorded figures fails here.
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
