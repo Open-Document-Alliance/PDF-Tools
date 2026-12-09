@@ -450,7 +450,7 @@ export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], ra
       });
     }
   }
-  const { headerLabels, rowLabels } = readTables(answerCells, rules, words);
+  const { headerLabels, headerNames, rowLabels } = readTables(answerCells, rules, words);
   const smallEmpty = answerCells.filter(({ cell, label }) => label === null && cell.width <= COMB_CELL_MAX && cell.height <= 30);
   const { combs, grouped } = groupCombs(smallEmpty.map(({ cell }) => cell));
   for (const run of combs) {
@@ -476,13 +476,15 @@ export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], ra
     // A narrow column headed Yes, No or "check" is ticked.
     if (label === null && column !== undefined && cell.width <= 60
       && (TICK_HEADER.test(column.split(" / ").at(-1)) || /\b(?:check|tick)\b/i.test(column))) {
-      boxes.push({ kind: "checkbox", ...cell, label: column, source: "table_cell" });
+      const tickRow = rowLabels.get(cell);
+      boxes.push({ kind: "checkbox", ...cell, label: cleanLabel(tickRow ? `${tickRow} / ${column}` : column), source: "table_cell" });
       continue;
     }
     // A table cell is named by its column and its row; its kind comes from
     // the column alone, so a row's wording cannot make an amount a date.
     const row = rowLabels.get(cell);
-    const name = label ?? (column !== undefined ? cleanLabel(row ? `${column} / ${row}` : column) : labelFor(cell, words));
+    const heading = headerNames.get(cell) ?? column;
+    const name = label ?? (column !== undefined ? cleanLabel(row ? `${heading} / ${row}` : heading) : labelFor(cell, words));
     const source = headerRow ? "table_cell" : label !== null ? "ruled_cell_with_label" : column !== undefined ? "table_cell" : "ruled_cell";
     boxes.push({ kind: kindFor(label ?? column ?? name, "text"), ...cell, label: name, source });
   }
@@ -636,7 +638,236 @@ export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], ra
     }
   }
 
-  return onPage(dropOfficialUse(dedupe(joinDotted(boxes, words)), words), pageWidth, pageHeight);
+  return nameBoxes(onPage(dropOfficialUse(dedupe(joinDotted(boxes, words)), words), pageWidth, pageHeight), words, closed);
+}
+
+// Labels a person would read to know what goes in a box. The labels found
+// with each box above are the nearest print; Claude matches answers to boxes
+// by label, so a label that is only a line number, a format hint or an option
+// word is completed from the print around it. Only labels change here: each
+// box keeps the kind its own label gave it.
+const MARKER = /^\(?(?:\d{1,2}[a-z]?(?:\(\d\))?|[A-Z])\)?\.?$/;
+const QUESTION_NUMBER = /^\d{1,2}(?:\.\d{1,2})*\.?$/;
+const DATE_HINT = /^(?:dd|mm|yy|yyyy|d|m|y|day|month|year)(?:[\s/.-]+(?:dd|mm|yy|yyyy|d|m|y|day|month|year))*$/i;
+const PAGE_REFERENCE = /\((?:see|attach)\b[^)]*\)/gi;
+const markerText = item => item.text.trim().replace(/\.$/, "");
+// Each word's cleaned text, worked out once: the label pass compares many
+// boxes with many words.
+const cleanedText = new WeakMap();
+const cleanText = item => {
+  if (!cleanedText.has(item)) cleanedText.set(item, cleanLabel(item.text));
+  return cleanedText.get(item);
+};
+const baselineOf = item => item.y + item.height;
+const tidy = value => cleanLabel(value.replace(PAGE_REFERENCE, " ").replace(/[.․·…]{3,}/gu, " "));
+
+// The question a line number stands for. Tax forms print the number at both
+// ends of a line: the question starts after the number in the left margin, on
+// the box's line or a few lines above when it wraps, and runs to the number
+// next to the box.
+function questionFor(marker, words) {
+  const base = baselineOf(marker);
+  const start = words
+    .filter(item => item !== marker && markerText(item) === markerText(marker) && item.x <= marker.x - 60
+      && baselineOf(item) <= base + 3 && base - baselineOf(item) <= 40)
+    .sort((first, second) => (base - baselineOf(first)) - (base - baselineOf(second)) || first.x - second.x)[0];
+  const parts = start
+    ? words.filter(item => item !== start && item !== marker && WORDY.test(item.text) && item.x > start.x
+      && item.x + item.width <= marker.x + 1 && baselineOf(item) >= baselineOf(start) - 3 && baselineOf(item) <= base + 3)
+    // No number in the margin: the words before it on its own line.
+    : words.filter(item => item !== marker && WORDY.test(item.text) && item.x + item.width <= marker.x + 1
+      && Math.abs(baselineOf(item) - base) <= 3);
+  const text = tidy(parts.sort((first, second) => (baselineOf(first) - baselineOf(second) > 3 ? 1 : baselineOf(second) - baselineOf(first) > 3 ? -1 : first.x - second.x))
+    .map(item => item.text).join(" "));
+  if (!text) return null;
+  return cleanLabel(`${start ? start.text.trim() : marker.text.trim()} ${text}`);
+}
+
+// Lines that continue a caption: printed at its left edge, one under the
+// other, within the box's height (a two-line label beside a box).
+function captionLines(first, words, box) {
+  const lines = [first];
+  for (const direction of [1, -1]) {
+    let current = first;
+    for (let guard = 0; guard < 3; guard += 1) {
+      const next = words.find(item => !lines.includes(item) && WORDY.test(item.text) && Math.abs(item.x - first.x) <= 1.5
+        && (direction > 0 ? item.y - baselineOf(current) : current.y - baselineOf(item)) >= -1
+        && (direction > 0 ? item.y - baselineOf(current) : current.y - baselineOf(item)) <= 4
+        && item.y + item.height / 2 >= box.y - 2 && item.y + item.height / 2 <= box.y + box.height + 2);
+      if (!next) break;
+      lines.push(next);
+      current = next;
+    }
+  }
+  return lines.sort((left, right) => left.y - right.y);
+}
+
+// The whole line of a caption printed above a box, with its question number,
+// and the line it wraps from: "1.4 Your full name" rather than the number
+// alone.
+function captionAbove(item, words) {
+  const base = baselineOf(item);
+  const line = [item];
+  let right = item.x + item.width;
+  for (const next of words.filter(other => other !== item && WORDY.test(other.text) && other.x >= right - 1
+    && Math.abs(baselineOf(other) - base) <= 2).sort((first, second) => first.x - second.x)) {
+    if (next.x - right > (line.length === 1 && QUESTION_NUMBER.test(item.text.trim()) ? 30 : 8)) break;
+    line.push(next);
+    right = next.x + next.width;
+  }
+  const start = QUESTION_NUMBER.test(item.text.trim()) && line.length > 1 ? line[1] : item;
+  const wrapped = [];
+  let current = start;
+  for (let guard = 0; guard < 2; guard += 1) {
+    const previous = words.find(other => !line.includes(other) && !wrapped.includes(other) && WORDY.test(other.text)
+      && Math.abs(other.x - start.x) <= 1.5 && current.y - baselineOf(other) >= -1 && current.y - baselineOf(other) <= 4);
+    if (!previous) break;
+    wrapped.unshift(previous);
+    current = previous;
+  }
+  return cleanLabel([...wrapped, ...line].map(other => other.text).join(" "));
+}
+
+const rowOf = (box, item) => baselineOf(item) >= box.y - 4 && item.y <= box.y + box.height + 4;
+
+function nameBoxes(boxes, words, cells = []) {
+  const named = boxes.map(box => ({ ...box, label: completeLabel(box, words) }));
+  // A comb that printed no label of its own continues the one before it: the
+  // next group of a split value on its row, or the next row of a grid.
+  const combs = named.filter(box => box.kind === "comb").sort((left, right) => left.y - right.y || left.x - right.x);
+  for (const box of combs) {
+    if (box.label) continue;
+    const before = combs.find(other => other !== box && other.label && ((Math.abs(other.y - box.y) <= 1.5
+      && Math.abs(other.height - box.height) <= 1.5 && box.x - (other.x + other.width) >= -1 && box.x - (other.x + other.width) <= 24)
+      || (Math.abs(other.x - box.x) <= 2 && box.y - (other.y + other.height) >= -1 && box.y - (other.y + other.height) <= 4)));
+    if (before) box.label = before.label;
+  }
+  // An option names its answer only with its question: "Yes" is a choice,
+  // "Inside city limits?: Yes" is an answer.
+  const checkboxes = named.filter(box => box.kind === "checkbox");
+  const wordsNear = spatialIndex(words);
+  const optionWords = new Set(checkboxes.flatMap(box => wordsNear({ x: box.x + box.width - 1, y: box.y - 4, width: 42, height: box.height + 8 })
+    .filter(item => rowOf(box, item) && item.x >= box.x + box.width - 1 && item.x - (box.x + box.width) <= 40)));
+  // Blocks of options, row by row, each near the last, found once.
+  const groups = new Map();
+  const boxesNear = spatialIndex(checkboxes);
+  for (const start of checkboxes) {
+    if (groups.has(start)) continue;
+    const group = [start];
+    groups.set(start, group);
+    for (let index = 0; index < group.length; index += 1) {
+      const current = group[index];
+      for (const other of boxesNear({ x: current.x - 81, y: current.y - 13, width: current.width + 162, height: current.height + 26 })) {
+        if (groups.has(other)) continue;
+        const sameRow = Math.abs(other.y - current.y) <= 2;
+        const gapX = Math.max(other.x - (current.x + current.width), current.x - (other.x + other.width));
+        if ((sameRow && gapX <= 80) || (!sameRow && Math.abs(other.y - current.y) <= 12 && Math.abs(other.x - current.x) <= 2)) {
+          group.push(other);
+          groups.set(other, group);
+        }
+      }
+    }
+  }
+  const cellsNear = spatialIndex(cells);
+  for (const box of checkboxes) {
+    if (!box.label || box.label.includes(":") || box.label.length > 60) continue;
+    const question = optionQuestion(box, groups.get(box), wordsNear, optionWords, cellsNear);
+    if (!question || box.label.toLowerCase().includes(question.toLowerCase())) continue;
+    // The option is the answer, so a long question gives way to it.
+    const room = 118 - box.label.length;
+    const short = question.length <= room ? question : `${question.slice(0, room).replace(/\s+\S*$/u, "")}...`;
+    box.label = cleanLabel(`${short}: ${box.label}`);
+  }
+  return named;
+}
+
+function optionQuestion(box, block, wordsNear, optionWords, cellsNear) {
+  const free = item => WORDY.test(item.text) && !optionWords.has(item) && !CHECKBOX_GLYPHS.test(item.text)
+    && !TICK_HEADER.test(item.text.trim()) && !MARKER.test(item.text.trim());
+  // Printed in the top-left of the cell that holds the options: forms laid
+  // out as a grid of cells caption each cell there.
+  const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const holder = cellsNear(box).filter(cell => middle.x > cell.x && middle.x < cell.x + cell.width && middle.y > cell.y && middle.y < cell.y + cell.height
+    && area(cell) >= area(box) * 6).sort((first, second) => area(first) - area(second))[0];
+  if (holder) {
+    const caption = wordsNear(holder).filter(item => free(item) && contains(holder, item, 1) && baselineOf(item) <= box.y + 1)
+      .sort((first, second) => first.y - second.y || first.x - second.x);
+    const top = caption[0];
+    if (top && top.y - holder.y <= 12 && top.x - holder.x <= 12) {
+      const lines = caption.filter(item => item.y - top.y <= 20 && item.x <= top.x + holder.width * 0.6);
+      return cleanLabel(lines.map(item => item.text).join(" ").replace(/:\s*$/, ""));
+    }
+  }
+  // Printed just before the options on their line, as a question or a
+  // caption ("Inside city limits?", "Marital status:"); a letter or number
+  // there marks the option instead.
+  const before = wordsNear({ x: box.x - 200, y: box.y - 4, width: 201, height: box.height + 8 })
+    .filter(item => free(item) && rowOf(box, item) && item.x + item.width <= box.x + 1 && box.x - (item.x + item.width) <= 40)
+    .sort((first, second) => second.x - first.x)[0];
+  const wordsIn = text => (text.match(/\p{L}{2,}/gu) ?? []).length;
+  if (before && (/\?\s*$/.test(before.text) || (/:\s*$/.test(before.text) && wordsIn(before.text) >= 2))) {
+    return cleanLabel(before.text.replace(/:\s*$/, ""));
+  }
+  // Or over the block of options it heads.
+  const group = block;
+  const top = Math.min(...group.map(other => other.y));
+  const left = Math.min(...group.map(other => other.x));
+  const above = wordsNear({ x: left - 4, y: top - 30, width: 30, height: 31 }).filter(item => free(item) && baselineOf(item) <= top + 1 && top - baselineOf(item) <= 12
+    && item.x <= left + 20 && item.x + item.width >= left - 4)
+    .sort((first, second) => baselineOf(second) - baselineOf(first))[0];
+  return above ? cleanLabel(above.text.replace(/:\s*$/, "")) : null;
+}
+
+function completeLabel(box, words) {
+  const label = box.label ?? "";
+  if (!label || box.kind === "checkbox") return label;
+  const parts = label.split(" / ");
+  const tail = parts.at(-1);
+  const tokens = tail.split(/\s+/);
+  const last = tokens.at(-1).replace(/\.$/, "");
+  // A line number (or the leader text that ends at it): the question it
+  // stands for.
+  // A number the question itself names ("Add lines 28b and 28f") is not
+  // the line's own.
+  const named = /(?:\b(?:lines?|and|or|to|through|from)|,)$/i.test(tokens.slice(0, -1).join(" "));
+  if (MARKER.test(tokens.at(-1)) && !named) {
+    const bottom = box.y + box.height;
+    const marker = words.filter(item => markerText(item) === last && rowOf(box, item) && item.x + item.width <= box.x + 2)
+      .sort((first, second) => Math.abs(baselineOf(first) - bottom) - Math.abs(baselineOf(second) - bottom) || second.x - first.x)[0];
+    const question = marker ? questionFor(marker, words) : null;
+    if (question && question.split(/\s+/).length > 1) return cleanLabel([...parts.slice(0, -1), question].join(" / "));
+  }
+  if (parts.length > 1) return label;
+  // A format hint ("DD MM YYYY", "Day") is named by the caption before it.
+  if (DATE_HINT.test(label)) {
+    const hint = words.find(item => cleanText(item) === label && (rowOf(box, item) || (item.y < box.y && box.y - baselineOf(item) <= 16)));
+    if (hint) {
+      const caption = labelFor(hint, words.filter(item => item !== hint), { leftOnly: true });
+      if (caption && !DATE_HINT.test(caption)) return cleanLabel(`${caption} (${label})`);
+    }
+    return label;
+  }
+  const near = item => item.y <= box.y + box.height + 4 && baselineOf(item) >= box.y - 20 && item.x <= box.x + box.width;
+  const source = words.filter(item => near(item) && WORDY.test(item.text) && label.endsWith(cleanText(item)));
+  // A caption above the box: its whole line.
+  const above = source.find(item => baselineOf(item) <= box.y + 2 && box.y - baselineOf(item) <= 16 && overlapX(item, box) > 0
+    && cleanText(item) === label);
+  if (above) {
+    const caption = captionAbove(above, words);
+    return caption.length > label.length ? caption : label;
+  }
+  // A caption beside the box that runs on to the next line.
+  const beside = source.filter(item => rowOf(box, item) && item.x + item.width <= box.x + 2)
+    .sort((first, second) => second.x - first.x)[0];
+  if (beside) {
+    const lines = captionLines(beside, words, box);
+    if (lines.length > 1) {
+      const extra = lines.filter(item => item !== beside).map(item => item.text);
+      const text = lines.map(item => (item === beside ? label : item.text)).join(" ");
+      if (extra.length > 0) return cleanLabel(text);
+    }
+  }
+  return label;
 }
 
 // A box is clipped to the page, and one mostly off it (drawn past the page
@@ -846,6 +1077,9 @@ function readTables(answerCells, rules, words) {
     }
   }
   // Each empty cell's label: the headers stacked above its column, top first.
+  // A heading printed over several lines names the cell in full
+  // (headerNames); its line nearest the cells still decides the cell's kind.
+  const headerNames = new Map();
   for (const entry of empty()) {
     const names = [];
     let current = entry.frame;
@@ -869,6 +1103,22 @@ function readTables(answerCells, rules, words) {
         && item.x >= current.x - 2 && item.x + item.width <= current.x + current.width + 2);
       if ((stacked >= 2 || below) && heading.length > 0) {
         names.push(heading.sort((first, second) => first.y - second.y || first.x - second.x).map(item => item.text).join(" "));
+        // The heading's other lines, stacked over the one nearest the cells
+        // within the column ("(e) Depreciation allowed or allowable since
+        // acquisition"): the last line alone rarely names the column.
+        const lines = [...heading];
+        for (let guard = 0; guard < 5; guard += 1) {
+          const top = Math.min(...lines.map(item => item.y));
+          const next = wordsNear({ x: current.x - 2, y: top - 14, width: current.width + 4, height: 14 })
+            .filter(item => !lines.includes(item) && baselineOf(item) <= top + 1 && top - baselineOf(item) <= 4
+              && item.x >= current.x - 2 && item.x + item.width <= current.x + current.width + 2);
+          if (next.length === 0) break;
+          lines.push(...next);
+        }
+        if (lines.length > heading.length) {
+          headerNames.set(entry.cell, cleanLabel(lines.sort((first, second) => (baselineOf(first) - baselineOf(second) > 2 ? 1
+            : baselineOf(second) - baselineOf(first) > 2 ? -1 : first.x - second.x)).map(item => item.text).join(" ")));
+        }
       }
     }
     if (names.length > 0) headerLabels.set(entry.cell, cleanLabel(names.join(" / ")));
@@ -888,7 +1138,7 @@ function readTables(answerCells, rules, words) {
     const row = labelFor(first, words, { leftOnly: true });
     if (row) rowLabels.set(entry.cell, row);
   }
-  return { headerLabels, rowLabels };
+  return { headerLabels, headerNames, rowLabels };
 }
 
 function median(values) {
