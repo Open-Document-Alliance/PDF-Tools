@@ -482,5 +482,62 @@
   "held_out_2026_12": 0.234,
   "held_out_fresh": 0.391
  },
- "label_score": "test/eval/flat-form-scoring.js labelScore: the share of a hand-written label's content words (lower case, three or more letters or any number, without a few filler words) that the matched box's label carries; labelAgreement averages it over matched boxes."
+ "label_score": "test/eval/flat-form-scoring.js labelScore: the share of a hand-written label's content words (lower case, three or more letters or any number, without a few filler words) that the matched box's label carries; labelAgreement averages it over matched boxes.",
+ "selected_held_out_2026_12_09": {
+  "status": "frozen for bead 17j1 (label score) before any change made for it; no detector has been run on these files. Truth follows, also before any detector change; measured once after the last change.",
+  "why": "Every earlier held-out set has been measured and its aggregates seen, so the label work needs a new one.",
+  "draw": "One form from each of three pools listed before the draw, each ordered by sha256('flat-form 17j1 fresh held-out draw 2026-12-09' + name), first taken. Pool A, the IRS 1996 forms downloaded for the earlier draws and never run by the detector (4684, 5329, 6252, 8606, 8829): Form 8829. Pool B, the Home Office nationality application forms of version 02/26 other than Form UKF, which is seen (S1, S2, S3, RS1, RS2, B(OS), B(OTA), BOTC(M), BOTC(F)): Form S2. Pool C, HMRC continuation sheets printed to be filled by hand (C4(S)(C) 2022, FEU 1(CS), P60 continuation sheet 2022 to 2023): the P60 continuation sheet. Three issuers, so a label rule that only fits one kind of form shows.",
+  "pages": "Form S2 has 18 pages; pages 3 and 4 are annotated, the two pages that print the most rules (957 and 942 path segments, counted from the PDF's drawing operators, not by any detector), which are also its first two pages with ruled boxes. The other two forms have one page each.",
+  "forms": [
+   {
+    "file": "us-irs-8829-1996.pdf",
+    "set": "held_out_2026_12_09",
+    "pages": 1,
+    "annotate_pages": [
+     1
+    ],
+    "sha256": "8c70f1d04b106682fd6ca4b9e4c761dbdfcf3833d613ad73f2f28b0b841853fe",
+    "issuer": "Internal Revenue Service",
+    "title": "Form 8829 (1996)",
+    "source_url": "https://www.irs.gov/pub/irs-prior/f8829--1996.pdf",
+    "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
+    "licence": "US federal government work, public domain (17 U.S.C. 105)",
+    "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
+    "truth": "us-irs-8829-1996.json"
+   },
+   {
+    "file": "uk-ho-s2-2026.pdf",
+    "set": "held_out_2026_12_09",
+    "pages": 18,
+    "annotate_pages": [
+     3,
+     4
+    ],
+    "sha256": "dd865a80bb618ace533be1f40f873eb05758845d135beb52f0a0128a69e6e278",
+    "issuer": "Home Office (UK Visas and Immigration)",
+    "title": "Form S2 application form (version 02/26)",
+    "source_url": "https://assets.publishing.service.gov.uk/media/6995e9a4b33a4db7ff889dc3/form-s2-02-26.pdf",
+    "landing_url": "https://www.gov.uk/government/publications/register-as-a-british-citizen-stateless-person-born-outside-the-uk-or-british-overseas-territories-form-s2",
+    "licence": "Open Government Licence v3.0, Crown copyright",
+    "licence_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+    "truth": "uk-ho-s2-2026.json"
+   },
+   {
+    "file": "uk-hmrc-p60-cont-2022.pdf",
+    "set": "held_out_2026_12_09",
+    "pages": 1,
+    "annotate_pages": [
+     1
+    ],
+    "sha256": "1a378931ac137b808337dd0684c8961e580c4116a029de03a35b09b60ef2f223",
+    "issuer": "HM Revenue & Customs",
+    "title": "P60 End of Year Certificate continuation sheet (2022 to 2023)",
+    "source_url": "https://assets.publishing.service.gov.uk/government/uploads/system/uploads/attachment_data/file/1061052/P60_Continuation_sheet_2022_to_2023.pdf",
+    "landing_url": "https://www.gov.uk/paye-forms-p45-p60-p11d",
+    "licence": "Open Government Licence v3.0, Crown copyright",
+    "licence_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+    "truth": "uk-hmrc-p60-cont-2022.json"
+   }
+  ]
+ }
 }
