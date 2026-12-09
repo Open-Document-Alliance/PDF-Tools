@@ -109,7 +109,8 @@
    "uk-hmrc-nrly-cont.json",
    "us-irs-4562-1996.json",
    "uk-ho-flrp-2026.json",
-   "us-irs-2441-1996.json"
+   "us-irs-2441-1996.json",
+   "uk-ho-s2-2026.json"
   ],
   "min_f1": 0.9,
   "note": "Second agents with no access to the first annotations re-annotated two tuning-set-adjacent forms (W-4, FEC Form 1) and the two weakest held-out forms (940-PR, NRLY) under the same protocol (truth-second/). Agreement under the eval's own matching (kind and comb cells must agree): W-4 1.000, FEC Form 1 1.000, NRLY 1.000, 940-PR 0.969 (the second annotator added four unruled header fields and split one answer line). Agent against agent, not a person. Three more pairs since: Form 4562 and FLR(P) from the set held out for the table work (1.000 and 1.000; 4562's second annotation shared geometry with the first on 219 of 223 boxes), and Form 2441 from the fresh set (0.971 after the protocol fix, 0.853 before; see selection_fresh_held_out). All seven share the model and protocol, so they show agreement, not independent confirmation."
@@ -484,7 +485,7 @@
  },
  "label_score": "test/eval/flat-form-scoring.js labelScore: the share of a hand-written label's content words (lower case, three or more letters or any number, without a few filler words) that the matched box's label carries; labelAgreement averages it over matched boxes.",
  "selected_held_out_2026_12_09": {
-  "status": "frozen for bead 17j1 (label score) before any change made for it; no detector has been run on these files. Truth follows, also before any detector change; measured once after the last change.",
+  "status": "frozen in e4e1103e for bead 17j1 before any change made for it and before any detector run on these files; truth committed next, also before any detector change. Measured once after the last change.",
   "why": "Every earlier held-out set has been measured and its aggregates seen, so the label work needs a new one.",
   "draw": "One form from each of three pools listed before the draw, each ordered by sha256('flat-form 17j1 fresh held-out draw 2026-12-09' + name), first taken. Pool A, the IRS 1996 forms downloaded for the earlier draws and never run by the detector (4684, 5329, 6252, 8606, 8829): Form 8829. Pool B, the Home Office nationality application forms of version 02/26 other than Form UKF, which is seen (S1, S2, S3, RS1, RS2, B(OS), B(OTA), BOTC(M), BOTC(F)): Form S2. Pool C, HMRC continuation sheets printed to be filled by hand (C4(S)(C) 2022, FEU 1(CS), P60 continuation sheet 2022 to 2023): the P60 continuation sheet. Three issuers, so a label rule that only fits one kind of form shows.",
   "pages": "Form S2 has 18 pages; pages 3 and 4 are annotated, the two pages that print the most rules (957 and 942 path segments, counted from the PDF's drawing operators, not by any detector), which are also its first two pages with ruled boxes. The other two forms have one page each.",
@@ -538,6 +539,17 @@
     "licence_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
     "truth": "uk-hmrc-p60-cont-2022.json"
    }
-  ]
+  ],
+  "truth_boxes": {
+   "us-irs-8829-1996.pdf": 53,
+   "uk-ho-s2-2026.pdf": 40,
+   "uk-hmrc-p60-cont-2022.pdf": 41
+  },
+  "second_annotation": {
+   "file": "uk-ho-s2-2026.json",
+   "strict_f1": 1.0,
+   "note": "A second annotator, with no access to the first, annotated Form S2 pages 3 and 4 under the same protocol: all 40 boxes agree under the eval's matching (kind and comb cells included), and the labels agree at 0.93 by labelScore. Both annotators share the model and protocol, so this is agreement, not independent confirmation."
+  },
+  "blindness": "Annotators saw no detector code or output and worked from a copy of ANNOTATION.md outside the repository, so no repository CLAUDE.md was loaded into their context (the exposure recorded for the earlier sets)."
  }
 }
