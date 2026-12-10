@@ -266,7 +266,9 @@ describe("tables", () => {
     expect(firstColumn).toHaveLength(3);
     expect(lastColumn).toHaveLength(3);
     expect(firstColumn[0].x).toBeGreaterThan(56);
-    expect(firstColumn[1].x).toBeLessThan(52);
+    // The marker is printed on its line's first row only; the rows under it
+    // keep the same column rather than running into the markers' column.
+    expect(firstColumn.map(box => box.x)).toEqual([firstColumn[0].x, firstColumn[0].x, firstColumn[0].x]);
   });
 
   it("keeps the first row a header holds when the rows are marked and no rule closes the header", () => {
