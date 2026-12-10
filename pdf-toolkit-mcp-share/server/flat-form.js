@@ -363,12 +363,16 @@ function verticalMetrics(extent, size) {
 // How far valign "baseline" lifts the baseline above the box's bottom edge.
 const baselineLift = size => Math.max(1, size * 0.15);
 
+// How far text keeps from the box's left and right edges. A detected table
+// cell runs to the centre of its rules, so the gap is measured from there:
+// 0.3 em, at least 2 pt, and never more than a tenth of a narrow box.
+export const textInset = (item, size) => Math.min(item.width * 0.1, Math.max(2, size * 0.3));
+
 // Chooses the size and lines for a text item. Returns { size, lines,
 // adjusted } or { refused } saying whether the box is too short or too narrow.
 export function layoutFlatFormText(font, item) {
   const measure = unitMeasure(font);
-  const inset = Math.min(2, item.width * 0.1);
-  const innerWidth = item.width - 2 * inset;
+  const innerWidthAt = size => item.width - 2 * textInset(item, size);
   const innerHeight = item.height;
   const cells = item.comb ? graphemes(item.value) : null;
   const words = item.fit === "wrap" ? wordsOf(measure, item.value) : null;
@@ -387,13 +391,13 @@ export function layoutFlatFormText(font, item) {
       if ((baseline ? ascent + baselineLift(size) : ascent + descent) > innerHeight + 1e-6) return { refused: "short" };
       return widest <= cellWidth * 0.9 ? { lines: [item.value] } : { refused: "narrow" };
     }
-    const wrapped = words ? wrapLines(measure, words, size, innerWidth) : { lines: [item.value], widths: [measure(item.value)] };
+    const wrapped = words ? wrapLines(measure, words, size, innerWidthAt(size)) : { lines: [item.value], widths: [measure(item.value)] };
     const { lines, widths } = wrapped;
     const blockHeight = lines.length === 1 && baseline
       ? ascent + baselineLift(size)
       : ascent + descent + (lines.length - 1) * lineHeight;
     if (blockHeight > innerHeight + 1e-6) return { refused: lines.length === 1 ? "short" : "lines" };
-    if (widths.some(width => width * size > innerWidth + 1e-6)) return { refused: "narrow" };
+    if (widths.some(width => width * size > innerWidthAt(size) + 1e-6)) return { refused: "narrow" };
     return { lines, widths };
   };
   // Wrapped widths add up characters' own advances; the exact width of a
@@ -404,8 +408,8 @@ export function layoutFlatFormText(font, item) {
     if (!words) return { ...result, extent };
     let { size, lines, widths } = result;
     // Only a line near the limit can be pushed over it by kerning.
-    const over = () => lines.some((line, index) => widths[index] * size > innerWidth * 0.97
-      && font.widthOfTextAtSize(line, size) > innerWidth + 1e-6);
+    const over = () => lines.some((line, index) => widths[index] * size > innerWidthAt(size) * 0.97
+      && font.widthOfTextAtSize(line, size) > innerWidthAt(size) + 1e-6);
     for (let step = 0; step < 20 && over(); step += 1) {
       size = Math.round((size - 0.1) * 10) / 10;
       if (size < FLAT_FORM_MIN_FONT_SIZE) return { refused: "narrow" };
@@ -474,7 +478,7 @@ function drawText(page, font, item, layout, geometry) {
     });
     return;
   }
-  const inset = Math.min(2, item.width * 0.1);
+  const inset = textInset(item, layout.size);
   layout.lines.forEach((line, row) => {
     const width = font.widthOfTextAtSize(line, layout.size);
     let x = left + inset;
