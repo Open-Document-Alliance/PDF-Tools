@@ -172,4 +172,37 @@ describe("detect_form_boxes (stdio)", () => {
     const tools = await client.listTools();
     expect(tools.tools.find(tool => tool.name === "detect_form_boxes").description).toMatch(/candidates, not certainties/);
   });
+
+  it("suggests an amount in Form 4562's cost column to the right, and fill_flat_form puts it there", async () => {
+    const input = path.join(directory, "4562.pdf");
+    await fs.copyFile(path.join(REPO_ROOT, "test/fixtures/eval/flat-forms/forms/us-irs-4562-1996.pdf"), input);
+    const detected = await client.callTool({ name: "detect_form_boxes", arguments: { pdf_path: input, max_pages: 1 } });
+    expect(detected.isError, text(detected)).toBeFalsy();
+    expect(validateStructuredToolResult("detect_form_boxes", detected).isError).toBeFalsy();
+    const line6 = detected.structuredContent.boxes.filter(box => Math.abs(box.y - 212.8) < 1);
+    const cost = line6.find(box => box.label.startsWith("(b) Cost"));
+    const description = line6.find(box => box.label.startsWith("(a) Description"));
+    expect(cost.suggested).toMatchObject({ align: "right" });
+    expect(description.suggested.align).toBeUndefined();
+    expect(text(detected)).toContain(`${cost.id} text`);
+    expect(text(detected)).toMatch(new RegExp(`${cost.id} [^\\n]*an amount \\(align right\\)`));
+
+    const output = path.join(directory, "4562-filled.pdf");
+    const { x, y, width, height } = cost;
+    const filled = await client.callTool({
+      name: "fill_flat_form",
+      arguments: { pdf_path: input, output_path: output, items: [{ kind: "text", page: 1, x, y, width, height, value: "5000", ...cost.suggested }] },
+    });
+    expect(filled.isError, text(filled)).toBeFalsy();
+    const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const loaded = await pdfjs.getDocument({ data: new Uint8Array(await fs.readFile(output)), verbosity: 0 }).promise;
+    const items = (await (await loaded.getPage(1)).getTextContent()).items;
+    await loaded.destroy();
+    const amount = items.find(item => item.str === "5000" && Math.abs(item.transform[4] - x) < width);
+    expect(amount).toBeDefined();
+    // Its right end sits a few points inside the cell's right rule.
+    const right = amount.transform[4] + amount.width;
+    expect(right).toBeLessThan(x + width - 1);
+    expect(right).toBeGreaterThan(x + width - 5);
+  });
 });
