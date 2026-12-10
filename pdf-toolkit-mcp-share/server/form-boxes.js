@@ -1041,18 +1041,38 @@ function readTables(answerCells, rules, words) {
   // marked cell above or below it does, rather than running on into the
   // column of line numbers.
   const openCells = answerCells.filter(entry => entry.openEdge);
-  for (let changed = true; changed;) {
-    changed = false;
-    for (const entry of openCells) {
-      if (entry.marked) continue;
-      const left = entry.openEdge === "left";
-      const end = box => (left ? box.x + box.width : box.x);
-      const start = box => (left ? box.x : box.x + box.width);
-      const guide = openCells.find(other => other.marked && other.openEdge === entry.openEdge
-        && Math.abs(end(other.cell) - end(entry.cell)) <= 2
-        && (touchesBelow(other.cell, entry.cell) || touchesBelow(entry.cell, other.cell))
-        && (left ? start(other.cell) > start(entry.cell) + 1 : start(other.cell) < start(entry.cell) - 1));
-      if (!guide) continue;
+  // Index the open cells by their rounded top and bottom, so a cell finds
+  // the cells touching it above and below without a scan of the page, and
+  // spread the marked cells' start outwards through those neighbours once
+  // each: linear in the rows whichever row of a line holds its marker.
+  const byTop = new Map();
+  const byBottom = new Map();
+  const index = (map, pos, entry) => {
+    const key = Math.round(pos);
+    if (map.has(key)) map.get(key).push(entry);
+    else map.set(key, [entry]);
+  };
+  for (const entry of openCells) {
+    index(byTop, entry.cell.y, entry);
+    index(byBottom, entry.cell.y + entry.cell.height, entry);
+  }
+  const touching = (map, pos) => {
+    const found = [];
+    for (let key = Math.round(pos) - 3; key <= Math.round(pos) + 3; key += 1) found.push(...(map.get(key) ?? []));
+    return found;
+  };
+  const guides = openCells.filter(entry => entry.marked);
+  for (let next = 0; next < guides.length; next += 1) {
+    const guide = guides[next];
+    const left = guide.openEdge === "left";
+    const end = box => (left ? box.x + box.width : box.x);
+    const start = box => (left ? box.x : box.x + box.width);
+    const neighbours = [...touching(byTop, guide.cell.y + guide.cell.height), ...touching(byBottom, guide.cell.y)];
+    for (const entry of neighbours) {
+      if (entry.marked || entry.openEdge !== guide.openEdge) continue;
+      if (Math.abs(end(guide.cell) - end(entry.cell)) > 2) continue;
+      if (!touchesBelow(guide.cell, entry.cell) && !touchesBelow(entry.cell, guide.cell)) continue;
+      if (left ? start(guide.cell) <= start(entry.cell) + 1 : start(guide.cell) >= start(entry.cell) - 1) continue;
       const cell = left
         ? { ...entry.cell, x: guide.cell.x, width: end(entry.cell) - guide.cell.x }
         : { ...entry.cell, width: guide.cell.x + guide.cell.width - entry.cell.x };
@@ -1060,7 +1080,7 @@ function readTables(answerCells, rules, words) {
       entry.cell = cell;
       entry.frame = { ...cell };
       entry.marked = true;
-      changed = true;
+      guides.push(entry);
     }
   }
   // A narrow empty cell right after a wider one in the same row, with no
