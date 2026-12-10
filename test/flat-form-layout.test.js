@@ -1,7 +1,7 @@
 // Layout of fill_flat_form items: where text lands for each alignment, how it
 // fits, how comb cells, dates and marks are drawn, and that a call either
 // places every item or none. Positions are read back through PDF.js.
-import { PDFDocument, PDFArray, PDFName, PDFRawStream, decodePDFRawStream } from "pdf-lib";
+import { PDFDocument, PDFArray, PDFName, PDFRawStream, decodePDFRawStream, rgb } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import {
   drawFlatFormItems,
@@ -10,6 +10,7 @@ import {
   layoutFlatFormText,
   loadFlatFormFontBytes,
   normalizeFlatFormItems,
+  textInset,
   verifyFlatFormFontBytes,
 } from "../server/flat-form.js";
 
@@ -55,7 +56,8 @@ describe("fill_flat_form text layout", () => {
     const { placed, bytes } = await fill([{ kind: "text", ...box, value: "Ada Lovelace" }]);
     const [item] = await textItems(bytes);
     expect(item.text).toBe("Ada Lovelace");
-    expect(item.x).toBeCloseTo(102, 1);
+    // 0.3 em of the 11 pt text from the box's left edge.
+    expect(item.x).toBeCloseTo(103.3, 1);
     expect(placed[0]).toMatchObject({ kind: "text", font_size: 11, lines: 1, fit: "as_requested" });
     expect(item.baseline).toBeGreaterThan(BOX_BOTTOM + 2);
     expect(item.baseline + item.size * 0.8).toBeLessThan(BOX_BOTTOM + 20);
@@ -67,7 +69,7 @@ describe("fill_flat_form text layout", () => {
       { kind: "text", ...box, y: 200, value: "Centre", align: "center" },
     ]);
     const [right, centre] = await textItems(bytes);
-    expect(right.x + right.width).toBeCloseTo(298, 0);
+    expect(right.x + right.width).toBeCloseTo(296.7, 0);
     expect(centre.x + centre.width / 2).toBeCloseTo(200, 0);
   });
 
@@ -80,7 +82,7 @@ describe("fill_flat_form text layout", () => {
   it("measures from the MediaBox, not the user-space origin", async () => {
     const { bytes } = await fill([{ kind: "text", ...box, value: "Offset" }], { mediaBox: [40, 60, 612, 792] });
     const [item] = await textItems(bytes);
-    expect(item.x).toBeCloseTo(40 + 102, 1);
+    expect(item.x).toBeCloseTo(40 + 103.3, 1);
   });
 
   it("uses the requested size, and shrinks text that does not fit on one line", async () => {
@@ -348,8 +350,63 @@ describe("fill_flat_form review fixes", () => {
       const width = 60 + Math.floor(random() * 300);
       const [item] = normalizeFlatFormItems([{ kind: "text", page: 1, x: 0, y: 0, width, height: 400, fit: "wrap", value }]);
       const layout = layoutFlatFormText(embedded, item);
-      const inner = width - 2 * Math.min(2, width * 0.1);
+      const inner = width - 2 * textInset(item, layout.size);
       for (const line of layout.lines) expect(embedded.widthOfTextAtSize(line, layout.size)).toBeLessThanOrEqual(inner + 1e-6);
     }
+  });
+});
+
+describe("fill_flat_form text in a ruled cell", () => {
+  // Form 4562 1996 line 6 column (b): a detected table cell runs to the
+  // centre of its rules, so half of each rule lies inside the box.
+  async function gapsFromRules(align) {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage(PAGE);
+    const cell = { x: 284.5, y: 212.8, width: 95.9, height: 12 };
+    page.drawRectangle({ x: cell.x, y: 792 - cell.y - cell.height, width: cell.width, height: cell.height, borderWidth: 1, borderColor: rgb(0, 0, 0) });
+    const font = await embedFlatFormFont(doc, await loadFlatFormFontBytes());
+    await drawFlatFormItems(doc, normalizeFlatFormItems([{ kind: "text", page: 1, ...cell, value: "5000", font_size: 8.8, align }]), { font });
+    const canvasModule = await import("@napi-rs/canvas");
+    globalThis.Path2D ??= canvasModule.Path2D;
+    globalThis.DOMMatrix ??= canvasModule.DOMMatrix;
+    globalThis.ImageData ??= canvasModule.ImageData;
+    const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const loaded = await pdfjs.getDocument({ data: new Uint8Array(await doc.save()), verbosity: 0 }).promise;
+    const scale = 8;
+    const viewport = (await loaded.getPage(1)).getViewport({ scale });
+    const canvas = canvasModule.createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
+    const context = canvas.getContext("2d");
+    context.fillStyle = "white";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    await (await loaded.getPage(1)).render({ canvasContext: context, viewport, canvas }).promise;
+    await loaded.destroy();
+    const top = Math.ceil((cell.y + 1) * scale);
+    const bottom = Math.floor((cell.y + cell.height - 1) * scale);
+    const pixels = context.getImageData(0, top, canvas.width, bottom - top).data;
+    const inked = column => {
+      let count = 0;
+      for (let row = 0; row < bottom - top; row += 1) {
+        const index = (row * canvas.width + column) * 4;
+        if (pixels[index] + pixels[index + 1] + pixels[index + 2] < 384) count += 1;
+      }
+      return count;
+    };
+    // Rule columns are inked over the whole cell height; text columns only
+    // part of it.
+    const columns = [];
+    for (let column = Math.floor((cell.x - 2) * scale); column <= Math.ceil((cell.x + cell.width + 2) * scale); column += 1) {
+      const count = inked(column);
+      columns.push({ column, rule: count >= (bottom - top) * 0.95, text: count > 0 && count < (bottom - top) * 0.95 });
+    }
+    const textColumns = columns.filter(entry => entry.text).map(entry => entry.column);
+    const leftRule = Math.max(...columns.filter(entry => entry.rule && entry.column < textColumns[0]).map(entry => entry.column));
+    const rightRule = Math.min(...columns.filter(entry => entry.rule && entry.column > textColumns.at(-1)).map(entry => entry.column));
+    return { left: (textColumns[0] - leftRule - 1) / scale, right: (rightRule - textColumns.at(-1) - 1) / scale };
+  }
+
+  it("keeps a visible gap between the text and a cell's rules, measured from the rule's inner edge", async () => {
+    // At least a quarter of an em: 2.2 pt at 8.8 pt.
+    expect((await gapsFromRules("left")).left).toBeGreaterThanOrEqual(2.2);
+    expect((await gapsFromRules("right")).right).toBeGreaterThanOrEqual(2.2);
   });
 });

@@ -458,7 +458,7 @@ export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], ra
     const label = labelFor(box, words);
     boxes.push({ kind: "comb", ...box, cells: run.length, label, source: "ruled_cells" });
   }
-  for (const { cell, label, hint, header, headerRow, lineNumber } of answerCells) {
+  for (const { cell, label, hint, header, headerRow, lineNumber, amount } of answerCells) {
     if (grouped.has(cell) || (header && !headerRow) || lineNumber) continue;
     // A lone character in a small cell outside a comb is printed (a line
     // number), so the cell is not an answer.
@@ -486,7 +486,13 @@ export function detectPageAnswerBoxes({ text = [], segments = [], rects = [], ra
     const heading = headerNames.get(cell) ?? column;
     const name = label ?? (column !== undefined ? (row ? joinLabel(heading, " / ", row) : cleanLabel(heading)) : labelFor(cell, words));
     const source = headerRow ? "table_cell" : label !== null ? "ruled_cell_with_label" : column !== undefined ? "table_cell" : "ruled_cell";
-    boxes.push({ kind: kindFor(label ?? column ?? name, "text"), ...cell, label: name, source });
+    const kind = kindFor(label ?? column ?? name, "text");
+    // An amount is written to the right of its cell, as figures line up in a
+    // column: a cell with its printed cents column, or one under a heading
+    // that names money.
+    const money = kind === "text" && label === null
+      && (amount || (column !== undefined && AMOUNT_HEADING.test(heading) && !NOT_AMOUNT.test(heading)));
+    boxes.push({ kind, ...cell, label: name, source, ...(money ? { amount: true } : {}) });
   }
 
   // Answer lines: horizontal rules that are not a cell edge and have no print
@@ -970,6 +976,11 @@ function joinDotted(boxes, words) {
 // A narrow cell holding only a line number is printed, not an answer. Marks
 // entries `header` or `lineNumber`, adds the open-edge cells to `answerCells`,
 // and returns each table cell's column label.
+// A column of money: its heading names an amount, a cost or what is paid or
+// earned. A heading that asks for a count, a share, a rate, a period or a
+// description is not one, whatever else it says.
+const AMOUNT_HEADING = /\b(?:amounts?|costs?|price|basis|totals?|income|expenses?|gain|loss|deductions?|depreciation|amortization|value|wages|salar(?:y|ies)|tax(?:es)?|payments?|paid|credits?|balance|fees?|rents?|interest|dividends?|proceeds|allowances?|dollars|pounds|euros|contributions?|contribuciones|payroll|n[oó]mina|importe|cantidad|swm)\b|[$£€]/i;
+const NOT_AMOUNT = /\b(?:description|name|number|no\.|percent(?:age)?|rate|period|method|convention|date|year|years|month|life|kind|type|class(?:ification)?|address|code|identif\w*|ssn|ein|yes|no|miles|hours|days|weeks|units|quantity|shares|count|times|persons|employees)\b|%/i;
 const TICK_HEADER = /^(?:\(?[a-z]\)\s*)?(?:yes|no|check\b.*|tick\b.*|x)$/i;
 const LINE_NUMBER = /^\(?\d{1,2}[a-z]?(?:\(\d\))?\)?$/;
 const COLUMN_LETTER = /^\([a-z]\)/i;
@@ -1110,6 +1121,7 @@ function readTables(answerCells, rules, words) {
     dollars.cell = { ...dollars.cell, width: cents.cell.x + cents.cell.width - dollars.cell.x };
     dollars.frame = { ...dollars.frame, width: dollars.cell.width };
     cents.merged = true;
+    dollars.amount = true;
   }
   for (let index = answerCells.length - 1; index >= 0; index -= 1) {
     if (answerCells[index].merged) answerCells.splice(index, 1);
@@ -1444,12 +1456,13 @@ function onMediaBox(placed, mediaBox) {
 }
 
 // The size and placement fill_flat_form should use for a box: about the size
-// of the page's own label text, and never taller than the box allows.
+// of the page's own label text, never taller than the box allows, and to the
+// right for an amount.
 export function suggestedPlacement(box, labelSize) {
   const size = Math.max(6, Math.min(11, labelSize, box.height * 0.75));
   if (box.kind === "checkbox") return { mark: "tick" };
   if (box.kind === "comb") return { font_size: round(Math.max(6, Math.min(12, box.height * 0.7))), comb: box.cells };
-  return { font_size: round(size), valign: box.line ? "baseline" : "middle" };
+  return { font_size: round(size), valign: box.line ? "baseline" : "middle", ...(box.amount ? { align: "right" } : {}) };
 }
 
 // What detect_form_boxes says when a call stopped before its last page.

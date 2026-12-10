@@ -2199,6 +2199,7 @@ export const TOOL_SUCCESS_OUTPUT_SCHEMAS = Object.freeze({
       suggested: object({
         font_size: number,
         valign: enumString(["middle", "baseline"]),
+        align: enumString(["right"]),
         comb: integer,
         mark: { const: "tick" },
         rotate: { type: "integer", enum: [90, 180, 270] },
