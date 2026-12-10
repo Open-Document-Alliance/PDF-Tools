@@ -335,7 +335,11 @@ const EXAMPLE_PDF = path.join(REPO_ROOT, "example-fw9.pdf");
 // label names its answer from the print around it (a numbered line's
 // question, a table cell's column and row; an option is named by its
 // option word). Other tools unchanged. Replaces bfb2e99191a8008a76de94ac9aba6810314b411b2b53141df06c6900a5c3f704.
-const TOOL_CONTRACT_SHA256 = "904b525e895c8107f4db50ed2d99474a6e37070d922cde58d1d181ce34be5c12";
+// 2026-12-10 (bead sxim): detect_form_boxes suggests align "right" for an
+// amount (a money column, or a cell with its printed cents column), says so
+// in its description, and its output schema allows it. Other tools
+// unchanged. Replaces 904b525e895c8107f4db50ed2d99474a6e37070d922cde58d1d181ce34be5c12.
+const TOOL_CONTRACT_SHA256 = "d177a9081d2d57a7317143ae0867da69029e3bdad043bbc1d38f3cf6591072fb";
 
 const CLOSED_READ = Object.freeze({
   readOnlyHint: true,

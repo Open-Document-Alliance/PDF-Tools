@@ -301,6 +301,36 @@ describe("tables", () => {
     ]);
   });
 
+  it("suggests writing an amount to the right of its cell, and nothing else", () => {
+    // Form 4562 1996 line 6: a description column, then two money columns.
+    const segments = [h(41.8, 474, 200.8), h(41.8, 474, 212.8), h(41.8, 474, 224.8), h(41.8, 474, 236.8),
+      v(41.8, 200.8, 236.8), v(284.5, 200.8, 236.8), v(380.4, 200.8, 236.8), v(474, 200.8, 236.8)];
+    const text = [word("(a) Description of property", 133, 201.7, 83), word("(b) Cost (business use only)", 288.4, 201.7, 88),
+      word("(c) Elected cost", 404, 201.7, 50)];
+    const boxes = detectPageAnswerBoxes({ text, segments }).sort((left, right) => left.y - right.y || left.x - right.x);
+    expect(boxes.map(box => [box.label, suggestedPlacement(box, 9).align ?? "left"])).toEqual([
+      ["(a) Description of property", "left"], ["(b) Cost (business use only)", "right"], ["(c) Elected cost", "right"],
+      ["(a) Description of property", "left"], ["(b) Cost (business use only)", "right"], ["(c) Elected cost", "right"],
+    ]);
+    // A heading that asks for a count, a rate or a period is not money, even
+    // with a money word in it.
+    const counts = detectPageAnswerBoxes({
+      text: [word("(a) Total miles", 305, 103, 50), word("(b) Rate of tax %", 385, 103, 60)],
+      segments: [h(300, 460, 100), h(300, 460, 112), h(300, 460, 124), h(300, 460, 136), v(300, 100, 136), v(380, 100, 136), v(460, 100, 136)],
+    });
+    expect(counts.length).toBeGreaterThan(0);
+    for (const box of counts) expect(suggestedPlacement(box, 9).align).toBeUndefined();
+  });
+
+  it("suggests writing an amount with a printed cents column to the right, whatever its heading", () => {
+    const segments = [h(300, 380, 100), h(300, 380, 112), h(300, 380, 124), h(300, 380, 136),
+      v(300, 100, 136), v(358, 100, 136), v(380, 100, 136)];
+    const text = [word("Rents received", 60, 104, 60), word("Royalties", 60, 116, 40), word("Other", 60, 128, 30)];
+    const boxes = detectPageAnswerBoxes({ text, segments });
+    expect(boxes.map(box => suggestedPlacement(box, 9))).toEqual(boxes.map(() => expect.objectContaining({ align: "right" })));
+    expect(suggestedPlacement({ kind: "text", height: 12 }, 9).align).toBeUndefined();
+  });
+
   it("ticks the cells of a column headed Yes or No", () => {
     const segments = [h(500, 560, 120), h(500, 560, 144), h(500, 560, 168), v(500, 120, 168), v(530, 120, 168), v(560, 120, 168)];
     const text = [word("Yes", 505, 112, 12, 6), word("No", 538, 112, 10, 6)];
