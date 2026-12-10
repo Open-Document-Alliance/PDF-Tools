@@ -97,6 +97,19 @@
    },
    "forms": 3,
    "note": "The clean measurement of the label work (bead 17j1). Frozen in e4e1103e and annotated in 79907e67 before any change made for it. Measured once at 1fb97941; master 5149a8e6 on the same forms: 0.719/0.821 label 0.469. Precision and recall are unchanged because the change only renames boxes. Its aggregates have been seen, no individual error was examined. These figures predate the fix made after #302's review, which was checked on every set, this one included: the set is now seen (measured_labels_seen)."
+  },
+  "held_out_2026_12_10": {
+   "precision": 0.697,
+   "recall": 0.682,
+   "label": 0.659,
+   "label_precision": 0.624,
+   "per_form": {
+    "us-irs-4835-1996.pdf": "0.763/0.714 label 0.74 (45/59/63)",
+    "us-irs-1065-1996.pdf": "0.701/0.648 label 0.62 (68/97/105)",
+    "uk-hmrc-c4sc-2022.pdf": "0.563/0.750 label 0.61 (18/32/24)"
+   },
+   "forms": 3,
+   "note": "The clean measurement of the v0.18.2 detector (913b3b8f) on forms it has never seen, including two Schedule-style IRS forms (Form 4835, lines in two columns; Form 1065, sidebar headings). Frozen in 1734e9d0 and annotated in bff8b040 before any detector run on these files; measured once, with no detector change made for this set. Its aggregates have been seen, so the set is now seen; no individual error was examined."
   }
  },
  "floors": {
@@ -119,6 +132,10 @@
   "held_out_2026_12_09": {
    "precision": 0.689,
    "recall": 0.791
+  },
+  "held_out_2026_12_10": {
+   "precision": 0.667,
+   "recall": 0.652
   }
  },
  "second_annotation": {
@@ -461,6 +478,45 @@
    "licence": "Open Government Licence v3.0, Crown copyright",
    "licence_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
    "truth": "uk-hmrc-p60-cont-2022.json"
+  },
+  {
+   "file": "us-irs-4835-1996.pdf",
+   "set": "held_out_2026_12_10",
+   "pages": 2,
+   "sha256": "aa11af99f0ab5ba153392caf674723873233a97f45a537755228f85c824f2ac8",
+   "issuer": "Internal Revenue Service",
+   "title": "Form 4835, Farm Rental Income and Expenses (1996)",
+   "source_url": "https://www.irs.gov/pub/irs-prior/f4835--1996.pdf",
+   "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
+   "licence": "US federal government work, public domain (17 U.S.C. 105)",
+   "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
+   "truth": "us-irs-4835-1996.json"
+  },
+  {
+   "file": "us-irs-1065-1996.pdf",
+   "set": "held_out_2026_12_10",
+   "pages": 4,
+   "sha256": "6853bfdd2b6240fc953307c17fef4a7176d91a7b4b914ded20c6ef83049179a4",
+   "issuer": "Internal Revenue Service",
+   "title": "Form 1065, U.S. Partnership Return of Income (1996)",
+   "source_url": "https://www.irs.gov/pub/irs-prior/f1065--1996.pdf",
+   "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
+   "licence": "US federal government work, public domain (17 U.S.C. 105)",
+   "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
+   "truth": "us-irs-1065-1996.json"
+  },
+  {
+   "file": "uk-hmrc-c4sc-2022.pdf",
+   "set": "held_out_2026_12_10",
+   "pages": 2,
+   "sha256": "b6d07c9460456752d095b430ee3246ac3118529cc244f9a458b32112d3298890",
+   "issuer": "HM Revenue & Customs",
+   "title": "C4(S)(C) Continuation page for form C4(S) (2021 or 2022)",
+   "source_url": "https://assets.publishing.service.gov.uk/government/uploads/system/uploads/attachment_data/file/1052586/C4SC-2022.pdf",
+   "landing_url": "https://www.gov.uk/hmrc-internal-manuals/inheritance-tax-manual/ihtm10754",
+   "licence": "Open Government Licence v3.0, Crown copyright",
+   "licence_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+   "truth": "uk-hmrc-c4sc-2022.json"
   }
  ],
  "confidence_by_evidence": {
@@ -510,6 +566,15 @@
    "ruled_cell_with_label": "9/24",
    "ruled_square (labelled)": "19/20",
    "ruled_cell (unlabelled)": "11/15"
+  },
+  "held_out_2026_12_10": {
+   "ruled_cell_with_label (labelled)": "15/40",
+   "ruled_square (labelled)": "26/26",
+   "table_cell (labelled)": "48/61",
+   "ruled_cell (labelled)": "34/39",
+   "answer_line (labelled)": "6/19",
+   "answer_line (unlabelled)": "0/1",
+   "ruled_cell (unlabelled)": "2/2"
   }
  },
  "selection_2026_12_04": {
@@ -559,18 +624,20 @@
   "held_out": 0.627,
   "held_out_2026_12": 0.234,
   "held_out_fresh": 0.391,
-  "held_out_2026_12_09": 0.439
+  "held_out_2026_12_09": 0.439,
+  "held_out_2026_12_10": 0.629
  },
  "label_score": "test/eval/flat-form-scoring.js labelScore: the share of a hand-written label's content words (lower case, three or more letters or any number, without a few filler words) that the matched box's label carries; labelAgreement averages it over matched boxes.",
- "label_floors_note": "Every set has now been seen: held_out_2026_12_09 was measured once at 1fb97941, and the fix for its review (#302) was checked against every set. So no label floor rises with the label work. The four older sets keep master's floors, and held_out_2026_12_09 gets master's score on it (0.469) less 0.03. A floor rises again only on a clean gain on a new held-out set.",
+ "label_floors_note": "Every set has now been seen: held_out_2026_12_09 was measured once at 1fb97941, and the fix for its review (#302) was checked against every set. So no label floor rises with the label work. The four older sets keep master's floors, and held_out_2026_12_09 gets master's score on it (0.469) less 0.03. A floor rises again only on a clean gain on a new held-out set. held_out_2026_12_10 (bead x2tn) was measured once on the v0.18.2 detector (913b3b8f) with no change made for it; its floor is that score (0.659) less 0.03, and its box floors are its precision and recall less 0.03.",
  "label_precision_floors": {
   "tuning": 0.717,
   "held_out": 0.854,
   "held_out_2026_12": 0.467,
   "held_out_fresh": 0.559,
-  "held_out_2026_12_09": 0.812
+  "held_out_2026_12_09": 0.812,
+  "held_out_2026_12_10": 0.624
  },
- "label_precision_floors_note": "Label precision: the share of a matched box's label words that its true label also carries (flat-form-scoring.js). Label recall alone rewards a label for carrying extra words, even another question's. Each floor is master 5149a8e6's own score on that set, with no margin: no set may name its boxes less precisely than master did.",
+ "label_precision_floors_note": "Label precision: the share of a matched box's label words that its true label also carries (flat-form-scoring.js). Label recall alone rewards a label for carrying extra words, even another question's. Each floor is master 5149a8e6's own score on that set, with no margin: no set may name its boxes less precisely than master did. held_out_2026_12_10's floor is the v0.18.2 detector's own score on it (913b3b8f), the master it was measured on.",
  "measured_labels_seen": {
   "note": "Label recall and label precision on every set, master 5149a8e6 against the label work as fixed after its review (#302). Every set had been seen when these were taken, so they are a check, not a held-out measurement. Box precision and recall are master's on every set.",
   "tuning": {
@@ -625,7 +692,7 @@
   }
  },
  "selected_held_out_2026_12_10": {
-  "status": "frozen in 1734e9d0 for bead x2tn before any detector run on these files; truth committed next, also before any detector run. No detector change is planned; measured once on the v0.18.2 detector.",
+  "status": "frozen in 1734e9d0 for bead x2tn before any detector run on these files; truth committed in bff8b040, also before any detector run. Measured once on the v0.18.2 detector (913b3b8f), with no detector change for this set; aggregates seen. A later round needs a new held-out set.",
   "why": "Every earlier held-out set has been measured and its aggregates seen. The next round needs a new one that includes Schedule-style forms whose lines run in two columns or carry a sidebar heading; the five public forms used in the review of #302 (Schedule C 1996, Schedules A and B 1996, Form 2210 1996, Form 8822 1997, Form N1) are seen and cannot be in it.",
   "draw": "One form from each of three pools listed before the draw, each ordered by sha256('flat-form x2tn held-out draw 2026-12-10' + name), first taken. Pool A, IRS 1996 forms whose expense lines run in two columns, never run (Schedule F, Form 4835): Form 4835. Pool B, IRS 1996 forms whose lines carry a sidebar heading, never run (Forms 1040, 1065, 1120, 1120S, 1041): Form 1065. Pool C, the HMRC continuation sheets listed for the 17j1 draw and not drawn (C4(S)(C) 2022, FEU 1(CS)): C4(S)(C).",
   "pages": "Form 4835 page 2 is only instructions, so page 1 is annotated. Form 1065 has four pages with places to fill; the first two are annotated. C4(S)(C) has two pages, both annotated.",
