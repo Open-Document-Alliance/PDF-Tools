@@ -1,0 +1,264 @@
+{
+ "file": "uk-hmrc-c4sc-2022.pdf",
+ "pages_annotated": [
+  1,
+  2
+ ],
+ "pages_skipped": [],
+ "boxes": [
+  {
+   "id": "p1-01",
+   "page": 1,
+   "kind": "text",
+   "label": "Description",
+   "x": 47.5,
+   "y": 234.0,
+   "width": 257.5,
+   "height": 218.5,
+   "note": "Tall free-text column for several entries; no row rules are printed, so the whole column body is one box. Increases table 1 (assets)."
+  },
+  {
+   "id": "p1-02",
+   "page": 1,
+   "kind": "text",
+   "label": "Value as last shown",
+   "x": 305.0,
+   "y": 234.0,
+   "width": 130.0,
+   "height": 218.5,
+   "note": "Tall free-text column for several entries; no row rules are printed, so the whole column body is one box. Increases table 1 (assets)."
+  },
+  {
+   "id": "p1-03",
+   "page": 1,
+   "kind": "text",
+   "label": "Corrected value",
+   "x": 435.0,
+   "y": 234.0,
+   "width": 112.0,
+   "height": 218.5,
+   "note": "Tall free-text column for several entries; no row rules are printed, so the whole column body is one box. Increases table 1 (assets)."
+  },
+  {
+   "id": "p1-04",
+   "page": 1,
+   "kind": "text",
+   "label": "Value as last shown / Totals to carry forward",
+   "x": 305.0,
+   "y": 452.5,
+   "width": 130.0,
+   "height": 15.0
+  },
+  {
+   "id": "p1-05",
+   "page": 1,
+   "kind": "text",
+   "label": "Corrected value / Totals to carry forward",
+   "x": 435.0,
+   "y": 452.5,
+   "width": 112.0,
+   "height": 15.0
+  },
+  {
+   "id": "p1-06",
+   "page": 1,
+   "kind": "text",
+   "label": "Description",
+   "x": 47.5,
+   "y": 550.0,
+   "width": 257.5,
+   "height": 219.5,
+   "note": "Tall free-text column for several entries; no row rules are printed, so the whole column body is one box. Increases table 2 (liabilities decreased)."
+  },
+  {
+   "id": "p1-07",
+   "page": 1,
+   "kind": "text",
+   "label": "Value as last shown",
+   "x": 305.0,
+   "y": 550.0,
+   "width": 130.0,
+   "height": 219.5,
+   "note": "Tall free-text column for several entries; no row rules are printed, so the whole column body is one box. Increases table 2 (liabilities decreased)."
+  },
+  {
+   "id": "p1-08",
+   "page": 1,
+   "kind": "text",
+   "label": "Corrected value",
+   "x": 435.0,
+   "y": 550.0,
+   "width": 112.0,
+   "height": 219.5,
+   "note": "Tall free-text column for several entries; no row rules are printed, so the whole column body is one box. Increases table 2 (liabilities decreased)."
+  },
+  {
+   "id": "p1-09",
+   "page": 1,
+   "kind": "text",
+   "label": "Value as last shown / Totals to carry forward",
+   "x": 305.0,
+   "y": 769.5,
+   "width": 130.0,
+   "height": 15.0
+  },
+  {
+   "id": "p1-10",
+   "page": 1,
+   "kind": "text",
+   "label": "Corrected value / Totals to carry forward",
+   "x": 435.0,
+   "y": 769.5,
+   "width": 112.0,
+   "height": 15.0
+  },
+  {
+   "id": "p2-01",
+   "page": 2,
+   "kind": "text",
+   "label": "Description",
+   "x": 47.0,
+   "y": 172.5,
+   "width": 154.5,
+   "height": 259.0,
+   "note": "Tall free-text column for several entries; no row rules are printed, so the whole column body is one box. Decreases table 1."
+  },
+  {
+   "id": "p2-02",
+   "page": 2,
+   "kind": "text",
+   "label": "A Value as last shown",
+   "x": 201.5,
+   "y": 172.5,
+   "width": 107.5,
+   "height": 259.0,
+   "note": "Tall free-text column for several entries; no row rules are printed, so the whole column body is one box. Decreases table 1."
+  },
+  {
+   "id": "p2-03",
+   "page": 2,
+   "kind": "text",
+   "label": "B Corrected value",
+   "x": 309.0,
+   "y": 172.5,
+   "width": 130.0,
+   "height": 259.0,
+   "note": "Tall free-text column for several entries; no row rules are printed, so the whole column body is one box. Decreases table 1."
+  },
+  {
+   "id": "p2-04",
+   "page": 2,
+   "kind": "text",
+   "label": "C Decrease (A minus B)",
+   "x": 439.0,
+   "y": 172.5,
+   "width": 110.5,
+   "height": 259.0,
+   "note": "Tall free-text column for several entries; no row rules are printed, so the whole column body is one box. Decreases table 1."
+  },
+  {
+   "id": "p2-05",
+   "page": 2,
+   "kind": "text",
+   "label": "A Value as last shown / Totals to carry forward",
+   "x": 201.5,
+   "y": 431.5,
+   "width": 107.5,
+   "height": 20.0
+  },
+  {
+   "id": "p2-06",
+   "page": 2,
+   "kind": "text",
+   "label": "B Corrected value / Totals to carry forward",
+   "x": 309.0,
+   "y": 431.5,
+   "width": 130.0,
+   "height": 20.0
+  },
+  {
+   "id": "p2-07",
+   "page": 2,
+   "kind": "text",
+   "label": "C Decrease (A minus B) / Totals to carry forward",
+   "x": 439.0,
+   "y": 431.5,
+   "width": 110.5,
+   "height": 20.0
+  },
+  {
+   "id": "p2-08",
+   "page": 2,
+   "kind": "text",
+   "label": "Description",
+   "x": 46.0,
+   "y": 547.0,
+   "width": 154.5,
+   "height": 217.0,
+   "note": "Tall free-text column for several entries; no row rules are printed, so the whole column body is one box. Decreases table 2 (liabilities left out or increased)."
+  },
+  {
+   "id": "p2-09",
+   "page": 2,
+   "kind": "text",
+   "label": "A Value as last shown",
+   "x": 200.5,
+   "y": 547.0,
+   "width": 107.0,
+   "height": 217.0,
+   "note": "Tall free-text column for several entries; no row rules are printed, so the whole column body is one box. Decreases table 2 (liabilities left out or increased)."
+  },
+  {
+   "id": "p2-10",
+   "page": 2,
+   "kind": "text",
+   "label": "B Corrected value",
+   "x": 307.5,
+   "y": 547.0,
+   "width": 130.0,
+   "height": 217.0,
+   "note": "Tall free-text column for several entries; no row rules are printed, so the whole column body is one box. Decreases table 2 (liabilities left out or increased)."
+  },
+  {
+   "id": "p2-11",
+   "page": 2,
+   "kind": "text",
+   "label": "C Increase (B minus A)",
+   "x": 437.5,
+   "y": 547.0,
+   "width": 110.5,
+   "height": 217.0,
+   "note": "Tall free-text column for several entries; no row rules are printed, so the whole column body is one box. Decreases table 2 (liabilities left out or increased)."
+  },
+  {
+   "id": "p2-12",
+   "page": 2,
+   "kind": "text",
+   "label": "A Value as last shown / Totals to carry forward",
+   "x": 200.5,
+   "y": 764.0,
+   "width": 107.0,
+   "height": 20.0
+  },
+  {
+   "id": "p2-13",
+   "page": 2,
+   "kind": "text",
+   "label": "B Corrected value / Totals to carry forward",
+   "x": 307.5,
+   "y": 764.0,
+   "width": 130.0,
+   "height": 20.0
+  },
+  {
+   "id": "p2-14",
+   "page": 2,
+   "kind": "text",
+   "label": "C Increase (B minus A) / Totals to carry forward",
+   "x": 437.5,
+   "y": 764.0,
+   "width": 110.5,
+   "height": 20.0
+  }
+ ]
+}

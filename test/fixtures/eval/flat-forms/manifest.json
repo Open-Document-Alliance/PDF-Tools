@@ -130,7 +130,8 @@
    "us-irs-4562-1996.json",
    "uk-ho-flrp-2026.json",
    "us-irs-2441-1996.json",
-   "uk-ho-s2-2026.json"
+   "uk-ho-s2-2026.json",
+   "us-irs-4835-1996.json"
   ],
   "min_f1": 0.9,
   "note": "Second agents with no access to the first annotations re-annotated two tuning-set-adjacent forms (W-4, FEC Form 1) and the two weakest held-out forms (940-PR, NRLY) under the same protocol (truth-second/). Agreement under the eval's own matching (kind and comb cells must agree): W-4 1.000, FEC Form 1 1.000, NRLY 1.000, 940-PR 0.969 (the second annotator added four unruled header fields and split one answer line). Agent against agent, not a person. Three more pairs since: Form 4562 and FLR(P) from the set held out for the table work (1.000 and 1.000; 4562's second annotation shared geometry with the first on 219 of 223 boxes), and Form 2441 from the fresh set (0.971 after the protocol fix, 0.853 before; see selection_fresh_held_out). All seven share the model and protocol, so they show agreement, not independent confirmation."
@@ -624,7 +625,7 @@
   }
  },
  "selected_held_out_2026_12_10": {
-  "status": "frozen for bead x2tn before any detector run on these files; no detector change is planned. Truth follows, made blind to the detector; measured once on the v0.18.2 detector.",
+  "status": "frozen in 1734e9d0 for bead x2tn before any detector run on these files; truth committed next, also before any detector run. No detector change is planned; measured once on the v0.18.2 detector.",
   "why": "Every earlier held-out set has been measured and its aggregates seen. The next round needs a new one that includes Schedule-style forms whose lines run in two columns or carry a sidebar heading; the five public forms used in the review of #302 (Schedule C 1996, Schedules A and B 1996, Form 2210 1996, Form 8822 1997, Form N1) are seen and cannot be in it.",
   "draw": "One form from each of three pools listed before the draw, each ordered by sha256('flat-form x2tn held-out draw 2026-12-10' + name), first taken. Pool A, IRS 1996 forms whose expense lines run in two columns, never run (Schedule F, Form 4835): Form 4835. Pool B, IRS 1996 forms whose lines carry a sidebar heading, never run (Forms 1040, 1065, 1120, 1120S, 1041): Form 1065. Pool C, the HMRC continuation sheets listed for the 17j1 draw and not drawn (C4(S)(C) 2022, FEU 1(CS)): C4(S)(C).",
   "pages": "Form 4835 page 2 is only instructions, so page 1 is annotated. Form 1065 has four pages with places to fill; the first two are annotated. C4(S)(C) has two pages, both annotated.",
@@ -679,6 +680,17 @@
     "licence_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
     "truth": "uk-hmrc-c4sc-2022.json"
    }
-  ]
+  ],
+  "truth_boxes": {
+   "us-irs-4835-1996.pdf": 63,
+   "us-irs-1065-1996.pdf": 105,
+   "uk-hmrc-c4sc-2022.pdf": 24
+  },
+  "second_annotation": {
+   "file": "us-irs-4835-1996.json",
+   "strict_f1": 1.0,
+   "note": "A second annotator, with no access to the first, annotated Form 4835 page 1 under the same protocol: all 63 boxes agree under the eval's matching (kind and comb cells included), and the labels agree at 1.00 by labelScore. Both annotators share the model and protocol, so this is agreement, not independent confirmation."
+  },
+  "blindness": "Annotators saw no detector code or output, read no other annotation, and worked from ANNOTATION.md outside the repository, launched from a folder outside any checkout."
  }
 }
