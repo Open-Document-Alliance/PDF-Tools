@@ -1,0 +1,1103 @@
+{
+ "file": "us-irs-1065-1996.pdf",
+ "pages_annotated": [
+  1,
+  2
+ ],
+ "pages_skipped": [
+  {
+   "page": 3,
+   "reason": "Has places to fill, but the protocol takes only the first 2 such pages."
+  },
+  {
+   "page": 4,
+   "reason": "Has places to fill, but the protocol takes only the first 2 such pages."
+  }
+ ],
+ "boxes": [
+  {
+   "id": "p1-01",
+   "page": 1,
+   "kind": "date",
+   "label": "tax year beginning",
+   "x": 299.0,
+   "y": 45.0,
+   "width": 25.5,
+   "height": 12.0,
+   "line": true,
+   "note": "Dotted blank printed in two short segments; treated as one date blank."
+  },
+  {
+   "id": "p1-02",
+   "page": 1,
+   "kind": "date",
+   "label": "and ending",
+   "x": 396.5,
+   "y": 45.0,
+   "width": 25.0,
+   "height": 12.0,
+   "line": true,
+   "note": "Month/day part of the ending date (dotted blank in two segments)."
+  },
+  {
+   "id": "p1-03",
+   "page": 1,
+   "kind": "date",
+   "label": ", 19",
+   "x": 442.0,
+   "y": 45.0,
+   "width": 13.5,
+   "height": 12.0,
+   "line": true,
+   "note": "Year digits of the ending date ('19 __'), a separate printed blank."
+  },
+  {
+   "id": "p1-04",
+   "page": 1,
+   "kind": "text",
+   "label": "A Principal business activity",
+   "x": 41.5,
+   "y": 79.0,
+   "width": 94.0,
+   "height": 14.0
+  },
+  {
+   "id": "p1-05",
+   "page": 1,
+   "kind": "text",
+   "label": "Name of partnership",
+   "x": 171.5,
+   "y": 77.0,
+   "width": 295.0,
+   "height": 16.0
+  },
+  {
+   "id": "p1-06",
+   "page": 1,
+   "kind": "text",
+   "label": "D Employer identification number",
+   "x": 466.5,
+   "y": 77.0,
+   "width": 101.0,
+   "height": 16.0,
+   "note": "A dotted tick after the 2nd digit position; not a comb (no cells)."
+  },
+  {
+   "id": "p1-07",
+   "page": 1,
+   "kind": "text",
+   "label": "B Principal product or service",
+   "x": 41.5,
+   "y": 101.0,
+   "width": 94.0,
+   "height": 16.0
+  },
+  {
+   "id": "p1-08",
+   "page": 1,
+   "kind": "text",
+   "label": "Number, street, and room or suite no.",
+   "x": 171.5,
+   "y": 100.5,
+   "width": 295.0,
+   "height": 16.5
+  },
+  {
+   "id": "p1-09",
+   "page": 1,
+   "kind": "date",
+   "label": "E Date business started",
+   "x": 466.5,
+   "y": 101.0,
+   "width": 101.0,
+   "height": 16.0
+  },
+  {
+   "id": "p1-10",
+   "page": 1,
+   "kind": "text",
+   "label": "C Business code number",
+   "x": 41.5,
+   "y": 126.0,
+   "width": 94.0,
+   "height": 20.0
+  },
+  {
+   "id": "p1-11",
+   "page": 1,
+   "kind": "text",
+   "label": "City or town, state, and ZIP code",
+   "x": 171.5,
+   "y": 124.0,
+   "width": 295.0,
+   "height": 21.5
+  },
+  {
+   "id": "p1-12",
+   "page": 1,
+   "kind": "text",
+   "label": "F Total assets",
+   "x": 466.5,
+   "y": 132.5,
+   "width": 101.0,
+   "height": 13.5,
+   "note": "Box starts below the two-line label; the printed '$' is a format character and does not shrink it."
+  },
+  {
+   "id": "p1-13",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "G Initial return",
+   "x": 171.5,
+   "y": 157.0,
+   "width": 8.0,
+   "height": 8.0
+  },
+  {
+   "id": "p1-14",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "G Final return",
+   "x": 265.0,
+   "y": 157.0,
+   "width": 8.0,
+   "height": 8.0
+  },
+  {
+   "id": "p1-15",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "G Change in address",
+   "x": 358.5,
+   "y": 157.0,
+   "width": 8.0,
+   "height": 8.0
+  },
+  {
+   "id": "p1-16",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "G Amended return",
+   "x": 481.0,
+   "y": 157.0,
+   "width": 8.0,
+   "height": 8.0
+  },
+  {
+   "id": "p1-17",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "H Cash",
+   "x": 171.5,
+   "y": 169.0,
+   "width": 8.0,
+   "height": 7.5
+  },
+  {
+   "id": "p1-18",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "H Accrual",
+   "x": 265.0,
+   "y": 169.0,
+   "width": 8.0,
+   "height": 7.5
+  },
+  {
+   "id": "p1-19",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "H Other (specify)",
+   "x": 358.5,
+   "y": 169.0,
+   "width": 8.0,
+   "height": 7.5
+  },
+  {
+   "id": "p1-20",
+   "page": 1,
+   "kind": "text",
+   "label": "H Other (specify)",
+   "x": 438.0,
+   "y": 165.0,
+   "width": 129.5,
+   "height": 11.5,
+   "line": true
+  },
+  {
+   "id": "p1-21",
+   "page": 1,
+   "kind": "text",
+   "label": "I Number of Schedules K-1",
+   "x": 438.0,
+   "y": 176.5,
+   "width": 129.5,
+   "height": 12.5,
+   "line": true
+  },
+  {
+   "id": "p1-22",
+   "page": 1,
+   "kind": "text",
+   "label": "1a Gross receipts or sales",
+   "x": 373.0,
+   "y": 224.5,
+   "width": 86.5,
+   "height": 24.5,
+   "note": "Amount cell has a printed dollars/cents divider; per the format-character rule the box is the whole cell."
+  },
+  {
+   "id": "p1-23",
+   "page": 1,
+   "kind": "text",
+   "label": "1b Less returns and allowances",
+   "x": 373.0,
+   "y": 249.0,
+   "width": 86.5,
+   "height": 12.0,
+   "note": "Amount cell has a printed dollars/cents divider; per the format-character rule the box is the whole cell."
+  },
+  {
+   "id": "p1-24",
+   "page": 1,
+   "kind": "text",
+   "label": "1c",
+   "x": 481.0,
+   "y": 248.5,
+   "width": 86.5,
+   "height": 12.5,
+   "note": "Row starts where the grey shading beside the 1a row ends. Amount cell has a printed dollars/cents divider; per the format-character rule the box is the whole cell."
+  },
+  {
+   "id": "p1-25",
+   "page": 1,
+   "kind": "text",
+   "label": "2 Cost of goods sold",
+   "x": 481.0,
+   "y": 261.0,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-26",
+   "page": 1,
+   "kind": "text",
+   "label": "3 Gross profit",
+   "x": 481.0,
+   "y": 285.0,
+   "width": 86.5,
+   "height": 12.0
+  },
+  {
+   "id": "p1-27",
+   "page": 1,
+   "kind": "text",
+   "label": "4 Ordinary income (loss) from other partnerships, estates, and trusts",
+   "x": 481.0,
+   "y": 297.0,
+   "width": 86.5,
+   "height": 12.0
+  },
+  {
+   "id": "p1-28",
+   "page": 1,
+   "kind": "text",
+   "label": "5 Net farm profit (loss)",
+   "x": 481.0,
+   "y": 309.0,
+   "width": 86.5,
+   "height": 12.0
+  },
+  {
+   "id": "p1-29",
+   "page": 1,
+   "kind": "text",
+   "label": "6 Net gain (loss) from Form 4797, Part II, line 20",
+   "x": 481.0,
+   "y": 321.0,
+   "width": 86.5,
+   "height": 12.0
+  },
+  {
+   "id": "p1-30",
+   "page": 1,
+   "kind": "text",
+   "label": "7 Other income (loss)",
+   "x": 481.0,
+   "y": 333.0,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-31",
+   "page": 1,
+   "kind": "text",
+   "label": "8 Total income (loss)",
+   "x": 481.0,
+   "y": 357.0,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-32",
+   "page": 1,
+   "kind": "text",
+   "label": "9 Salaries and wages (other than to partners) (less employment credits)",
+   "x": 481.0,
+   "y": 381.0,
+   "width": 86.5,
+   "height": 23.5
+  },
+  {
+   "id": "p1-33",
+   "page": 1,
+   "kind": "text",
+   "label": "10 Guaranteed payments to partners",
+   "x": 481.0,
+   "y": 404.5,
+   "width": 86.5,
+   "height": 12.0
+  },
+  {
+   "id": "p1-34",
+   "page": 1,
+   "kind": "text",
+   "label": "11 Repairs and maintenance",
+   "x": 481.0,
+   "y": 416.5,
+   "width": 86.5,
+   "height": 12.0
+  },
+  {
+   "id": "p1-35",
+   "page": 1,
+   "kind": "text",
+   "label": "12 Bad debts",
+   "x": 481.0,
+   "y": 428.5,
+   "width": 86.5,
+   "height": 12.0
+  },
+  {
+   "id": "p1-36",
+   "page": 1,
+   "kind": "text",
+   "label": "13 Rent",
+   "x": 481.0,
+   "y": 440.5,
+   "width": 86.5,
+   "height": 12.0
+  },
+  {
+   "id": "p1-37",
+   "page": 1,
+   "kind": "text",
+   "label": "14 Taxes and licenses",
+   "x": 481.0,
+   "y": 452.5,
+   "width": 86.5,
+   "height": 12.0
+  },
+  {
+   "id": "p1-38",
+   "page": 1,
+   "kind": "text",
+   "label": "15 Interest",
+   "x": 481.0,
+   "y": 464.5,
+   "width": 86.5,
+   "height": 12.0
+  },
+  {
+   "id": "p1-39",
+   "page": 1,
+   "kind": "text",
+   "label": "16a Depreciation",
+   "x": 373.0,
+   "y": 478.5,
+   "width": 86.5,
+   "height": 10.0,
+   "note": "Cell is open above (no top rule; its sides start at y 478.7). Amount cell has a printed dollars/cents divider; per the format-character rule the box is the whole cell."
+  },
+  {
+   "id": "p1-40",
+   "page": 1,
+   "kind": "text",
+   "label": "16b Less depreciation reported on Schedule A and elsewhere on return",
+   "x": 373.0,
+   "y": 488.5,
+   "width": 86.5,
+   "height": 12.0,
+   "note": "Amount cell has a printed dollars/cents divider; per the format-character rule the box is the whole cell."
+  },
+  {
+   "id": "p1-41",
+   "page": 1,
+   "kind": "text",
+   "label": "16c",
+   "x": 481.0,
+   "y": 488.5,
+   "width": 86.5,
+   "height": 12.0,
+   "note": "Row starts where the grey shading beside the 16a row ends."
+  },
+  {
+   "id": "p1-42",
+   "page": 1,
+   "kind": "text",
+   "label": "17 Depletion",
+   "x": 481.0,
+   "y": 500.5,
+   "width": 86.5,
+   "height": 12.0
+  },
+  {
+   "id": "p1-43",
+   "page": 1,
+   "kind": "text",
+   "label": "18 Retirement plans, etc.",
+   "x": 481.0,
+   "y": 512.5,
+   "width": 86.5,
+   "height": 12.0
+  },
+  {
+   "id": "p1-44",
+   "page": 1,
+   "kind": "text",
+   "label": "19 Employee benefit programs",
+   "x": 481.0,
+   "y": 524.5,
+   "width": 86.5,
+   "height": 12.0
+  },
+  {
+   "id": "p1-45",
+   "page": 1,
+   "kind": "text",
+   "label": "20 Other deductions",
+   "x": 481.0,
+   "y": 536.5,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-46",
+   "page": 1,
+   "kind": "text",
+   "label": "21 Total deductions",
+   "x": 481.0,
+   "y": 560.5,
+   "width": 86.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-47",
+   "page": 1,
+   "kind": "text",
+   "label": "22 Ordinary income (loss) from trade or business activities",
+   "x": 481.0,
+   "y": 584.5,
+   "width": 86.5,
+   "height": 36.0
+  },
+  {
+   "id": "p1-48",
+   "page": 1,
+   "kind": "signature",
+   "label": "Signature of general partner or limited liability company member",
+   "x": 97.5,
+   "y": 656.5,
+   "width": 297.0,
+   "height": 12.0,
+   "line": true
+  },
+  {
+   "id": "p1-49",
+   "page": 1,
+   "kind": "date",
+   "label": "Date",
+   "x": 409.0,
+   "y": 656.5,
+   "width": 158.5,
+   "height": 12.0,
+   "line": true
+  },
+  {
+   "id": "p1-50",
+   "page": 1,
+   "kind": "signature",
+   "label": "Preparer's signature",
+   "x": 136.5,
+   "y": 680.5,
+   "width": 186.0,
+   "height": 24.0,
+   "note": "Label and arrow sit to the left; box is the cell right of the arrow."
+  },
+  {
+   "id": "p1-51",
+   "page": 1,
+   "kind": "date",
+   "label": "Date",
+   "x": 322.5,
+   "y": 688.5,
+   "width": 72.0,
+   "height": 16.0
+  },
+  {
+   "id": "p1-52",
+   "page": 1,
+   "kind": "checkbox",
+   "label": "Check if self-employed",
+   "x": 459.5,
+   "y": 695.0,
+   "width": 7.5,
+   "height": 7.5
+  },
+  {
+   "id": "p1-53",
+   "page": 1,
+   "kind": "text",
+   "label": "Preparer's social security no.",
+   "x": 473.5,
+   "y": 688.5,
+   "width": 94.0,
+   "height": 16.0,
+   "note": "Dotted group ticks (3-2-4) but no cells; text, not comb."
+  },
+  {
+   "id": "p1-54",
+   "page": 1,
+   "kind": "text",
+   "label": "Firm's name (or yours if self-employed) and address",
+   "x": 175.5,
+   "y": 704.5,
+   "width": 240.5,
+   "height": 12.0,
+   "line": true
+  },
+  {
+   "id": "p1-55",
+   "page": 1,
+   "kind": "text",
+   "label": "Firm's name (or yours if self-employed) and address (line 2)",
+   "x": 175.5,
+   "y": 716.5,
+   "width": 240.5,
+   "height": 12.0,
+   "line": true
+  },
+  {
+   "id": "p1-56",
+   "page": 1,
+   "kind": "text",
+   "label": "EIN",
+   "x": 441.0,
+   "y": 704.5,
+   "width": 126.5,
+   "height": 12.0
+  },
+  {
+   "id": "p1-57",
+   "page": 1,
+   "kind": "text",
+   "label": "ZIP code",
+   "x": 458.5,
+   "y": 716.5,
+   "width": 109.0,
+   "height": 12.0
+  },
+  {
+   "id": "p2-01",
+   "page": 2,
+   "kind": "text",
+   "label": "Schedule A 1 Inventory at beginning of year",
+   "x": 481.0,
+   "y": 68.5,
+   "width": 86.5,
+   "height": 24.0,
+   "note": "Top of the open column is the schedule's rule at 68.7; row 1 spans it. Amount cell has a printed dollars/cents divider; per the format-character rule the box is the whole cell."
+  },
+  {
+   "id": "p2-02",
+   "page": 2,
+   "kind": "text",
+   "label": "Schedule A 2 Purchases less cost of items withdrawn for personal use",
+   "x": 481.0,
+   "y": 92.5,
+   "width": 86.5,
+   "height": 12.0
+  },
+  {
+   "id": "p2-03",
+   "page": 2,
+   "kind": "text",
+   "label": "Schedule A 3 Cost of labor",
+   "x": 481.0,
+   "y": 104.5,
+   "width": 86.5,
+   "height": 12.0
+  },
+  {
+   "id": "p2-04",
+   "page": 2,
+   "kind": "text",
+   "label": "Schedule A 4 Additional section 263A costs",
+   "x": 481.0,
+   "y": 116.5,
+   "width": 86.5,
+   "height": 12.0
+  },
+  {
+   "id": "p2-05",
+   "page": 2,
+   "kind": "text",
+   "label": "Schedule A 5 Other costs",
+   "x": 481.0,
+   "y": 128.5,
+   "width": 86.5,
+   "height": 12.0
+  },
+  {
+   "id": "p2-06",
+   "page": 2,
+   "kind": "text",
+   "label": "Schedule A 6 Total",
+   "x": 481.0,
+   "y": 140.5,
+   "width": 86.5,
+   "height": 12.0
+  },
+  {
+   "id": "p2-07",
+   "page": 2,
+   "kind": "text",
+   "label": "Schedule A 7 Inventory at end of year",
+   "x": 481.0,
+   "y": 152.5,
+   "width": 86.5,
+   "height": 12.0
+  },
+  {
+   "id": "p2-08",
+   "page": 2,
+   "kind": "text",
+   "label": "Schedule A 8 Cost of goods sold",
+   "x": 481.0,
+   "y": 164.5,
+   "width": 86.5,
+   "height": 12.0
+  },
+  {
+   "id": "p2-09",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "9a (i) Cost as described in Regulations section 1.471-3",
+   "x": 84.5,
+   "y": 192.5,
+   "width": 8.0,
+   "height": 8.0
+  },
+  {
+   "id": "p2-10",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "9a (ii) Lower of cost or market",
+   "x": 84.5,
+   "y": 204.5,
+   "width": 8.0,
+   "height": 8.0
+  },
+  {
+   "id": "p2-11",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "9a (iii) Other (specify method used and attach explanation)",
+   "x": 84.5,
+   "y": 216.5,
+   "width": 8.0,
+   "height": 8.0
+  },
+  {
+   "id": "p2-12",
+   "page": 2,
+   "kind": "text",
+   "label": "9a (iii) Other (specify method used and attach explanation)",
+   "x": 322.5,
+   "y": 213.0,
+   "width": 245.0,
+   "height": 11.5,
+   "line": true
+  },
+  {
+   "id": "p2-13",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "9b writedown of “subnormal” goods",
+   "x": 543.5,
+   "y": 228.5,
+   "width": 8.0,
+   "height": 8.0
+  },
+  {
+   "id": "p2-14",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "9c LIFO inventory method was adopted",
+   "x": 543.5,
+   "y": 240.5,
+   "width": 8.0,
+   "height": 8.0
+  },
+  {
+   "id": "p2-15",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "9d section 263A apply / Yes",
+   "x": 502.5,
+   "y": 252.5,
+   "width": 8.0,
+   "height": 8.0
+  },
+  {
+   "id": "p2-16",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "9d section 263A apply / No",
+   "x": 543.5,
+   "y": 252.5,
+   "width": 8.0,
+   "height": 8.0
+  },
+  {
+   "id": "p2-17",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "9e change in determining quantities, cost, or valuations / Yes",
+   "x": 502.5,
+   "y": 265.0,
+   "width": 8.0,
+   "height": 7.5
+  },
+  {
+   "id": "p2-18",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "9e change in determining quantities, cost, or valuations / No",
+   "x": 543.5,
+   "y": 265.0,
+   "width": 8.0,
+   "height": 7.5
+  },
+  {
+   "id": "p2-19",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "Schedule B 1a General partnership",
+   "x": 63.5,
+   "y": 337.0,
+   "width": 8.0,
+   "height": 7.5
+  },
+  {
+   "id": "p2-20",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "Schedule B 1b Limited partnership",
+   "x": 229.0,
+   "y": 337.0,
+   "width": 8.0,
+   "height": 7.5
+  },
+  {
+   "id": "p2-21",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "Schedule B 1c Limited liability company",
+   "x": 388.0,
+   "y": 337.0,
+   "width": 8.0,
+   "height": 7.5
+  },
+  {
+   "id": "p2-22",
+   "page": 2,
+   "kind": "checkbox",
+   "label": "Schedule B 1d Other (see page 14 of the instructions)",
+   "x": 63.5,
+   "y": 349.0,
+   "width": 8.0,
+   "height": 7.5
+  },
+  {
+   "id": "p2-23",
+   "page": 2,
+   "kind": "text",
+   "label": "Schedule B 1d Other",
+   "x": 252.5,
+   "y": 345.0,
+   "width": 261.0,
+   "height": 11.5,
+   "line": true
+  },
+  {
+   "id": "p2-24",
+   "page": 2,
+   "kind": "text",
+   "label": "Yes / Schedule B 2 Are any partners in this partnership also partnerships?",
+   "x": 524.5,
+   "y": 356.5,
+   "width": 21.5,
+   "height": 12.0
+  },
+  {
+   "id": "p2-25",
+   "page": 2,
+   "kind": "text",
+   "label": "No / Schedule B 2 Are any partners in this partnership also partnerships?",
+   "x": 546.0,
+   "y": 356.5,
+   "width": 21.5,
+   "height": 12.0
+  },
+  {
+   "id": "p2-26",
+   "page": 2,
+   "kind": "text",
+   "label": "Yes / Schedule B 3 Is this partnership a partner in another partnership?",
+   "x": 524.5,
+   "y": 368.5,
+   "width": 21.5,
+   "height": 12.0
+  },
+  {
+   "id": "p2-27",
+   "page": 2,
+   "kind": "text",
+   "label": "No / Schedule B 3 Is this partnership a partner in another partnership?",
+   "x": 546.0,
+   "y": 368.5,
+   "width": 21.5,
+   "height": 12.0
+  },
+  {
+   "id": "p2-28",
+   "page": 2,
+   "kind": "text",
+   "label": "Yes / Schedule B 4 consolidated audit procedures",
+   "x": 524.5,
+   "y": 380.5,
+   "width": 21.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-29",
+   "page": 2,
+   "kind": "text",
+   "label": "No / Schedule B 4 consolidated audit procedures",
+   "x": 546.0,
+   "y": 380.5,
+   "width": 21.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-30",
+   "page": 2,
+   "kind": "text",
+   "label": "Yes / Schedule B 5 Does this partnership meet ALL THREE",
+   "x": 524.5,
+   "y": 476.5,
+   "width": 21.5,
+   "height": 12.0,
+   "note": "Row starts where the grey shading of item 5 (lines 5-5c) ends, at its last line 'or Item J on Schedule K-1'."
+  },
+  {
+   "id": "p2-31",
+   "page": 2,
+   "kind": "text",
+   "label": "No / Schedule B 5 Does this partnership meet ALL THREE",
+   "x": 546.0,
+   "y": 476.5,
+   "width": 21.5,
+   "height": 12.0,
+   "note": "Row starts where the grey shading of item 5 (lines 5-5c) ends, at its last line 'or Item J on Schedule K-1'."
+  },
+  {
+   "id": "p2-32",
+   "page": 2,
+   "kind": "text",
+   "label": "Yes / Schedule B 6 any foreign partners?",
+   "x": 524.5,
+   "y": 488.5,
+   "width": 21.5,
+   "height": 12.0
+  },
+  {
+   "id": "p2-33",
+   "page": 2,
+   "kind": "text",
+   "label": "No / Schedule B 6 any foreign partners?",
+   "x": 546.0,
+   "y": 488.5,
+   "width": 21.5,
+   "height": 12.0
+  },
+  {
+   "id": "p2-34",
+   "page": 2,
+   "kind": "text",
+   "label": "Yes / Schedule B 7 publicly traded partnership",
+   "x": 524.5,
+   "y": 500.5,
+   "width": 21.5,
+   "height": 12.0
+  },
+  {
+   "id": "p2-35",
+   "page": 2,
+   "kind": "text",
+   "label": "No / Schedule B 7 publicly traded partnership",
+   "x": 546.0,
+   "y": 500.5,
+   "width": 21.5,
+   "height": 12.0
+  },
+  {
+   "id": "p2-36",
+   "page": 2,
+   "kind": "text",
+   "label": "Yes / Schedule B 8 Form 8264",
+   "x": 524.5,
+   "y": 512.5,
+   "width": 21.5,
+   "height": 12.0
+  },
+  {
+   "id": "p2-37",
+   "page": 2,
+   "kind": "text",
+   "label": "No / Schedule B 8 Form 8264",
+   "x": 546.0,
+   "y": 512.5,
+   "width": 21.5,
+   "height": 12.0
+  },
+  {
+   "id": "p2-38",
+   "page": 2,
+   "kind": "text",
+   "label": "Yes / Schedule B 9 interest in a financial account in a foreign country",
+   "x": 524.5,
+   "y": 524.5,
+   "width": 21.5,
+   "height": 48.0
+  },
+  {
+   "id": "p2-39",
+   "page": 2,
+   "kind": "text",
+   "label": "No / Schedule B 9 interest in a financial account in a foreign country",
+   "x": 546.0,
+   "y": 524.5,
+   "width": 21.5,
+   "height": 48.0
+  },
+  {
+   "id": "p2-40",
+   "page": 2,
+   "kind": "text",
+   "label": "Schedule B 9 enter the name of the foreign country",
+   "x": 235.0,
+   "y": 562.0,
+   "width": 278.5,
+   "height": 10.5,
+   "line": true
+  },
+  {
+   "id": "p2-41",
+   "page": 2,
+   "kind": "text",
+   "label": "Yes / Schedule B 10 foreign trust",
+   "x": 524.5,
+   "y": 572.5,
+   "width": 21.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-42",
+   "page": 2,
+   "kind": "text",
+   "label": "No / Schedule B 10 foreign trust",
+   "x": 546.0,
+   "y": 572.5,
+   "width": 21.5,
+   "height": 24.0
+  },
+  {
+   "id": "p2-43",
+   "page": 2,
+   "kind": "text",
+   "label": "Yes / Schedule B 11 distribution of property or a transfer",
+   "x": 524.5,
+   "y": 596.5,
+   "width": 21.5,
+   "height": 36.0
+  },
+  {
+   "id": "p2-44",
+   "page": 2,
+   "kind": "text",
+   "label": "No / Schedule B 11 distribution of property or a transfer",
+   "x": 546.0,
+   "y": 596.5,
+   "width": 21.5,
+   "height": 36.0
+  },
+  {
+   "id": "p2-45",
+   "page": 2,
+   "kind": "text",
+   "label": "Name of designated TMP",
+   "x": 122.0,
+   "y": 680.5,
+   "width": 258.5,
+   "height": 12.0,
+   "line": true,
+   "note": "Shares the full-width rule at 692.7 with the TMP identifying number; split at the 'Identifying number of TMP' label."
+  },
+  {
+   "id": "p2-46",
+   "page": 2,
+   "kind": "text",
+   "label": "Identifying number of TMP",
+   "x": 458.0,
+   "y": 680.5,
+   "width": 109.5,
+   "height": 12.0,
+   "line": true
+  },
+  {
+   "id": "p2-47",
+   "page": 2,
+   "kind": "text",
+   "label": "Address of designated TMP",
+   "x": 128.0,
+   "y": 692.5,
+   "width": 439.5,
+   "height": 12.0,
+   "line": true
+  },
+  {
+   "id": "p2-48",
+   "page": 2,
+   "kind": "text",
+   "label": "Address of designated TMP (line 2)",
+   "x": 128.0,
+   "y": 704.5,
+   "width": 439.5,
+   "height": 12.0,
+   "line": true,
+   "note": "Second address line, bottom is the schedule's closing rule at 716.7; x matched to line 1."
+  }
+ ]
+}
