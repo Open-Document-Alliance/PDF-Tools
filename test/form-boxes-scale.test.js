@@ -37,4 +37,28 @@ describe("detect_form_boxes on dense pages", () => {
     detectPageAnswerBoxes({ text: [], rects: rects.slice(0, FORM_BOX_EVIDENCE_LIMITS.rectLimit), pageWidth: 612 });
     expect(performance.now() - started).toBeLessThan(10_000);
   }, 30_000);
+
+  it("lines up a long open-edge column in a few seconds when its marker is on the last row", () => {
+    // A table without outer edges whose line number is printed on its last
+    // row: every row above takes its start from the row below it, so this is
+    // the order that costs most if the rows are aligned one pass at a time.
+    const rows = 1600;
+    const line = (x1, x2, y) => ({ orientation: "horizontal", x1, y1: y, x2, y2: y });
+    const rule = (x, y1, y2) => ({ orientation: "vertical", x1: x, y1, x2: x, y2 });
+    const bottom = 40 + rows * 10;
+    const segments = [line(50, 310, 20), line(50, 310, 40)];
+    for (let row = 1; row <= rows; row += 1) segments.push(line(50, 310, 40 + row * 10));
+    for (const x of [110, 180, 250]) segments.push(rule(x, 20, bottom));
+    const text = [
+      { text: "(b) Date", x: 112, y: 21, width: 60, height: 6 },
+      { text: "(c) Cost", x: 182, y: 21, width: 60, height: 6 },
+      { text: "2", x: 52, y: bottom - 9, width: 4, height: 7 },
+    ];
+    const started = performance.now();
+    const boxes = detectPageAnswerBoxes({ segments, text, pageWidth: 400, pageHeight: bottom + 40 });
+    expect(performance.now() - started).toBeLessThan(10_000);
+    const firstColumn = boxes.filter(box => box.x < 110);
+    expect(firstColumn).toHaveLength(rows);
+    expect(new Set(firstColumn.map(box => box.x))).toEqual(new Set([firstColumn.at(-1).x]));
+  }, 60_000);
 });

@@ -839,6 +839,14 @@ function nearerOtherSide(box, before, combs) {
 function completeLabel(box, wordsNear) {
   const label = box.label ?? "";
   if (!label || box.kind === "checkbox") return label;
+  // A further row of a line ("6, row 2") is completed as its first row is,
+  // from the print beside that row, and keeps saying which row it is.
+  const further = /^(.*), row (\d+)$/s.exec(label);
+  if (further) {
+    const index = Number(further[2]);
+    const first = { ...box, y: box.y - (index - 1) * box.height, label: further[1] };
+    return joinLabel(completeLabel(first, wordsNear), ", ", `row ${index}`);
+  }
   const parts = label.split(" / ");
   const tail = parts.at(-1);
   const tokens = tail.split(/\s+/);
@@ -1036,7 +1044,54 @@ function readTables(answerCells, rules, words) {
       }
       if (box.width < 20) continue;
       if (answerCells.some(entry => intersectionArea(entry.frame, box) > 0.5 * area(box))) continue;
-      answerCells.push({ cell: box, label: null, frame: { ...box }, openEdge: side });
+      answerCells.push({ cell: box, label: null, frame: { ...box }, openEdge: side, marked: markers.length > 0 });
+    }
+  }
+  // A line's marker is printed on its first row only. Its other rows keep
+  // the same column, so an open-edge cell without a marker stops where the
+  // marked cell above or below it does, rather than running on into the
+  // column of line numbers.
+  const openCells = answerCells.filter(entry => entry.openEdge);
+  // Index the open cells by their rounded top and bottom, so a cell finds
+  // the cells touching it above and below without a scan of the page, and
+  // spread the marked cells' start outwards through those neighbours once
+  // each: linear in the rows whichever row of a line holds its marker.
+  const byTop = new Map();
+  const byBottom = new Map();
+  const index = (map, pos, entry) => {
+    const key = Math.round(pos);
+    if (map.has(key)) map.get(key).push(entry);
+    else map.set(key, [entry]);
+  };
+  for (const entry of openCells) {
+    index(byTop, entry.cell.y, entry);
+    index(byBottom, entry.cell.y + entry.cell.height, entry);
+  }
+  const touching = (map, pos) => {
+    const found = [];
+    for (let key = Math.round(pos) - 3; key <= Math.round(pos) + 3; key += 1) found.push(...(map.get(key) ?? []));
+    return found;
+  };
+  const guides = openCells.filter(entry => entry.marked);
+  for (let next = 0; next < guides.length; next += 1) {
+    const guide = guides[next];
+    const left = guide.openEdge === "left";
+    const end = box => (left ? box.x + box.width : box.x);
+    const start = box => (left ? box.x : box.x + box.width);
+    const neighbours = [...touching(byTop, guide.cell.y + guide.cell.height), ...touching(byBottom, guide.cell.y)];
+    for (const entry of neighbours) {
+      if (entry.marked || entry.openEdge !== guide.openEdge) continue;
+      if (Math.abs(end(guide.cell) - end(entry.cell)) > 2) continue;
+      if (!touchesBelow(guide.cell, entry.cell) && !touchesBelow(entry.cell, guide.cell)) continue;
+      if (left ? start(guide.cell) <= start(entry.cell) + 1 : start(guide.cell) >= start(entry.cell) - 1) continue;
+      const cell = left
+        ? { ...entry.cell, x: guide.cell.x, width: end(entry.cell) - guide.cell.x }
+        : { ...entry.cell, width: guide.cell.x + guide.cell.width - entry.cell.x };
+      if (cell.width < 20) continue;
+      entry.cell = cell;
+      entry.frame = { ...cell };
+      entry.marked = true;
+      guides.push(entry);
     }
   }
   // A narrow empty cell right after a wider one in the same row, with no
@@ -1162,6 +1217,7 @@ function readTables(answerCells, rules, words) {
   // Each table cell's row: what is printed to the left of the row's first
   // cell (the line's question, or a row letter).
   const rowLabels = new Map();
+  const rows = new Map();
   for (const entry of empty()) {
     if (!headerLabels.has(entry.cell)) continue;
     let first = entry.frame;
@@ -1171,8 +1227,35 @@ function readTables(answerCells, rules, words) {
       if (!before) break;
       first = before.frame;
     }
-    const row = labelFor(first, words, { leftOnly: true });
-    if (row) rowLabels.set(entry.cell, row);
+    if (!rows.has(first)) rows.set(first, { first, cells: [], label: labelFor(first, words, { leftOnly: true }) });
+    rows.get(first).cells.push(entry.cell);
+  }
+  // A line printed over several rows names only its first: the rows under it
+  // with nothing printed beside them are its further rows, and each says
+  // which ("6, row 2").
+  const lineOf = label => label.trim().split(/\s+/)[0];
+  const sameLine = (label, first) => label === first || (LINE_NUMBER.test(lineOf(label)) && lineOf(label) === lineOf(first));
+  const ordered = [...rows.values()].sort((upper, lower) => upper.first.y - lower.first.y);
+  const runs = new Map();
+  const printedBefore = first => wordsNear({ x: 0, y: first.y, width: first.x + 1, height: first.height })
+    .some(item => item.text.trim() && item.x + item.width <= first.x + 1
+      && item.y + item.height / 2 >= first.y && item.y + item.height / 2 <= first.y + first.height);
+  for (const row of ordered) {
+    if (!row.label && printedBefore(row.first)) continue;
+    const above = ordered.find(other => other !== row && touchesBelow(other.first, row.first) && sameColumn(other.first, row.first)
+      && other.cells.length === row.cells.length);
+    const run = above && (runs.get(above) ?? (above.label ? [above] : null));
+    // A row that repeats its line's number or words beside it is one more of
+    // its rows, not a new line.
+    if (!run || (row.label && !sameLine(row.label, run[0].label))) continue;
+    run.push(row);
+    runs.set(row, run);
+    runs.set(run[0], run);
+  }
+  for (const row of ordered) {
+    const run = runs.get(row);
+    const label = run ? `${run[0].label}, row ${run.indexOf(row) + 1}` : row.label;
+    if (label) for (const cell of row.cells) rowLabels.set(cell, label);
   }
   return { headerLabels, headerNames, rowLabels };
 }
