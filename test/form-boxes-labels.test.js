@@ -154,6 +154,20 @@ describe("captions", () => {
     });
     expect(between.filter(box => box.kind === "comb" && box.x > 190).map(box => box.label)).not.toContain("Account number");
   });
+
+  it("does not give a comb the label of the one before it when a named comb after it is as near", () => {
+    // FLR(P) page 4: an account number comb, then a pair of sort code cells
+    // with no print of their own, then the pair that prints "Sort code".
+    const boxes = detectPageAnswerBoxes({
+      text: [word("Account number", 40, 86, 60), word("Sort code", 226, 86, 36)],
+      rects: [...comb(40, 100, 9), ...comb(182, 100, 2), ...comb(225, 100, 2)],
+    });
+    const combs = boxes.filter(box => box.kind === "comb").sort((left, right) => left.x - right.x);
+    expect(combs.map(box => box.cells)).toEqual([9, 2, 2]);
+    expect(combs[0].label).toBe("Account number");
+    expect(combs[1].label).not.toBe("Account number");
+    expect(combs[2].label).toBe("Sort code");
+  });
 });
 
 describe("options", () => {

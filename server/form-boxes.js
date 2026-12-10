@@ -810,12 +810,24 @@ function nameBoxes(boxes, words) {
       }
       return false;
     });
-    if (before) {
+    // A comb between two named ones, no nearer the one before than the one
+    // after, could belong to either, and is left unnamed.
+    if (before && !nearerOtherSide(box, before, combs)) {
       box.label = before.label;
       borrowedLabel.add(box);
     }
   }
   return named;
+}
+
+function nearerOtherSide(box, before, combs) {
+  const sameRow = Math.abs(before.y - box.y) <= 1.5;
+  const gap = sameRow ? box.x - (before.x + before.width) : box.y - (before.y + before.height);
+  return combs.some(other => {
+    if (other === box || other === before || borrowedLabel.has(other) || contentWords(other.label).size === 0 || other.label === before.label) return false;
+    if (sameRow) return Math.abs(other.y - box.y) <= 1.5 && other.x >= box.x + box.width - 1 && other.x - (box.x + box.width) <= gap + 1;
+    return Math.abs(other.x - box.x) <= 2 && other.y >= box.y + box.height - 1 && other.y - (box.y + box.height) <= gap + 1;
+  });
 }
 
 function completeLabel(box, wordsNear) {
