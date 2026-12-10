@@ -331,7 +331,11 @@ const EXAMPLE_PDF = path.join(REPO_ROOT, "example-fw9.pdf");
 // takes first_page and reports first_page, last_page_read and stopped; its
 // confidence is measured on eleven tuning forms. Other tools unchanged.
 // Replaces f64582cddf82e4b40ec979d3e15d0c4617ccfabf34dff92774c7f9e443075eed.
-const TOOL_CONTRACT_SHA256 = "bfb2e99191a8008a76de94ac9aba6810314b411b2b53141df06c6900a5c3f704";
+// 2026-12-09 (bead 17j1, label work): detect_form_boxes says each box's
+// label names its answer from the print around it (a numbered line's
+// question, a table cell's column and row; an option is named by its
+// option word). Other tools unchanged. Replaces bfb2e99191a8008a76de94ac9aba6810314b411b2b53141df06c6900a5c3f704.
+const TOOL_CONTRACT_SHA256 = "904b525e895c8107f4db50ed2d99474a6e37070d922cde58d1d181ce34be5c12";
 
 const CLOSED_READ = Object.freeze({
   readOnlyHint: true,

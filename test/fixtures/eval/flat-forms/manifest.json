@@ -3,7 +3,7 @@
  "annotation": "Annotated by eye from rendered pages by agents following ANNOTATION.md (no detector involved), edges snapped to the printed rules and boxes; each annotation was checked against overlays of the boxes on the page. Not yet spot-checked by a person.",
  "matching": "test/eval/flat-form-scoring.js: same kind (combs with the same cell count) and same page, then IoU >= 0.5, or answer line to answer line with spans overlapping >= 70% and bottom edges within 4 pt, or checkbox centres within half the box side. Boxes found on pages with nothing to fill (truth pages_without_answers) count against precision; pages beyond the annotation protocol's two-page cap are not scored.",
  "measured": {
-  "at": "2026-12-04, once, after the last detector change (35489933)",
+  "at": "2026-12-09, once, after the last detector change of bead 17j1 (1fb97941), beside master 5149a8e6 (v0.18.1) measured the same way. Earlier figures for the older sets were recorded on 2026-12-04.",
   "held_out": {
    "precision": 0.756,
    "recall": 0.657,
@@ -15,7 +15,8 @@
     "us-usfs-of301-volunteer-app.pdf": "0.965/0.921 label 0.96 (82/85/89)"
    },
    "forms": 4,
-   "note": "General forms the table work mostly leaves unchanged (three of the four score as with the pre-table detector), so this set mostly checks that nothing broke. Never tuned on; their numbers had been seen before."
+   "note": "General forms the table work mostly leaves unchanged (three of the four score as with the pre-table detector), so this set mostly checks that nothing broke. Never tuned on; their numbers had been seen before.",
+   "label_17j1": "0.665 at 1fb97941 (master 5149a8e6 0.657); precision and recall unchanged at 0.756/0.657. Per form, Optional Form 301's label score fell from 0.96 to 0.92; not examined, since this set is held out (bead follow-up). The fix after #302's review found the cause, an option word cut short, and option words are now kept whole (measured_labels_seen)."
   },
   "held_out_fresh": {
    "precision": 0.592,
@@ -27,7 +28,8 @@
     "us-irs-1040sh-1996.pdf": "0.676/0.676 label 0.55 (46/68/68)"
    },
    "forms": 3,
-   "note": "The clean measurement of the table work. Frozen in 261dc866 and annotated in a7580a46 after the review of #295 and before any change made for it. Measured once at d0254368; its aggregates (scores and per-evidence counts) have been seen, no individual error was examined. It is no longer unseen: the next detector round needs a new held-out set."
+   "note": "The clean measurement of the table work. Frozen in 261dc866 and annotated in a7580a46 after the review of #295 and before any change made for it. Measured once at d0254368; its aggregates (scores and per-evidence counts) have been seen, no individual error was examined. It is no longer unseen: the next detector round needs a new held-out set.",
+   "label_17j1": "0.499 at 1fb97941 (master 5149a8e6 0.421); precision and recall unchanged at 0.592/0.737"
   },
   "held_out_2026_12": {
    "precision": 0.827,
@@ -39,7 +41,8 @@
     "uk-ho-ukf-2026.pdf": "0.898/0.815 label 0.16 (44/49/54)"
    },
    "forms": 3,
-   "note": "Seen: examined in the review of #295. Measured at f221cfe8 at 0.825/0.802 with bare day/month/year as date words."
+   "note": "Seen: examined in the review of #295. Measured at f221cfe8 at 0.825/0.802 with bare day/month/year as date words.",
+   "label_17j1": "0.457 at 1fb97941 (master 5149a8e6 0.264); precision and recall unchanged at 0.827/0.802"
   },
   "tuning": {
    "precision": 0.821,
@@ -58,7 +61,8 @@
     "uk-ho-flrp-2026.pdf": "0.738/0.672 label 0.44 (45/61/67)",
     "uk-gro-form16-2026.pdf": "0.889/0.889 label 0.87 (16/18/18)"
    },
-   "forms": 11
+   "forms": 11,
+   "label_17j1": "0.723 at 1fb97941 (master 5149a8e6 0.556); precision and recall unchanged at 0.821/0.843"
   },
   "pre_table_detector_c2591134": {
    "original_four": {
@@ -81,6 +85,18 @@
     "recall": 0.732,
     "label": 0.383
    }
+  },
+  "held_out_2026_12_09": {
+   "precision": 0.719,
+   "recall": 0.821,
+   "label": 0.666,
+   "per_form": {
+    "us-irs-8829-1996.pdf": "0.661/0.774 label 0.84 (41/62/53)",
+    "uk-ho-s2-2026.pdf": "0.947/0.900 label 0.80 (36/38/40)",
+    "uk-hmrc-p60-cont-2022.pdf": "0.623/0.805 label 0.31 (33/53/41)"
+   },
+   "forms": 3,
+   "note": "The clean measurement of the label work (bead 17j1). Frozen in e4e1103e and annotated in 79907e67 before any change made for it. Measured once at 1fb97941; master 5149a8e6 on the same forms: 0.719/0.821 label 0.469. Precision and recall are unchanged because the change only renames boxes. Its aggregates have been seen, no individual error was examined. These figures predate the fix made after #302's review, which was checked on every set, this one included: the set is now seen (measured_labels_seen)."
   }
  },
  "floors": {
@@ -99,6 +115,10 @@
   "held_out_fresh": {
    "precision": 0.562,
    "recall": 0.707
+  },
+  "held_out_2026_12_09": {
+   "precision": 0.689,
+   "recall": 0.791
   }
  },
  "second_annotation": {
@@ -109,7 +129,8 @@
    "uk-hmrc-nrly-cont.json",
    "us-irs-4562-1996.json",
    "uk-ho-flrp-2026.json",
-   "us-irs-2441-1996.json"
+   "us-irs-2441-1996.json",
+   "uk-ho-s2-2026.json"
   ],
   "min_f1": 0.9,
   "note": "Second agents with no access to the first annotations re-annotated two tuning-set-adjacent forms (W-4, FEC Form 1) and the two weakest held-out forms (940-PR, NRLY) under the same protocol (truth-second/). Agreement under the eval's own matching (kind and comb cells must agree): W-4 1.000, FEC Form 1 1.000, NRLY 1.000, 940-PR 0.969 (the second annotator added four unruled header fields and split one answer line). Agent against agent, not a person. Three more pairs since: Form 4562 and FLR(P) from the set held out for the table work (1.000 and 1.000; 4562's second annotation shared geometry with the first on 219 of 223 boxes), and Form 2441 from the fresh set (0.971 after the protocol fix, 0.853 before; see selection_fresh_held_out). All seven share the model and protocol, so they show agreement, not independent confirmation."
@@ -400,6 +421,45 @@
    "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
    "licence": "US federal government work, public domain (17 U.S.C. 105)",
    "licence_url": "https://www.copyright.gov/title17/92chap1.html#105"
+  },
+  {
+   "file": "us-irs-8829-1996.pdf",
+   "set": "held_out_2026_12_09",
+   "pages": 1,
+   "sha256": "8c70f1d04b106682fd6ca4b9e4c761dbdfcf3833d613ad73f2f28b0b841853fe",
+   "issuer": "Internal Revenue Service",
+   "title": "Form 8829 (1996)",
+   "source_url": "https://www.irs.gov/pub/irs-prior/f8829--1996.pdf",
+   "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
+   "licence": "US federal government work, public domain (17 U.S.C. 105)",
+   "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
+   "truth": "us-irs-8829-1996.json"
+  },
+  {
+   "file": "uk-ho-s2-2026.pdf",
+   "set": "held_out_2026_12_09",
+   "pages": 18,
+   "sha256": "dd865a80bb618ace533be1f40f873eb05758845d135beb52f0a0128a69e6e278",
+   "issuer": "Home Office (UK Visas and Immigration)",
+   "title": "Form S2 application form (version 02/26)",
+   "source_url": "https://assets.publishing.service.gov.uk/media/6995e9a4b33a4db7ff889dc3/form-s2-02-26.pdf",
+   "landing_url": "https://www.gov.uk/government/publications/register-as-a-british-citizen-stateless-person-born-outside-the-uk-or-british-overseas-territories-form-s2",
+   "licence": "Open Government Licence v3.0, Crown copyright",
+   "licence_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+   "truth": "uk-ho-s2-2026.json"
+  },
+  {
+   "file": "uk-hmrc-p60-cont-2022.pdf",
+   "set": "held_out_2026_12_09",
+   "pages": 1,
+   "sha256": "1a378931ac137b808337dd0684c8961e580c4116a029de03a35b09b60ef2f223",
+   "issuer": "HM Revenue & Customs",
+   "title": "P60 End of Year Certificate continuation sheet (2022 to 2023)",
+   "source_url": "https://assets.publishing.service.gov.uk/government/uploads/system/uploads/attachment_data/file/1061052/P60_Continuation_sheet_2022_to_2023.pdf",
+   "landing_url": "https://www.gov.uk/paye-forms-p45-p60-p11d",
+   "licence": "Open Government Licence v3.0, Crown copyright",
+   "licence_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+   "truth": "uk-hmrc-p60-cont-2022.json"
   }
  ],
  "confidence_by_evidence": {
@@ -476,11 +536,91 @@
   },
   "blindness": "Annotators saw no detector code or output. Reading ANNOTATION.md inside the repository checkout loads its CLAUDE.md into the agent's context, which describes in words how detect_form_boxes reads tables (for example, cents columns joined to amounts). Two annotators reported it; both said it changed no box. The same exposure applied to the earlier sets annotated from a checkout."
  },
+ "selection_held_out_2026_12_09": {
+  "status": "frozen in e4e1103e for bead 17j1 before any change made for it and before any detector run on these files; truth committed in 79907e67, also before any detector change. Measured once after the last change (1fb97941); aggregates seen. A later round needs a new held-out set.",
+  "why": "Every earlier held-out set has been measured and its aggregates seen, so the label work needs a new one.",
+  "draw": "One form from each of three pools listed before the draw, each ordered by sha256('flat-form 17j1 fresh held-out draw 2026-12-09' + name), first taken. Pool A, the IRS 1996 forms downloaded for the earlier draws and never run by the detector (4684, 5329, 6252, 8606, 8829): Form 8829. Pool B, the Home Office nationality application forms of version 02/26 other than Form UKF, which is seen (S1, S2, S3, RS1, RS2, B(OS), B(OTA), BOTC(M), BOTC(F)): Form S2. Pool C, HMRC continuation sheets printed to be filled by hand (C4(S)(C) 2022, FEU 1(CS), P60 continuation sheet 2022 to 2023): the P60 continuation sheet. Three issuers, so a label rule that only fits one kind of form shows.",
+  "pages": "Form S2 has 18 pages; pages 3 and 4 are annotated, the two pages that print the most rules (957 and 942 path segments, counted from the PDF's drawing operators, not by any detector), which are also its first two pages with ruled boxes. The other two forms have one page each.",
+  "truth_boxes": {
+   "us-irs-8829-1996.pdf": 53,
+   "uk-ho-s2-2026.pdf": 40,
+   "uk-hmrc-p60-cont-2022.pdf": 41
+  },
+  "second_annotation": {
+   "file": "uk-ho-s2-2026.json",
+   "strict_f1": 1.0,
+   "note": "A second annotator, with no access to the first, annotated Form S2 pages 3 and 4 under the same protocol: all 40 boxes agree under the eval's matching (kind and comb cells included), and the labels agree at 0.93 by labelScore. Both annotators share the model and protocol, so this is agreement, not independent confirmation."
+  },
+  "blindness": "Annotators saw no detector code or output and worked from a copy of ANNOTATION.md outside the repository, so no repository CLAUDE.md was loaded into their context (the exposure recorded for the earlier sets)."
+ },
  "label_floors": {
   "tuning": 0.526,
   "held_out": 0.627,
   "held_out_2026_12": 0.234,
-  "held_out_fresh": 0.391
+  "held_out_fresh": 0.391,
+  "held_out_2026_12_09": 0.439
  },
- "label_score": "test/eval/flat-form-scoring.js labelScore: the share of a hand-written label's content words (lower case, three or more letters or any number, without a few filler words) that the matched box's label carries; labelAgreement averages it over matched boxes."
+ "label_score": "test/eval/flat-form-scoring.js labelScore: the share of a hand-written label's content words (lower case, three or more letters or any number, without a few filler words) that the matched box's label carries; labelAgreement averages it over matched boxes.",
+ "label_floors_note": "Every set has now been seen: held_out_2026_12_09 was measured once at 1fb97941, and the fix for its review (#302) was checked against every set. So no label floor rises with the label work. The four older sets keep master's floors, and held_out_2026_12_09 gets master's score on it (0.469) less 0.03. A floor rises again only on a clean gain on a new held-out set.",
+ "label_precision_floors": {
+  "tuning": 0.717,
+  "held_out": 0.854,
+  "held_out_2026_12": 0.467,
+  "held_out_fresh": 0.559,
+  "held_out_2026_12_09": 0.812
+ },
+ "label_precision_floors_note": "Label precision: the share of a matched box's label words that its true label also carries (flat-form-scoring.js). Label recall alone rewards a label for carrying extra words, even another question's. Each floor is master 5149a8e6's own score on that set, with no margin: no set may name its boxes less precisely than master did.",
+ "measured_labels_seen": {
+  "note": "Label recall and label precision on every set, master 5149a8e6 against the label work as fixed after its review (#302). Every set had been seen when these were taken, so they are a check, not a held-out measurement. Box precision and recall are master's on every set.",
+  "tuning": {
+   "label_recall": {
+    "master": 0.556,
+    "branch": 0.668
+   },
+   "label_precision": {
+    "master": 0.718,
+    "branch": 0.735
+   }
+  },
+  "held_out": {
+   "label_recall": {
+    "master": 0.657,
+    "branch": 0.68
+   },
+   "label_precision": {
+    "master": 0.854,
+    "branch": 0.867
+   }
+  },
+  "held_out_2026_12": {
+   "label_recall": {
+    "master": 0.264,
+    "branch": 0.462
+   },
+   "label_precision": {
+    "master": 0.467,
+    "branch": 0.512
+   }
+  },
+  "held_out_fresh": {
+   "label_recall": {
+    "master": 0.421,
+    "branch": 0.54
+   },
+   "label_precision": {
+    "master": 0.56,
+    "branch": 0.562
+   }
+  },
+  "held_out_2026_12_09": {
+   "label_recall": {
+    "master": 0.469,
+    "branch": 0.679
+   },
+   "label_precision": {
+    "master": 0.812,
+    "branch": 0.845
+   }
+  }
+ }
 }

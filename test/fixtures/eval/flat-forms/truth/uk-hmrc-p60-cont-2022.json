@@ -1,0 +1,445 @@
+{
+ "file": "uk-hmrc-p60-cont-2022.pdf",
+ "pages_annotated": [
+  1
+ ],
+ "pages_skipped": [],
+ "boxes": [
+  {
+   "id": "p1-01",
+   "page": 1,
+   "kind": "text",
+   "label": "Surname",
+   "x": 403.0,
+   "y": 52.5,
+   "width": 187.0,
+   "height": 22.5
+  },
+  {
+   "id": "p1-02",
+   "page": 1,
+   "kind": "text",
+   "label": "Forenames or initials",
+   "x": 403.0,
+   "y": 75.0,
+   "width": 187.0,
+   "height": 22.5
+  },
+  {
+   "id": "p1-03",
+   "page": 1,
+   "kind": "text",
+   "label": "National Insurance number",
+   "x": 309.0,
+   "y": 113.0,
+   "width": 136.5,
+   "height": 22.5,
+   "note": "Single plain rectangle, no comb cells or group dividers, so text not comb."
+  },
+  {
+   "id": "p1-04",
+   "page": 1,
+   "kind": "text",
+   "label": "Works/payroll number",
+   "x": 453.0,
+   "y": 113.0,
+   "width": 136.5,
+   "height": 22.5
+  },
+  {
+   "id": "p1-05",
+   "page": 1,
+   "kind": "text",
+   "label": "Pay / In previous employments",
+   "x": 381.0,
+   "y": 185.0,
+   "width": 100.5,
+   "height": 22.5,
+   "note": "Short pound/pence tick marks at x=456.6 are format marks; whole cell kept."
+  },
+  {
+   "id": "p1-06",
+   "page": 1,
+   "kind": "text",
+   "label": "Tax deducted / In previous employments",
+   "x": 489.0,
+   "y": 185.0,
+   "width": 100.5,
+   "height": 22.5
+  },
+  {
+   "id": "p1-07",
+   "page": 1,
+   "kind": "text",
+   "label": "Pay / In this employment",
+   "x": 383.5,
+   "y": 221.5,
+   "width": 97.5,
+   "height": 22.5,
+   "note": "Heavy 2pt border (starred figure); box is the inner white area."
+  },
+  {
+   "id": "p1-08",
+   "page": 1,
+   "kind": "text",
+   "label": "Tax deducted / In this employment",
+   "x": 491.0,
+   "y": 221.5,
+   "width": 98.0,
+   "height": 22.5,
+   "note": "Heavy 2pt border; inner white area. 'if refund mark R' printed above is an instruction, not a separate box."
+  },
+  {
+   "id": "p1-09",
+   "page": 1,
+   "kind": "text",
+   "label": "Pay / Total for year",
+   "x": 381.0,
+   "y": 256.5,
+   "width": 100.5,
+   "height": 22.5
+  },
+  {
+   "id": "p1-10",
+   "page": 1,
+   "kind": "text",
+   "label": "Tax deducted / Total for year",
+   "x": 489.0,
+   "y": 256.5,
+   "width": 100.5,
+   "height": 22.5
+  },
+  {
+   "id": "p1-11",
+   "page": 1,
+   "kind": "text",
+   "label": "Final tax code",
+   "x": 489.0,
+   "y": 291.0,
+   "width": 100.5,
+   "height": 22.5
+  },
+  {
+   "id": "p1-12",
+   "page": 1,
+   "kind": "text",
+   "label": "NIC table letter / row 1",
+   "x": 86.5,
+   "y": 440.5,
+   "width": 28.5,
+   "height": 24.0,
+   "note": "NIC table has no printed row headers; row number given for identification."
+  },
+  {
+   "id": "p1-13",
+   "page": 1,
+   "kind": "text",
+   "label": "Earnings at the Lower Earnings Limit (LEL) (where earnings are equal to or exceed the LEL) / row 1",
+   "x": 123.5,
+   "y": 440.5,
+   "width": 85.0,
+   "height": 24.0,
+   "note": "NIC table has no printed row headers; row number given for identification."
+  },
+  {
+   "id": "p1-14",
+   "page": 1,
+   "kind": "text",
+   "label": "Earnings above the LEL, up to and including the Primary Threshold (PT) / row 1",
+   "x": 217.0,
+   "y": 440.5,
+   "width": 85.0,
+   "height": 24.0,
+   "note": "NIC table has no printed row headers; row number given for identification."
+  },
+  {
+   "id": "p1-15",
+   "page": 1,
+   "kind": "text",
+   "label": "Earnings above the PT, up to and including the Upper Earnings Limit (UEL) / row 1",
+   "x": 310.5,
+   "y": 440.5,
+   "width": 83.5,
+   "height": 24.0,
+   "note": "NIC table has no printed row headers; row number given for identification."
+  },
+  {
+   "id": "p1-16",
+   "page": 1,
+   "kind": "text",
+   "label": "Employee’s contributions due on all earnings above the PT / row 1",
+   "x": 404.0,
+   "y": 440.5,
+   "width": 93.5,
+   "height": 24.0,
+   "note": "NIC table has no printed row headers; row number given for identification."
+  },
+  {
+   "id": "p1-17",
+   "page": 1,
+   "kind": "text",
+   "label": "NIC table letter / row 2",
+   "x": 86.5,
+   "y": 464.5,
+   "width": 28.5,
+   "height": 24.0,
+   "note": "NIC table has no printed row headers; row number given for identification."
+  },
+  {
+   "id": "p1-18",
+   "page": 1,
+   "kind": "text",
+   "label": "Earnings at the Lower Earnings Limit (LEL) (where earnings are equal to or exceed the LEL) / row 2",
+   "x": 123.5,
+   "y": 464.5,
+   "width": 85.0,
+   "height": 24.0,
+   "note": "NIC table has no printed row headers; row number given for identification."
+  },
+  {
+   "id": "p1-19",
+   "page": 1,
+   "kind": "text",
+   "label": "Earnings above the LEL, up to and including the Primary Threshold (PT) / row 2",
+   "x": 217.0,
+   "y": 464.5,
+   "width": 85.0,
+   "height": 24.0,
+   "note": "NIC table has no printed row headers; row number given for identification."
+  },
+  {
+   "id": "p1-20",
+   "page": 1,
+   "kind": "text",
+   "label": "Earnings above the PT, up to and including the Upper Earnings Limit (UEL) / row 2",
+   "x": 310.5,
+   "y": 464.5,
+   "width": 83.5,
+   "height": 24.0,
+   "note": "NIC table has no printed row headers; row number given for identification."
+  },
+  {
+   "id": "p1-21",
+   "page": 1,
+   "kind": "text",
+   "label": "Employee’s contributions due on all earnings above the PT / row 2",
+   "x": 404.0,
+   "y": 464.5,
+   "width": 93.5,
+   "height": 24.0,
+   "note": "NIC table has no printed row headers; row number given for identification."
+  },
+  {
+   "id": "p1-22",
+   "page": 1,
+   "kind": "text",
+   "label": "NIC table letter / row 3",
+   "x": 86.5,
+   "y": 488.5,
+   "width": 28.5,
+   "height": 24.0,
+   "note": "NIC table has no printed row headers; row number given for identification."
+  },
+  {
+   "id": "p1-23",
+   "page": 1,
+   "kind": "text",
+   "label": "Earnings at the Lower Earnings Limit (LEL) (where earnings are equal to or exceed the LEL) / row 3",
+   "x": 123.5,
+   "y": 488.5,
+   "width": 85.0,
+   "height": 24.0,
+   "note": "NIC table has no printed row headers; row number given for identification."
+  },
+  {
+   "id": "p1-24",
+   "page": 1,
+   "kind": "text",
+   "label": "Earnings above the LEL, up to and including the Primary Threshold (PT) / row 3",
+   "x": 217.0,
+   "y": 488.5,
+   "width": 85.0,
+   "height": 24.0,
+   "note": "NIC table has no printed row headers; row number given for identification."
+  },
+  {
+   "id": "p1-25",
+   "page": 1,
+   "kind": "text",
+   "label": "Earnings above the PT, up to and including the Upper Earnings Limit (UEL) / row 3",
+   "x": 310.5,
+   "y": 488.5,
+   "width": 83.5,
+   "height": 24.0,
+   "note": "NIC table has no printed row headers; row number given for identification."
+  },
+  {
+   "id": "p1-26",
+   "page": 1,
+   "kind": "text",
+   "label": "Employee’s contributions due on all earnings above the PT / row 3",
+   "x": 404.0,
+   "y": 488.5,
+   "width": 93.5,
+   "height": 24.0,
+   "note": "NIC table has no printed row headers; row number given for identification."
+  },
+  {
+   "id": "p1-27",
+   "page": 1,
+   "kind": "text",
+   "label": "NIC table letter / row 4",
+   "x": 86.5,
+   "y": 512.5,
+   "width": 28.5,
+   "height": 24.5,
+   "note": "NIC table has no printed row headers; row number given for identification."
+  },
+  {
+   "id": "p1-28",
+   "page": 1,
+   "kind": "text",
+   "label": "Earnings at the Lower Earnings Limit (LEL) (where earnings are equal to or exceed the LEL) / row 4",
+   "x": 123.5,
+   "y": 512.5,
+   "width": 85.0,
+   "height": 24.5,
+   "note": "NIC table has no printed row headers; row number given for identification."
+  },
+  {
+   "id": "p1-29",
+   "page": 1,
+   "kind": "text",
+   "label": "Earnings above the LEL, up to and including the Primary Threshold (PT) / row 4",
+   "x": 217.0,
+   "y": 512.5,
+   "width": 85.0,
+   "height": 24.5,
+   "note": "NIC table has no printed row headers; row number given for identification."
+  },
+  {
+   "id": "p1-30",
+   "page": 1,
+   "kind": "text",
+   "label": "Earnings above the PT, up to and including the Upper Earnings Limit (UEL) / row 4",
+   "x": 310.5,
+   "y": 512.5,
+   "width": 83.5,
+   "height": 24.5,
+   "note": "NIC table has no printed row headers; row number given for identification."
+  },
+  {
+   "id": "p1-31",
+   "page": 1,
+   "kind": "text",
+   "label": "Employee’s contributions due on all earnings above the PT / row 4",
+   "x": 404.0,
+   "y": 512.5,
+   "width": 93.5,
+   "height": 24.5,
+   "note": "NIC table has no printed row headers; row number given for identification."
+  },
+  {
+   "id": "p1-32",
+   "page": 1,
+   "kind": "text",
+   "label": "Statutory Maternity Pay",
+   "x": 128.5,
+   "y": 573.0,
+   "width": 100.5,
+   "height": 22.5
+  },
+  {
+   "id": "p1-33",
+   "page": 1,
+   "kind": "text",
+   "label": "Statutory Paternity Pay",
+   "x": 313.5,
+   "y": 574.0,
+   "width": 85.0,
+   "height": 22.5
+  },
+  {
+   "id": "p1-34",
+   "page": 1,
+   "kind": "text",
+   "label": "Statutory Shared Parental Pay",
+   "x": 465.0,
+   "y": 573.5,
+   "width": 85.0,
+   "height": 22.5
+  },
+  {
+   "id": "p1-35",
+   "page": 1,
+   "kind": "text",
+   "label": "Statutory Adoption Pay",
+   "x": 127.0,
+   "y": 609.5,
+   "width": 100.5,
+   "height": 22.5
+  },
+  {
+   "id": "p1-36",
+   "page": 1,
+   "kind": "text",
+   "label": "Statutory Parental Bereavement Pay",
+   "x": 313.5,
+   "y": 612.0,
+   "width": 85.0,
+   "height": 22.5
+  },
+  {
+   "id": "p1-37",
+   "page": 1,
+   "kind": "text",
+   "label": "Student Loan deductions in this employment",
+   "x": 231.0,
+   "y": 670.0,
+   "width": 100.5,
+   "height": 22.5
+  },
+  {
+   "id": "p1-38",
+   "page": 1,
+   "kind": "text",
+   "label": "Postgraduate Loan deductions in this employment",
+   "x": 231.0,
+   "y": 711.0,
+   "width": 100.5,
+   "height": 22.5
+  },
+  {
+   "id": "p1-39",
+   "page": 1,
+   "kind": "text",
+   "label": "Your employer’s full name and address",
+   "x": 359.5,
+   "y": 656.0,
+   "width": 230.5,
+   "height": 65.0,
+   "note": "Borderless white panel under the label; treated as the multi-line answer area."
+  },
+  {
+   "id": "p1-40",
+   "page": 1,
+   "kind": "text",
+   "label": "Employer PAYE reference",
+   "x": 450.5,
+   "y": 724.5,
+   "width": 139.5,
+   "height": 24.0
+  },
+  {
+   "id": "p1-41",
+   "page": 1,
+   "kind": "text",
+   "label": "To employee",
+   "x": 92.0,
+   "y": 749.5,
+   "width": 241.0,
+   "height": 65.0,
+   "note": "Borderless white panel under 'To employee' heading, a free-text message area for the employer; included as an answer area (ambiguous)."
+  }
+ ]
+}

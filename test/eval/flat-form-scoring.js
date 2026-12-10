@@ -92,9 +92,29 @@ export function labelScore(truthLabel, foundLabel) {
   return shared / truth.size;
 }
 
-// The mean label score over every matched pair whose truth label has words.
+// How much of a detected box's label belongs to its answer: the share of the
+// detected label's content words that the hand-written label also carries. 1
+// when every word is the true label's, 0 when none is. Recall alone rewards a
+// label for carrying extra words, even another question's; this is the
+// other side. A label with no content words says nothing wrong and is not
+// scored.
+export function labelPrecisionScore(truthLabel, foundLabel) {
+  const found = contentWords(foundLabel);
+  if (found.size === 0 || contentWords(truthLabel).size === 0) return null;
+  const truth = contentWords(truthLabel);
+  let shared = 0;
+  for (const word of found) if (truth.has(word)) shared += 1;
+  return shared / found.size;
+}
+
+const mean = scores => (scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : 0);
+
+// The mean label score over every matched pair whose truth label has words,
+// and beside it the mean label precision over every matched pair whose
+// detected label has words too.
 export function labelAgreement(results) {
-  const scores = results.flatMap(result => result.matches.map(([truth, found]) => labelScore(truth.label, found.label)))
-    .filter(score => score !== null);
-  return { scored: scores.length, mean: scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : 0 };
+  const pairs = results.flatMap(result => result.matches);
+  const scores = pairs.map(([truth, found]) => labelScore(truth.label, found.label)).filter(score => score !== null);
+  const precisions = pairs.map(([truth, found]) => labelPrecisionScore(truth.label, found.label)).filter(score => score !== null);
+  return { scored: scores.length, mean: mean(scores), precision: { scored: precisions.length, mean: mean(precisions) } };
 }
