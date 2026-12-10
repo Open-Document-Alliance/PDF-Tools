@@ -230,3 +230,51 @@ describe("table headings", () => {
     }
   });
 });
+
+describe("lines printed over several rows", () => {
+  // Form 4562 1996 line 6: the line number is printed on the first row only,
+  // and nothing closes the table on the left.
+  const headings = [
+    word("(a) Description of property", 133, 201.7, 83, 7),
+    word("(b) Cost (business use only)", 288.4, 201.7, 88, 7),
+    word("(c) Elected cost", 404, 201.7, 50, 7),
+  ];
+  const segments = [
+    h(41.8, 567.6, 200.8), h(41.8, 474, 212.8), h(41.8, 474, 224.8), h(41.8, 474, 236.8),
+    v(284.5, 200.8, 236.8), v(380.4, 200.8, 236.8), v(474, 200.8, 236.8),
+  ];
+  const rowsOf = boxes => [212.8, 224.8].map(y => boxes.filter(box => Math.abs(box.y - y) < 1).sort((left, right) => left.x - right.x));
+
+  it("names each row of a line by its number and which row it is, and starts its first cell where the first row's does", () => {
+    const boxes = detectPageAnswerBoxes({ text: [...headings, word("6", 47.4, 213.8, 5, 9)], segments });
+    const [first, second] = rowsOf(boxes);
+    expect(first.map(box => box.label)).toEqual([
+      "(a) Description of property / 6, row 1", "(b) Cost (business use only) / 6, row 1", "(c) Elected cost / 6, row 1",
+    ]);
+    expect(second.map(box => box.label)).toEqual([
+      "(a) Description of property / 6, row 2", "(b) Cost (business use only) / 6, row 2", "(c) Elected cost / 6, row 2",
+    ]);
+    expect(second[0].x).toBe(first[0].x);
+    expect(second[0].width).toBe(first[0].width);
+  });
+
+  it("does not count a row with its own print beside it as another row of the line above", () => {
+    const boxes = detectPageAnswerBoxes({
+      text: [...headings, word("6", 47.4, 213.8, 5, 9), word("Federal income tax withheld", 2, 226, 38, 7)],
+      segments,
+    });
+    const [, second] = rowsOf(boxes);
+    for (const box of second) expect(box.label).not.toMatch(/row 2|\/ 6/);
+  });
+
+  it("keeps counting the rows of a line that prints its number again beside a later row", () => {
+    const rows = [212.8, 224.8, 236.8, 248.8];
+    const boxes = detectPageAnswerBoxes({
+      text: [...headings, word("18", 46, 213.8, 9, 9), word("18", 46, 237.8, 9, 9)],
+      segments: [h(41.8, 567.6, 200.8), ...rows.map(y => h(41.8, 474, y + 12)), h(41.8, 474, 212.8),
+        v(284.5, 200.8, 260.8), v(380.4, 200.8, 260.8), v(474, 200.8, 260.8)],
+    });
+    const cost = rows.map(y => boxes.find(box => Math.abs(box.y - y) < 1 && box.x > 280 && box.x < 300));
+    expect(cost.map(box => box.label)).toEqual([1, 2, 3, 4].map(index => `(b) Cost (business use only) / 18, row ${index}`));
+  });
+});
