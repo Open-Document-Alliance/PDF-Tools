@@ -622,5 +622,63 @@
     "branch": 0.845
    }
   }
+ },
+ "selected_held_out_2026_12_10": {
+  "status": "frozen for bead x2tn before any detector run on these files; no detector change is planned. Truth follows, made blind to the detector; measured once on the v0.18.2 detector.",
+  "why": "Every earlier held-out set has been measured and its aggregates seen. The next round needs a new one that includes Schedule-style forms whose lines run in two columns or carry a sidebar heading; the five public forms used in the review of #302 (Schedule C 1996, Schedules A and B 1996, Form 2210 1996, Form 8822 1997, Form N1) are seen and cannot be in it.",
+  "draw": "One form from each of three pools listed before the draw, each ordered by sha256('flat-form x2tn held-out draw 2026-12-10' + name), first taken. Pool A, IRS 1996 forms whose expense lines run in two columns, never run (Schedule F, Form 4835): Form 4835. Pool B, IRS 1996 forms whose lines carry a sidebar heading, never run (Forms 1040, 1065, 1120, 1120S, 1041): Form 1065. Pool C, the HMRC continuation sheets listed for the 17j1 draw and not drawn (C4(S)(C) 2022, FEU 1(CS)): C4(S)(C).",
+  "pages": "Form 4835 page 2 is only instructions, so page 1 is annotated. Form 1065 has four pages with places to fill; the first two are annotated. C4(S)(C) has two pages, both annotated.",
+  "forms": [
+   {
+    "file": "us-irs-4835-1996.pdf",
+    "set": "held_out_2026_12_10",
+    "pages": 2,
+    "annotate_pages": [
+     1
+    ],
+    "sha256": "aa11af99f0ab5ba153392caf674723873233a97f45a537755228f85c824f2ac8",
+    "issuer": "Internal Revenue Service",
+    "title": "Form 4835, Farm Rental Income and Expenses (1996)",
+    "source_url": "https://www.irs.gov/pub/irs-prior/f4835--1996.pdf",
+    "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
+    "licence": "US federal government work, public domain (17 U.S.C. 105)",
+    "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
+    "truth": "us-irs-4835-1996.json"
+   },
+   {
+    "file": "us-irs-1065-1996.pdf",
+    "set": "held_out_2026_12_10",
+    "pages": 4,
+    "annotate_pages": [
+     1,
+     2
+    ],
+    "sha256": "6853bfdd2b6240fc953307c17fef4a7176d91a7b4b914ded20c6ef83049179a4",
+    "issuer": "Internal Revenue Service",
+    "title": "Form 1065, U.S. Partnership Return of Income (1996)",
+    "source_url": "https://www.irs.gov/pub/irs-prior/f1065--1996.pdf",
+    "landing_url": "https://www.irs.gov/prior-year-forms-and-instructions",
+    "licence": "US federal government work, public domain (17 U.S.C. 105)",
+    "licence_url": "https://www.copyright.gov/title17/92chap1.html#105",
+    "truth": "us-irs-1065-1996.json"
+   },
+   {
+    "file": "uk-hmrc-c4sc-2022.pdf",
+    "set": "held_out_2026_12_10",
+    "pages": 2,
+    "annotate_pages": [
+     1,
+     2
+    ],
+    "sha256": "b6d07c9460456752d095b430ee3246ac3118529cc244f9a458b32112d3298890",
+    "issuer": "HM Revenue & Customs",
+    "title": "C4(S)(C) Continuation page for form C4(S) (2021 or 2022)",
+    "source_url": "https://assets.publishing.service.gov.uk/government/uploads/system/uploads/attachment_data/file/1052586/C4SC-2022.pdf",
+    "landing_url": "https://www.gov.uk/hmrc-internal-manuals/inheritance-tax-manual/ihtm10754",
+    "licence": "Open Government Licence v3.0, Crown copyright",
+    "licence_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+    "truth": "uk-hmrc-c4sc-2022.json"
+   }
+  ]
  }
 }
