@@ -18,7 +18,14 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { exchangeLuminToken, LUMIN_OAUTH_AUTHORIZATION_ENDPOINT } from "../server/lumin-oauth-loopback.js";
 import { open, parseSealingKeys, seal, SealRefused } from "./sealed.mjs";
 
-export const LUMIN_SCOPES = Object.freeze(["openid", "profile.read", "sign:requests"]);
+// Lumin issues a refresh token only when offline_access is granted. It is
+// requested every time, and a token reply that leaves it out is still
+// accepted: the connection then works until the access token expires, and the
+// person connects again (see issueTokens, which issues no refresh token then).
+export const LUMIN_REQUIRED_SCOPES = Object.freeze(["openid", "profile.read", "sign:requests"]);
+export const LUMIN_OFFLINE_SCOPE = "offline_access";
+export const LUMIN_SCOPES = Object.freeze([...LUMIN_REQUIRED_SCOPES, LUMIN_OFFLINE_SCOPE]);
+const LUMIN_SCOPE_CHECK = Object.freeze({ expectedScopes: LUMIN_REQUIRED_SCOPES, optionalScopes: Object.freeze([LUMIN_OFFLINE_SCOPE]) });
 export const SIGN_SCOPE = "sign";
 export const SIGN_RESOURCE_PATH = "/mcp/sign";
 export const LUMIN_CALLBACK_PATH = "/oauth/lumin/callback";
@@ -54,7 +61,9 @@ export function signingConfig(env = process.env) {
     ? env.PDF_TOOLS_LUMIN_CLIENT_ID : null;
   const luminClientSecret = typeof env.PDF_TOOLS_LUMIN_CLIENT_SECRET === "string" && env.PDF_TOOLS_LUMIN_CLIENT_SECRET
     ? env.PDF_TOOLS_LUMIN_CLIENT_SECRET : null;
-  if (!keys || !luminClientId || env.PDF_TOOLS_SIGN_ENABLED !== "1") return null;
+  // Lumin registers this as a confidential client (client_secret_post), so
+  // the surface stays off until the secret is configured too.
+  if (!keys || !luminClientId || !luminClientSecret || env.PDF_TOOLS_SIGN_ENABLED !== "1") return null;
   return Object.freeze({ keys, luminClientId, luminClientSecret });
 }
 
@@ -317,9 +326,8 @@ export async function authorizeDecision(request, config, now) {
 }
 
 function luminForm(config, fields) {
-  const form = new URLSearchParams({ client_id: config.luminClientId, ...fields });
-  if (config.luminClientSecret) form.set("client_secret", config.luminClientSecret);
-  return form;
+  // client_secret_post: the secret goes in the form body, never a header or URL.
+  return new URLSearchParams({ client_id: config.luminClientId, client_secret: config.luminClientSecret, ...fields });
 }
 
 /** Step 4: Lumin returns here. Exchange its code, then hand Claude a sealed code. */
@@ -345,7 +353,7 @@ export async function luminCallback(request, config, now, { fetchFn = globalThis
     tokens = await exchangeLuminToken(luminForm(config, {
       grant_type: "authorization_code", code, code_verifier: state.v,
       redirect_uri: `${originOf(request)}${LUMIN_CALLBACK_PATH}`,
-    }), { fetchFn, expectedScopes: [...LUMIN_SCOPES] });
+    }), { fetchFn, ...LUMIN_SCOPE_CHECK });
   } catch {
     return back({ error: "server_error", error_description: "The Lumin token exchange failed." });
   }
@@ -406,8 +414,13 @@ export async function token(request, config, now, { fetchFn = globalThis.fetch }
     if (!equalStrings(refresh.c, clientDigest(clientId))) return oauthError(400, "invalid_grant", "The refresh token belongs to another client.");
     let tokens;
     try {
-      tokens = await exchangeLuminToken(luminForm(config, { grant_type: "refresh_token", refresh_token: refresh.r }), { fetchFn, expectedScopes: [...LUMIN_SCOPES] });
-    } catch {
+      tokens = await exchangeLuminToken(luminForm(config, { grant_type: "refresh_token", refresh_token: refresh.r }), { fetchFn, ...LUMIN_SCOPE_CHECK });
+    } catch (error) {
+      // A Lumin outage is not a refused grant: answer 503 so the client keeps
+      // its refresh token and tries again, instead of making the person reconnect.
+      if (error?.retryable === true) {
+        return json(503, { error: "temporarily_unavailable", error_description: "Lumin could not be reached. Try again shortly." }, { "retry-after": "30" });
+      }
       return oauthError(400, "invalid_grant", "Lumin did not refresh this authorization. Connect again.");
     }
     return issueTokens(config, now, { access: tokens.accessToken, refresh: tokens.refreshToken ?? refresh.r, luminExpiresAt: now + tokens.expiresIn, client: refresh.c });

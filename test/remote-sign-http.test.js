@@ -7,7 +7,7 @@ import { handleSignFetch } from "../remote/sign-http.mjs";
 const ORIGIN = "https://mcp.opendocuments.ai";
 const NOW = Math.floor(Date.now() / 1000);
 const KEYS = `k1:${"e".repeat(64)}`;
-const ENV = { PDF_TOOLS_SIGN_ENABLED: "1", PDF_TOOLS_SIGN_SEALING_KEYS: KEYS, PDF_TOOLS_LUMIN_CLIENT_ID: "synthetic-client" };
+const ENV = { PDF_TOOLS_SIGN_ENABLED: "1", PDF_TOOLS_SIGN_SEALING_KEYS: KEYS, PDF_TOOLS_LUMIN_CLIENT_ID: "synthetic-client", PDF_TOOLS_LUMIN_CLIENT_SECRET: "synthetic-secret" };
 const MCP_HEADERS = { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-11-25" };
 
 async function mcp(handler, path, message, headers = {}) {
