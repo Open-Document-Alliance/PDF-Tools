@@ -5,7 +5,7 @@
       "id": "example-fw9",
       "source": "local",
       "path": "../../../example-fw9.pdf",
-      "sha256": "dbae1d3279aa5c7a1c6365c2155c71758f1e9d417ce7f1ad1bb25287f7893978",
+      "sha256": "a441411750786f91041dae9bd02cc9687228af1dee24089d02b3b3f1133119bf",
       "description": "Older IRS W-9 shipped with the repo — 4-page layout",
       "min_score": 1,
       "expected_zones": [
