@@ -5,7 +5,7 @@
     {
       "id": "pdf-tools.eval.v1.irs-w9-2014",
       "path": "../../../example-fw9.pdf",
-      "sha256": "dbae1d3279aa5c7a1c6365c2155c71758f1e9d417ce7f1ad1bb25287f7893978",
+      "sha256": "a441411750786f91041dae9bd02cc9687228af1dee24089d02b3b3f1133119bf",
       "media_type": "application/pdf",
       "partition": "development",
       "category": "public_golden_form",
@@ -15,7 +15,7 @@
         "kind": "public",
         "origin": "Repository copy derived from Internal Revenue Service Form W-9, revision December 2014; PDF metadata records a pdf-lib modification on 2025-06-26",
         "source_url": "https://www.irs.gov/pub/irs-prior/fw9--2014.pdf",
-        "generator": "Existing repository fixture; no reproducible generator is available for its 2025 pdf-lib modification",
+        "generator": "scripts/make-example-fw9.mjs: the 2025 pdf-lib fixture (commit ae46b0d6) with playful fictional field values set by pdf-lib, with objects nothing refers to dropped by the repository's dropUnreferencedObjects",
         "reused_from": "test/fixtures/golden-forms/expected.json#example-fw9"
       },
       "license": {
@@ -27,7 +27,7 @@
       "privacy": {
         "class": "public",
         "contains_personal_data": false,
-        "notes": "Blank public tax form; no completed taxpayer fields or user data."
+        "notes": "Public tax form whose fields hold playful fictional values (an invented person, business and town); no real person, organisation or user data."
       },
       "expected": {
         "document": {
