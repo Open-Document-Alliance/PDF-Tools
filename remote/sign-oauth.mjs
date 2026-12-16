@@ -267,8 +267,46 @@ function consentPage({ pending, nonce, clientName, redirectUri }) {
       "x-content-type-options": "nosniff",
       "x-frame-options": "DENY",
       "referrer-policy": "no-referrer",
-      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://auth.luminpdf.com https://claude.ai https://claude.com http://localhost:* http://127.0.0.1:* http://[::1]:*; frame-ancestors 'none'; base-uri 'none'",
+      // form-action also governs every redirect that follows the form's POST,
+      // so the POST never redirects: both answers are pages of our own that
+      // navigate on (navigationPage). The form only ever posts to itself.
+      "content-security-policy": CONSENT_PAGE_CSP,
       "set-cookie": `${CONSENT_COOKIE}=${nonce}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${CONSENT_TTL_SECONDS}`,
+    },
+  });
+}
+
+export const CONSENT_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+export const NAVIGATION_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'";
+
+/**
+ * Answer the consent POST with a page that navigates on by itself, instead of
+ * a redirect. A redirect stays inside the form submission, and browsers apply
+ * the consent page's form-action to every hop of it: Lumin's authorize
+ * endpoint redirects to account.luminpdf.com (and, for someone already signed
+ * in, on through its consent, our callback and Claude), which Chrome blocked
+ * (2026-12-16), and an IPv6 loopback client cannot be named in CSP at all. A
+ * meta refresh starts a new navigation that form-action does not govern, so it
+ * works whatever hosts the next step passes through.
+ */
+function navigationPage(target, { title, text, linkText }) {
+  const href = escapeHtml(target);
+  const body = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta http-equiv="refresh" content="0;url=${href}">
+<title>${escapeHtml(title)}</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem;color:#1a1a1a}h1{font-size:1.3rem}</style>
+<h1>${escapeHtml(title)}</h1>
+<p>${escapeHtml(text)} If nothing happens, <a href="${href}" rel="noreferrer">${escapeHtml(linkText)}</a>.</p></html>`;
+  return new Response(body, {
+    status: 200,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+      "x-frame-options": "DENY",
+      "referrer-policy": "no-referrer",
+      "content-security-policy": NAVIGATION_PAGE_CSP,
+      "set-cookie": clearConsentCookie,
     },
   });
 }
@@ -299,14 +337,14 @@ export async function authorizeDecision(request, config, now) {
   }
   const nonce = readCookie(request, CONSENT_COOKIE);
   if (!nonce || !equalStrings(b64url(sha256(`consent:${nonce}`)), pending.h)) {
-    return errorPage(403, "This sign-in could not be confirmed in this browser. Start again from Claude.");
+    return errorPage(403, "This sign-in could not continue in this browser: it was already continued, it was started in another browser, or cookies are blocked for this site. Close this tab and connect again from Claude.");
   }
   const back = fields => {
     const target = new URL(pending.u);
     for (const [key, value] of Object.entries(fields)) target.searchParams.set(key, value);
     if (pending.s !== undefined) target.searchParams.set("state", pending.s);
     target.searchParams.set("iss", originOf(request));
-    return new Response(null, { status: 303, headers: { location: target.href, "cache-control": "no-store", "referrer-policy": "no-referrer", "set-cookie": clearConsentCookie } });
+    return navigationPage(target.href, { title: "Returning to your app", text: `Going back to ${target.host}.`, linkText: "return now" });
   };
   if (form.get("decision") !== "allow") return back({ error: "access_denied", error_description: "The person cancelled." });
 
@@ -322,7 +360,7 @@ export async function authorizeDecision(request, config, now) {
   target.searchParams.set("state", sealedState);
   target.searchParams.set("code_challenge", b64url(sha256(luminVerifier)));
   target.searchParams.set("code_challenge_method", "S256");
-  return new Response(null, { status: 303, headers: { location: target.href, "cache-control": "no-store", "referrer-policy": "no-referrer", "set-cookie": clearConsentCookie } });
+  return navigationPage(target.href, { title: "Continuing to Lumin", text: "Sign in to Lumin to finish connecting PDF Tools.", linkText: "continue to Lumin" });
 }
 
 function luminForm(config, fields) {

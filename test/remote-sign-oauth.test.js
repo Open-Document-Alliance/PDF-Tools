@@ -2,8 +2,8 @@ import { createHash, randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import {
-  authenticate, authorizationServerMetadata, authorize, authorizeDecision, isAllowedRedirectUri, luminCallback,
-  protectedResourceMetadata, register, signingConfig, token,
+  authenticate, authorizationServerMetadata, authorize, authorizeDecision, CONSENT_PAGE_CSP, NAVIGATION_PAGE_CSP,
+  isAllowedRedirectUri, luminCallback, protectedResourceMetadata, register, signingConfig, token,
 } from "../remote/sign-oauth.mjs";
 
 const ORIGIN = "https://mcp.opendocuments.ai";
@@ -65,12 +65,22 @@ function decide({ pending, cookie, decision = "allow" }) {
   }), config, NOW + 2);
 }
 
+/** The URL the consent answer navigates to (meta refresh, matching link). */
+async function luminTargetOf(response) {
+  const html = await response.clone().text();
+  const refresh = /<meta http-equiv="refresh" content="0;url=([^"]+)">/.exec(html);
+  const link = /<a href="([^"]+)" rel="noreferrer">/.exec(html);
+  const decode = value => value.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+  expect(refresh && link && refresh[1] === link[1]).toBe(true);
+  return new URL(decode(refresh[1]));
+}
+
 async function fullFlow(lumin = fakeLumin()) {
   const { body: client } = await registerClient();
   const { url, verifier } = authorizeUrl(client.client_id);
   const page = authorize(new Request(url), config, NOW);
   const toLumin = await decide(await consent(page));
-  const luminUrl = new URL(toLumin.headers.get("location"));
+  const luminUrl = await luminTargetOf(toLumin);
   const callback = await luminCallback(new Request(`${ORIGIN}/oauth/lumin/callback?code=synthetic-lumin-code&state=${encodeURIComponent(luminUrl.searchParams.get("state"))}`), config, NOW + 5, { fetchFn: lumin.fetchFn });
   const back = new URL(callback.headers.get("location"));
   const tokenResponse = await token(new Request(`${ORIGIN}/oauth/token`, {
@@ -112,7 +122,8 @@ describe("hosted signing OAuth (stateless proxy to Lumin)", () => {
 
   it("completes register, authorize, Lumin callback and code exchange without storing anything", async () => {
     const { toLumin, luminUrl, back, tokenResponse, lumin } = await fullFlow();
-    expect(toLumin.status).toBe(303);
+    expect(toLumin.status).toBe(200);
+    expect(toLumin.headers.get("location")).toBeNull();
     expect(luminUrl.origin + luminUrl.pathname).toBe("https://auth.luminpdf.com/oauth2/auth");
     expect(luminUrl.searchParams.get("client_id")).toBe("synthetic-lumin-client");
     expect(luminUrl.searchParams.get("redirect_uri")).toBe(`${ORIGIN}/oauth/lumin/callback`);
@@ -189,7 +200,7 @@ describe("hosted signing OAuth (stateless proxy to Lumin)", () => {
     const page = authorize(new Request(authorizeUrl(client.client_id).url), config, NOW);
     expect(page.status).toBe(200);
     expect(page.headers.get("x-frame-options")).toBe("DENY");
-    expect(page.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    expect(page.headers.get("content-security-policy")).toBe(CONSENT_PAGE_CSP);
     expect(page.headers.get("set-cookie")).toMatch(/^__Host-pdftools_consent=[A-Za-z0-9_-]+; Path=\/; Secure; HttpOnly; SameSite=Strict/);
     const seen = await consent(page);
     expect(seen.html).not.toContain("<script>");
@@ -202,12 +213,68 @@ describe("hosted signing OAuth (stateless proxy to Lumin)", () => {
     const otherBrowser = await decide({ pending: seen.pending, cookie: "__Host-pdftools_consent=someone-elses-nonce" });
     expect(otherBrowser.status).toBe(403);
     const cancelled = await decide({ ...seen, decision: "deny" });
-    expect(new URL(cancelled.headers.get("location")).searchParams.get("error")).toBe("access_denied");
+    expect(cancelled.status).toBe(200);
+    expect(cancelled.headers.get("location")).toBeNull();
+    const back = await luminTargetOf(cancelled);
+    expect(back.origin + back.pathname).toBe(CALLBACK);
+    expect(back.searchParams.get("error")).toBe("access_denied");
+    expect(back.searchParams.get("state")).toBe("claude-state-1");
+    expect(back.searchParams.get("iss")).toBe(ORIGIN);
+    expect(back.searchParams.get("error_description")).toBe("The person cancelled.");
+    expect(cancelled.headers.get("content-security-policy")).toBe(NAVIGATION_PAGE_CSP);
+    expect(cancelled.headers.get("set-cookie")).toMatch(/^__Host-pdftools_consent=; .*Max-Age=0/);
     const late = await authorizeDecision(new Request(`${ORIGIN}/oauth/authorize`, {
       method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", cookie: seen.cookie },
       body: new URLSearchParams({ pending: seen.pending, decision: "allow" }).toString(),
     }), config, NOW + 601);
     expect(late.status).toBe(400);
+  });
+
+  it("hands the browser on to Lumin with a page of its own, so form-action never meets Lumin's redirects", async () => {
+    // Chrome applies the consent page's form-action to every redirect after the
+    // POST. Lumin's authorize endpoint redirects to account.luminpdf.com, so a
+    // 303 from the POST was blocked in the browser (2026-12-16).
+    const { toLumin, luminUrl } = await fullFlow();
+    expect(toLumin.status).toBe(200);
+    expect(toLumin.headers.get("location")).toBeNull();
+    expect(toLumin.headers.get("content-type")).toBe("text/html; charset=utf-8");
+    expect(toLumin.headers.get("content-security-policy")).toBe(NAVIGATION_PAGE_CSP);
+    expect(NAVIGATION_PAGE_CSP).toContain("form-action 'none'");
+    expect(toLumin.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(toLumin.headers.get("x-frame-options")).toBe("DENY");
+    expect(toLumin.headers.get("set-cookie")).toMatch(/^__Host-pdftools_consent=; .*Max-Age=0/);
+    expect(luminUrl.origin + luminUrl.pathname).toBe("https://auth.luminpdf.com/oauth2/auth");
+    const html = await toLumin.text();
+    expect(html).toContain('<meta name="referrer" content="no-referrer">');
+    expect(html).not.toMatch(/<script|<form/i);
+    expect(html).not.toContain("synthetic-lumin-secret");
+    // The consent form only ever posts to itself, and its answer never redirects.
+    expect(CONSENT_PAGE_CSP).toBe("default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+  });
+
+  it("explains a second Continue after the first one already went through", async () => {
+    const { body: client } = await registerClient();
+    const seen = await consent(authorize(new Request(authorizeUrl(client.client_id).url), config, NOW));
+    const first = await decide(seen);
+    expect(first.status).toBe(200);
+    // The browser dropped the cookie the first answer cleared.
+    const second = await decide({ pending: seen.pending, cookie: null });
+    expect(second.status).toBe(403);
+    expect(await second.text()).toContain("already continued");
+  });
+
+  it("keeps a hostile state and an odd loopback callback inert on the navigation page", async () => {
+    for (const redirect of ["http://127.0.0.1:9/a'b%22c%3Cd%3E", "http://[::1]:9/cb", "http://localhost:9/cb;url=https://evil.example"]) {
+      const { body: client } = await registerClient([redirect]);
+      const { url } = authorizeUrl(client.client_id, { params: { redirect_uri: redirect, state: `"><script>x</script>'` } });
+      const seen = await consent(authorize(new Request(url), config, NOW));
+      const cancelled = await decide({ ...seen, decision: "deny" });
+      expect(await cancelled.clone().text()).not.toMatch(/<script/i);
+      const target = await luminTargetOf(cancelled);
+      expect(`${target.origin}${target.pathname}`).toBe(new URL(redirect).origin + new URL(redirect).pathname);
+      expect(target.searchParams.get("state")).toBe(`"><script>x</script>'`);
+      expect(target.searchParams.get("error")).toBe("access_denied");
+    }
   });
 
   it("refuses a tampered or expired Lumin callback state without redirecting", async () => {
