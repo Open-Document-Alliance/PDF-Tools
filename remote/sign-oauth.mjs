@@ -337,7 +337,7 @@ export async function authorizeDecision(request, config, now) {
   }
   const nonce = readCookie(request, CONSENT_COOKIE);
   if (!nonce || !equalStrings(b64url(sha256(`consent:${nonce}`)), pending.h)) {
-    return errorPage(403, "This sign-in was already continued, or it was started in another browser. Close this tab and connect again from Claude.");
+    return errorPage(403, "This sign-in could not continue in this browser: it was already continued, it was started in another browser, or cookies are blocked for this site. Close this tab and connect again from Claude.");
   }
   const back = fields => {
     const target = new URL(pending.u);

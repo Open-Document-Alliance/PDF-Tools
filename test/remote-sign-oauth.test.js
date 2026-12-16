@@ -200,7 +200,7 @@ describe("hosted signing OAuth (stateless proxy to Lumin)", () => {
     const page = authorize(new Request(authorizeUrl(client.client_id).url), config, NOW);
     expect(page.status).toBe(200);
     expect(page.headers.get("x-frame-options")).toBe("DENY");
-    expect(page.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    expect(page.headers.get("content-security-policy")).toBe(CONSENT_PAGE_CSP);
     expect(page.headers.get("set-cookie")).toMatch(/^__Host-pdftools_consent=[A-Za-z0-9_-]+; Path=\/; Secure; HttpOnly; SameSite=Strict/);
     const seen = await consent(page);
     expect(seen.html).not.toContain("<script>");
@@ -219,6 +219,10 @@ describe("hosted signing OAuth (stateless proxy to Lumin)", () => {
     expect(back.origin + back.pathname).toBe(CALLBACK);
     expect(back.searchParams.get("error")).toBe("access_denied");
     expect(back.searchParams.get("state")).toBe("claude-state-1");
+    expect(back.searchParams.get("iss")).toBe(ORIGIN);
+    expect(back.searchParams.get("error_description")).toBe("The person cancelled.");
+    expect(cancelled.headers.get("content-security-policy")).toBe(NAVIGATION_PAGE_CSP);
+    expect(cancelled.headers.get("set-cookie")).toMatch(/^__Host-pdftools_consent=; .*Max-Age=0/);
     const late = await authorizeDecision(new Request(`${ORIGIN}/oauth/authorize`, {
       method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", cookie: seen.cookie },
       body: new URLSearchParams({ pending: seen.pending, decision: "allow" }).toString(),
@@ -257,6 +261,20 @@ describe("hosted signing OAuth (stateless proxy to Lumin)", () => {
     const second = await decide({ pending: seen.pending, cookie: null });
     expect(second.status).toBe(403);
     expect(await second.text()).toContain("already continued");
+  });
+
+  it("keeps a hostile state and an odd loopback callback inert on the navigation page", async () => {
+    for (const redirect of ["http://127.0.0.1:9/a'b%22c%3Cd%3E", "http://[::1]:9/cb", "http://localhost:9/cb;url=https://evil.example"]) {
+      const { body: client } = await registerClient([redirect]);
+      const { url } = authorizeUrl(client.client_id, { params: { redirect_uri: redirect, state: `"><script>x</script>'` } });
+      const seen = await consent(authorize(new Request(url), config, NOW));
+      const cancelled = await decide({ ...seen, decision: "deny" });
+      expect(await cancelled.clone().text()).not.toMatch(/<script/i);
+      const target = await luminTargetOf(cancelled);
+      expect(`${target.origin}${target.pathname}`).toBe(new URL(redirect).origin + new URL(redirect).pathname);
+      expect(target.searchParams.get("state")).toBe(`"><script>x</script>'`);
+      expect(target.searchParams.get("error")).toBe("access_denied");
+    }
   });
 
   it("refuses a tampered or expired Lumin callback state without redirecting", async () => {
