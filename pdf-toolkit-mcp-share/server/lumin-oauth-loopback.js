@@ -176,7 +176,7 @@ async function readBoundedResponse(response) {
   return Buffer.concat(chunks, total).toString("utf8");
 }
 
-function normalizeTokenResponse(value, expectedScopes) {
+function normalizeTokenResponse(value, expectedScopes, optionalScopes = []) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw oauthError("LUMIN_OAUTH_TOKEN_RESPONSE_INVALID", "Lumin returned an invalid token response.");
   }
@@ -197,10 +197,13 @@ function normalizeTokenResponse(value, expectedScopes) {
     if (value.scope !== undefined) {
       const observedScope = assertBoundedString(value.scope, { maxBytes: 4096, name: "token scope" });
       const observedScopes = observedScope.split(/\s+/);
+      // Every expected scope must be granted. An optional scope (the hosted
+      // client's offline_access) may be granted or left out, since a server
+      // can issue a refresh token without echoing it. Anything else is refused.
       if (
-        observedScopes.length !== expectedScopes.length
-        || new Set(observedScopes).size !== observedScopes.length
+        new Set(observedScopes).size !== observedScopes.length
         || expectedScopes.some(expectedScope => !observedScopes.includes(expectedScope))
+        || observedScopes.some(observed => !expectedScopes.includes(observed) && !optionalScopes.includes(observed))
       ) {
         throw new Error("scope mismatch");
       }
@@ -228,8 +231,11 @@ function normalizeTokenResponse(value, expectedScopes) {
  * Shared by the local loopback flow and the hosted signing surface, so both
  * send the same PDF-Tools User-Agent and apply the same response checks.
  */
-export async function exchangeLuminToken(form, { fetchFn = globalThis.fetch, expectedScopes } = {}) {
-  if (!(form instanceof URLSearchParams) || typeof fetchFn !== "function" || !Array.isArray(expectedScopes)) {
+export async function exchangeLuminToken(form, { fetchFn = globalThis.fetch, expectedScopes, optionalScopes = [] } = {}) {
+  if (
+    !(form instanceof URLSearchParams) || typeof fetchFn !== "function" || !Array.isArray(expectedScopes)
+    || !Array.isArray(optionalScopes) || optionalScopes.some(scope => typeof scope !== "string" || !SCOPE_PATTERN.test(scope))
+  ) {
     throw oauthError("LUMIN_OAUTH_TOKEN_REQUEST_INVALID", "Invalid Lumin token request.");
   }
   let response;
@@ -261,7 +267,7 @@ export async function exchangeLuminToken(form, { fetchFn = globalThis.fetch, exp
     if (error?.code === "LUMIN_OAUTH_TOKEN_RESPONSE_INVALID") throw error;
     throw oauthError("LUMIN_OAUTH_TOKEN_RESPONSE_INVALID", "Lumin returned an invalid token response.");
   }
-  return normalizeTokenResponse(parsed, expectedScopes);
+  return normalizeTokenResponse(parsed, expectedScopes, optionalScopes);
 }
 
 export async function createLuminOAuthLoopbackSession({
