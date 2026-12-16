@@ -54,7 +54,7 @@ The server is the OAuth authorization server Claude talks to, and a client of Lu
 - **Repeat sends within the preparation window.** A preparation token is valid for 30 minutes and is not consumed, so a client that calls send twice with valid confirmations creates two requests. The confirmation must be within 10 minutes and not earlier than the preparation, which narrows this; an idempotency key from Lumin would close it (S6).
 - **Keys per environment.** The sealing AAD binds purpose and key ID, not the host. Previews and production must use different sealing keys, or a value sealed on one is accepted by the other. Preview qualification uses a throwaway per-deployment key.
 - **Lumin codes in platform request logs.** Vercel's own request log records the callback URL, including Lumin's one-time code. That code is useless without the PKCE verifier, which exists only inside the sealed state.
-- **Refresh failures.** A failed Lumin refresh, including a network failure, currently answers `invalid_grant`, which makes the client reconnect. Distinguishing transport failures is a follow-up.
+- **Refresh failures.** A Lumin outage on refresh (no answer, a 5xx or a 429) answers 503 `temporarily_unavailable` with `Retry-After: 30`, so the client keeps its refresh token. A refusal (any other error status, or a reply whose scopes do not fit) answers `invalid_grant`, which makes the person reconnect. Because nothing is stored, a client that retries with an older sealed refresh token after Lumin rotated it sends Lumin a spent token; Lumin may then revoke the chain and the person reconnects. That fails closed.
 
 ## Tools on `/mcp/sign`
 
@@ -75,7 +75,7 @@ The server is the OAuth authorization server Claude talks to, and a client of Lu
 - **Send re-prepares.** `send_lumin_request` takes the same source document, refuses `SOURCE_CHANGED` if its digest differs, prepares again (deterministic: pdf-lib loads with `updateMetadata: false`), and refuses `PREPARATION_MISMATCH` unless the bytes and mapping equal the preview. Only then does it make the single Lumin request, with the same multipart fields as the local transport (`use_text_tags: true`, `SAME_TIME`). The September 2026 live send used a PDF with visible boxes and no Lumin text tags, and Lumin accepted it; whether text tags would improve field placement is a question for Lumin.
 - **Limits:** at most 10 people and 40 boxes per request, expiry between one hour and one year, prepared PDF at most 3 MB (the hosted output limit).
 - **The token reaches the worker as data.** `/mcp/sign` opens the sealed access token and passes the Lumin token to the per-call worker in `workerData.context`, never as a tool argument. The public `/mcp` passes no context, so it can neither list nor call the signing tools.
-- **Configuration:** `PDF_TOOLS_SIGN_ENABLED=1`, `PDF_TOOLS_SIGN_SEALING_KEYS`, `PDF_TOOLS_LUMIN_CLIENT_ID` and optionally `PDF_TOOLS_LUMIN_CLIENT_SECRET`. Any missing piece returns 503 on every signing path.
+- **Configuration:** `PDF_TOOLS_SIGN_ENABLED=1`, `PDF_TOOLS_SIGN_SEALING_KEYS`, `PDF_TOOLS_LUMIN_CLIENT_ID` and `PDF_TOOLS_LUMIN_CLIENT_SECRET` (Lumin registers a confidential client). Any missing piece returns 503 on every signing path. The values are read per request, but Vercel fixes environment values into each deployment, so a rotated secret takes effect with the next deployment.
 
 ## Gates before this surface is public
 

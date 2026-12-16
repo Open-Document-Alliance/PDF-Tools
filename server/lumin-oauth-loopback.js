@@ -231,6 +231,17 @@ function normalizeTokenResponse(value, expectedScopes, optionalScopes = []) {
  * Shared by the local loopback flow and the hosted signing surface, so both
  * send the same PDF-Tools User-Agent and apply the same response checks.
  */
+/**
+ * A token request Lumin did not answer with success. `retryable` is true when
+ * the failure says nothing about the grant (no answer, a 5xx or a 429), so a
+ * caller can tell a Lumin outage from a refused or revoked grant.
+ */
+function tokenRequestFailed(retryable) {
+  const error = oauthError("LUMIN_OAUTH_TOKEN_REQUEST_FAILED", "Lumin token exchange failed.");
+  Object.defineProperty(error, "retryable", { value: retryable, enumerable: true, writable: false, configurable: false });
+  return error;
+}
+
 export async function exchangeLuminToken(form, { fetchFn = globalThis.fetch, expectedScopes, optionalScopes = [] } = {}) {
   if (
     !(form instanceof URLSearchParams) || typeof fetchFn !== "function" || !Array.isArray(expectedScopes)
@@ -251,10 +262,10 @@ export async function exchangeLuminToken(form, { fetchFn = globalThis.fetch, exp
       redirect: "error",
     });
   } catch {
-    throw oauthError("LUMIN_OAUTH_TOKEN_REQUEST_FAILED", "Lumin token exchange failed.");
+    throw tokenRequestFailed(true);
   }
   if (!(response instanceof Response) || !response.ok) {
-    throw oauthError("LUMIN_OAUTH_TOKEN_REQUEST_FAILED", "Lumin token exchange failed.");
+    throw tokenRequestFailed(response instanceof Response && (response.status >= 500 || response.status === 429));
   }
   const contentType = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
   if (contentType !== "application/json") {

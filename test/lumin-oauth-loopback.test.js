@@ -263,6 +263,13 @@ describe("Lumin OAuth loopback PKCE", () => {
       async () => new Response(JSON.stringify({ access_token: "x", expires_in: 3600, token_type: "MAC" }), {
         headers: { "content-type": "application/json" },
       }),
+      // The local public client keeps its exact scope check: offline_access is not accepted here.
+      async () => new Response(JSON.stringify({
+        access_token: "x",
+        expires_in: 3600,
+        scope: "openid profile.read sign:requests sign:requests.read offline_access",
+        token_type: "Bearer",
+      }), { headers: { "content-type": "application/json" } }),
     ];
     for (const fetchFn of cases) {
       const { session, callback } = await acceptedSession();

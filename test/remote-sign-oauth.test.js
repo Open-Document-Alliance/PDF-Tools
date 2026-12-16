@@ -85,6 +85,8 @@ describe("hosted signing OAuth (stateless proxy to Lumin)", () => {
     expect(signingConfig({ ...ENV, PDF_TOOLS_SIGN_ENABLED: undefined })).toBeNull();
     expect(signingConfig({ ...ENV, PDF_TOOLS_SIGN_SEALING_KEYS: "bad" })).toBeNull();
     expect(signingConfig({ ...ENV, PDF_TOOLS_LUMIN_CLIENT_ID: "" })).toBeNull();
+    expect(signingConfig({ ...ENV, PDF_TOOLS_LUMIN_CLIENT_SECRET: "" })).toBeNull();
+    expect(signingConfig({ ...ENV, PDF_TOOLS_LUMIN_CLIENT_SECRET: undefined })).toBeNull();
     const response = await register(new Request(`${ORIGIN}/oauth/register`, { method: "POST", body: "{}" }), null, NOW);
     expect(response.status).toBe(503);
   });
@@ -240,6 +242,14 @@ describe("hosted signing OAuth (stateless proxy to Lumin)", () => {
     expect(lumin.calls[0].form.get("refresh_token")).toBe("synthetic-lumin-refresh");
     const next = await refreshed.json();
     expect(authenticate(new Request(`${ORIGIN}/mcp/sign`, { headers: { authorization: `Bearer ${next.access_token}` } }), config, NOW + 4001).luminAccessToken).toBe("synthetic-lumin-access-2");
+    // Lumin rotated the refresh token: the next refresh must send the new one, never the spent one.
+    const rotated = fakeLumin({ accessToken: "synthetic-lumin-access-3", refreshToken: "synthetic-lumin-refresh-3" });
+    const third = await token(new Request(`${ORIGIN}/oauth/token`, {
+      method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: next.refresh_token, client_id: client.client_id }).toString(),
+    }), config, NOW + 8000, { fetchFn: rotated.fetchFn });
+    expect(third.status).toBe(200);
+    expect(rotated.calls[0].form.get("refresh_token")).toBe("synthetic-lumin-refresh-2");
     const { body: other } = await registerClient();
     const stolen = await token(new Request(`${ORIGIN}/oauth/token`, {
       method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -288,6 +298,38 @@ describe("hosted signing OAuth (stateless proxy to Lumin)", () => {
     const refused = await refreshWith(carried, fakeLumin({ status: 400 }), NOW + 8000);
     expect(refused.status).toBe(400);
     expect(await refused.json()).toMatchObject({ error: "invalid_grant" });
+    const narrowed = await refreshWith(carried, fakeLumin({ scope: "openid profile.read offline_access" }), NOW + 8000);
+    expect(narrowed.status).toBe(400);
+    expect(await narrowed.json()).toMatchObject({ error: "invalid_grant" });
+  });
+
+  it("answers a Lumin outage on refresh with 503, so the client keeps its refresh token", async () => {
+    const { client, tokenResponse } = await fullFlow();
+    const { refresh_token: refreshToken } = await tokenResponse.json();
+    const outages = [
+      async () => { throw new TypeError("fetch failed"); },
+      async () => new Response("busy", { status: 502, headers: { "content-type": "text/plain" } }),
+      async () => new Response("{}", { status: 503, headers: { "content-type": "application/json" } }),
+      async () => new Response("{}", { status: 429, headers: { "content-type": "application/json" } }),
+    ];
+    for (const fetchFn of outages) {
+      const response = await token(new Request(`${ORIGIN}/oauth/token`, {
+        method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken, client_id: client.client_id }).toString(),
+      }), config, NOW + 4000, { fetchFn });
+      expect(response.status).toBe(503);
+      expect(response.headers.get("retry-after")).toBe("30");
+      const body = await response.json();
+      expect(body).toMatchObject({ error: "temporarily_unavailable" });
+      expect(JSON.stringify(body)).not.toMatch(/fetch failed|busy|synthetic-lumin/);
+    }
+    for (const status of [400, 401]) {
+      const response = await token(new Request(`${ORIGIN}/oauth/token`, {
+        method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken, client_id: client.client_id }).toString(),
+      }), config, NOW + 4000, { fetchFn: fakeLumin({ status }).fetchFn });
+      expect(response.status).toBe(400);
+    }
   });
 
   it("asks for authorization with a pointer to the metadata when no token is sent", () => {
