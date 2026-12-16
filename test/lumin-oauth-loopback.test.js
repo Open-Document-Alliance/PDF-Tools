@@ -7,6 +7,7 @@ import {
   LUMIN_OAUTH_REGISTERED_REDIRECT_URI,
   LUMIN_OAUTH_TOKEN_ENDPOINT,
   createLuminOAuthLoopbackSession,
+  exchangeLuminToken,
 } from "../server/lumin-oauth-loopback.js";
 
 const sessions = new Set();
@@ -284,5 +285,24 @@ describe("Lumin OAuth loopback PKCE", () => {
     await expect(createLuminOAuthLoopbackSession({ clientId: "id", scopes: ["openid"], timeoutMs: 0 })).rejects.toMatchObject({
       code: "LUMIN_OAUTH_CONFIGURATION_INVALID",
     });
+  });
+});
+
+describe("exchangeLuminToken optional scopes", () => {
+  const reply = scope => vi.fn(async () => new Response(JSON.stringify({ access_token: "a", expires_in: 60, token_type: "bearer", scope }), { headers: { "content-type": "application/json" } }));
+  const exchange = (scope, options = {}) => exchangeLuminToken(new URLSearchParams({ grant_type: "refresh_token", refresh_token: "r" }), { fetchFn: reply(scope), expectedScopes: ["openid", "sign:requests"], ...options });
+
+  it("stays exact without optional scopes, as the local flow uses it", async () => {
+    await expect(exchange("openid sign:requests")).resolves.toMatchObject({ accessToken: "a", scope: "openid sign:requests" });
+    await expect(exchange("openid sign:requests offline_access")).rejects.toMatchObject({ code: "LUMIN_OAUTH_TOKEN_RESPONSE_INVALID" });
+  });
+
+  it("allows a listed optional scope to be granted or left out, and nothing else", async () => {
+    const optionalScopes = ["offline_access"];
+    await expect(exchange("openid sign:requests offline_access", { optionalScopes })).resolves.toMatchObject({ accessToken: "a" });
+    await expect(exchange("openid sign:requests", { optionalScopes })).resolves.toMatchObject({ accessToken: "a" });
+    await expect(exchange("openid offline_access", { optionalScopes })).rejects.toMatchObject({ code: "LUMIN_OAUTH_TOKEN_RESPONSE_INVALID" });
+    await expect(exchange("openid sign:requests offline_access other", { optionalScopes })).rejects.toMatchObject({ code: "LUMIN_OAUTH_TOKEN_RESPONSE_INVALID" });
+    await expect(exchange("openid sign:requests", { optionalScopes: ["bad scope"] })).rejects.toMatchObject({ code: "LUMIN_OAUTH_TOKEN_REQUEST_INVALID" });
   });
 });

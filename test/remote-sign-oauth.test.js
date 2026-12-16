@@ -20,11 +20,14 @@ const b64url = buffer => Buffer.from(buffer).toString("base64url");
 const challengeOf = verifier => b64url(createHash("sha256").update(verifier).digest());
 
 /** A fake Lumin token endpoint that records what it was sent. */
-function fakeLumin({ accessToken = "synthetic-lumin-access", refreshToken = "synthetic-lumin-refresh", expiresIn = 3600, status = 200 } = {}) {
+function fakeLumin({ accessToken = "synthetic-lumin-access", refreshToken = "synthetic-lumin-refresh", expiresIn = 3600, status = 200, scope = "openid profile.read sign:requests offline_access" } = {}) {
   const calls = [];
   const fetchFn = async (url, init) => {
     calls.push({ url, init, form: new URLSearchParams(init.body) });
-    return new Response(JSON.stringify({ access_token: accessToken, refresh_token: refreshToken, token_type: "bearer", expires_in: expiresIn, scope: "openid profile.read sign:requests" }), {
+    const body = { access_token: accessToken, token_type: "bearer", expires_in: expiresIn };
+    if (refreshToken !== null) body.refresh_token = refreshToken;
+    if (scope !== null) body.scope = scope;
+    return new Response(JSON.stringify(body), {
       status, headers: { "content-type": "application/json" },
     });
   };
@@ -111,7 +114,7 @@ describe("hosted signing OAuth (stateless proxy to Lumin)", () => {
     expect(luminUrl.origin + luminUrl.pathname).toBe("https://auth.luminpdf.com/oauth2/auth");
     expect(luminUrl.searchParams.get("client_id")).toBe("synthetic-lumin-client");
     expect(luminUrl.searchParams.get("redirect_uri")).toBe(`${ORIGIN}/oauth/lumin/callback`);
-    expect(luminUrl.searchParams.get("scope")).toBe("openid profile.read sign:requests");
+    expect(luminUrl.searchParams.get("scope")).toBe("openid profile.read sign:requests offline_access");
     expect(luminUrl.searchParams.get("code_challenge_method")).toBe("S256");
     expect(back.origin + back.pathname).toBe(CALLBACK);
     expect(back.searchParams.get("state")).toBe("claude-state-1");
@@ -121,7 +124,10 @@ describe("hosted signing OAuth (stateless proxy to Lumin)", () => {
     const [exchange] = lumin.calls;
     expect(exchange.init.headers["user-agent"]).toMatch(/^PDF-Tools\/\d+\.\d+\.\d+/);
     expect(exchange.form.get("grant_type")).toBe("authorization_code");
+    // client_secret_post: the secret travels in the form body, never in a header.
+    expect(exchange.form.get("client_id")).toBe("synthetic-lumin-client");
     expect(exchange.form.get("client_secret")).toBe("synthetic-lumin-secret");
+    expect(exchange.init.headers.authorization).toBeUndefined();
     expect(challengeOf(exchange.form.get("code_verifier"))).toBe(luminUrl.searchParams.get("code_challenge"));
 
     expect(tokenResponse.status).toBe(200);
@@ -240,6 +246,48 @@ describe("hosted signing OAuth (stateless proxy to Lumin)", () => {
       body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken, client_id: other.client_id }).toString(),
     }), config, NOW + 4000, { fetchFn: lumin.fetchFn });
     expect(stolen.status).toBe(400);
+  });
+
+  it("accepts a Lumin grant with or without offline_access, and refuses any other scope change", async () => {
+    for (const scope of ["openid profile.read sign:requests offline_access", "openid profile.read sign:requests", "offline_access sign:requests openid profile.read", null]) {
+      const { tokenResponse } = await fullFlow(fakeLumin({ scope }));
+      expect(tokenResponse.status).toBe(200);
+    }
+    for (const scope of ["openid profile.read", "openid profile.read sign:requests sign:admin", "openid profile.read sign:requests offline_access offline_access"]) {
+      const { callback } = await fullFlow(fakeLumin({ scope }));
+      expect(new URL(callback.headers.get("location")).searchParams.get("error")).toBe("server_error");
+    }
+  });
+
+  it("without a Lumin refresh token, issues no refresh token and the access token still works", async () => {
+    const { tokenResponse } = await fullFlow(fakeLumin({ refreshToken: null, scope: "openid profile.read sign:requests" }));
+    expect(tokenResponse.status).toBe(200);
+    const tokens = await tokenResponse.json();
+    expect(tokens.refresh_token).toBeUndefined();
+    expect(tokens.expires_in).toBeLessThanOrEqual(3600);
+    expect(authenticate(new Request(`${ORIGIN}/mcp/sign`, { headers: { authorization: `Bearer ${tokens.access_token}` } }), config, NOW + 20).luminAccessToken).toBe("synthetic-lumin-access");
+  });
+
+  it("keeps the Lumin refresh token when a refresh returns none, and reconnects when Lumin refuses", async () => {
+    const { client, tokenResponse } = await fullFlow();
+    const { refresh_token: first } = await tokenResponse.json();
+    const refreshWith = (refreshToken, lumin, at) => token(new Request(`${ORIGIN}/oauth/token`, {
+      method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken, client_id: client.client_id }).toString(),
+    }), config, at, { fetchFn: lumin.fetchFn });
+    const noRotation = fakeLumin({ accessToken: "synthetic-lumin-access-2", refreshToken: null });
+    const second = await refreshWith(first, noRotation, NOW + 4000);
+    expect(second.status).toBe(200);
+    expect(noRotation.calls[0].form.get("refresh_token")).toBe("synthetic-lumin-refresh");
+    expect(noRotation.calls[0].form.get("client_secret")).toBe("synthetic-lumin-secret");
+    const { refresh_token: carried } = await second.json();
+    expect(carried).toBeTruthy();
+    const again = fakeLumin({ accessToken: "synthetic-lumin-access-3" });
+    expect((await refreshWith(carried, again, NOW + 8000)).status).toBe(200);
+    expect(again.calls[0].form.get("refresh_token")).toBe("synthetic-lumin-refresh");
+    const refused = await refreshWith(carried, fakeLumin({ status: 400 }), NOW + 8000);
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toMatchObject({ error: "invalid_grant" });
   });
 
   it("asks for authorization with a pointer to the metadata when no token is sent", () => {

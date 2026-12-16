@@ -18,7 +18,14 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { exchangeLuminToken, LUMIN_OAUTH_AUTHORIZATION_ENDPOINT } from "../server/lumin-oauth-loopback.js";
 import { open, parseSealingKeys, seal, SealRefused } from "./sealed.mjs";
 
-export const LUMIN_SCOPES = Object.freeze(["openid", "profile.read", "sign:requests"]);
+// Lumin issues a refresh token only when offline_access is granted. It is
+// requested every time, and a token reply that leaves it out is still
+// accepted: the connection then works until the access token expires, and the
+// person connects again (see issueTokens, which issues no refresh token then).
+export const LUMIN_REQUIRED_SCOPES = Object.freeze(["openid", "profile.read", "sign:requests"]);
+export const LUMIN_OFFLINE_SCOPE = "offline_access";
+export const LUMIN_SCOPES = Object.freeze([...LUMIN_REQUIRED_SCOPES, LUMIN_OFFLINE_SCOPE]);
+const LUMIN_SCOPE_CHECK = Object.freeze({ expectedScopes: LUMIN_REQUIRED_SCOPES, optionalScopes: Object.freeze([LUMIN_OFFLINE_SCOPE]) });
 export const SIGN_SCOPE = "sign";
 export const SIGN_RESOURCE_PATH = "/mcp/sign";
 export const LUMIN_CALLBACK_PATH = "/oauth/lumin/callback";
@@ -345,7 +352,7 @@ export async function luminCallback(request, config, now, { fetchFn = globalThis
     tokens = await exchangeLuminToken(luminForm(config, {
       grant_type: "authorization_code", code, code_verifier: state.v,
       redirect_uri: `${originOf(request)}${LUMIN_CALLBACK_PATH}`,
-    }), { fetchFn, expectedScopes: [...LUMIN_SCOPES] });
+    }), { fetchFn, ...LUMIN_SCOPE_CHECK });
   } catch {
     return back({ error: "server_error", error_description: "The Lumin token exchange failed." });
   }
@@ -406,7 +413,7 @@ export async function token(request, config, now, { fetchFn = globalThis.fetch }
     if (!equalStrings(refresh.c, clientDigest(clientId))) return oauthError(400, "invalid_grant", "The refresh token belongs to another client.");
     let tokens;
     try {
-      tokens = await exchangeLuminToken(luminForm(config, { grant_type: "refresh_token", refresh_token: refresh.r }), { fetchFn, expectedScopes: [...LUMIN_SCOPES] });
+      tokens = await exchangeLuminToken(luminForm(config, { grant_type: "refresh_token", refresh_token: refresh.r }), { fetchFn, ...LUMIN_SCOPE_CHECK });
     } catch {
       return oauthError(400, "invalid_grant", "Lumin did not refresh this authorization. Connect again.");
     }
