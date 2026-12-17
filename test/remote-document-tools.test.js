@@ -125,7 +125,7 @@ describe("source-backed hosted reading", () => {
   ])("refuses malformed range %j and names the page count", async range => {
     const result = await callTool("read_pdf_pages", { pdf_base64: base64, ...range });
     refusal(result, "INVALID_PAGE_RANGE");
-    expect(result.content[0].text).toContain("The document has 3 pages.");
+    expect(result.content[0].text).toBe("INVALID_PAGE_RANGE: Request whole page numbers from 1, with end_page not before start_page. The document has 3 pages.");
   });
   it("still refuses more than 10 pages after clamping", async () => {
     const document = await PDFDocument.create();
@@ -133,6 +133,25 @@ describe("source-backed hosted reading", () => {
     const result = await callTool("read_pdf_pages", { pdf_base64: Buffer.from(await document.save()).toString("base64"), start_page: 1, end_page: 40 });
     refusal(result, "INVALID_PAGE_RANGE");
     expect(result.content[0].text).toBe("INVALID_PAGE_RANGE: Request at most 10 pages per call. The document has 12 pages.");
+  });
+  it("applies the output limit to the text with its clamp note", async () => {
+    const document = await PDFDocument.create();
+    const font = await document.embedFont(StandardFonts.Courier);
+    const page = document.addPage([2000, 2000]);
+    // 30,000 characters (the extractor keeps up to 40,000), 19,870 of them two
+    // bytes in UTF-8: about 49,976 bytes, under the limit alone, over it with the note.
+    let accented = 19_870;
+    for (let line = 0; line < 100; line++) {
+      const count = Math.min(300, accented);
+      accented -= count;
+      page.drawText("\u00e9".repeat(count) + "x".repeat(300 - count), { x: 5, y: 1990 - line * 13, size: 4, font });
+    }
+    const pdf_base64 = Buffer.from(await document.save()).toString("base64");
+    const plain = await callTool("read_pdf_pages", { pdf_base64 });
+    const size = Buffer.byteLength(plain.content[0].text, "utf8");
+    expect(size).toBeLessThanOrEqual(50_000);
+    expect(size).toBeGreaterThan(50_000 - "Document has 1 page; returned page 1 (requested 1-10).\n\n".length);
+    refusal(await callTool("read_pdf_pages", { pdf_base64, end_page: 10 }), "OUTPUT_TOO_LARGE");
   });
   it("clamps search and Markdown ranges the same way", async () => {
     const search = await callTool("search_pdf_text", { pdf_base64: base64, start_page: 2, end_page: 10, query: "alpha" });

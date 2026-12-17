@@ -115,8 +115,8 @@ export function createDocumentTools({ PDF_INPUT_PROPERTIES, resolveBytes, loadDo
     readTool("read_pdf_pages", "Read PDF Pages", "Use this to read text from up to 10 selected PDF pages. Reports exact source, page coverage, extraction errors and truncation. No OCR; empty text is not proof of an empty page.", RANGE_PROPERTIES, [], async args => {
       const { extracted, source, coverage } = await layout(args);
       const pages = extracted.pages.map(page => ({ page: page.page, text: page.flow_text, extraction_status: page.extraction_status, truncation: page.truncation, errors: page.errors, limitations: page.limitations }));
-      const text = boundedText(pages.map(page => `Page ${page.page}\n${page.text}`).join("\n\n"));
-      return ok(withNote(coverage, text || "No text layer was returned. OCR was not performed."), { source, coverage, pages, extraction_status: extracted.extraction_status, truncation: extracted.truncation, ocr_performed: false });
+      const text = pages.map(page => `Page ${page.page}\n${page.text}`).join("\n\n");
+      return ok(boundedText(withNote(coverage, text || "No text layer was returned. OCR was not performed.")), { source, coverage, pages, extraction_status: extracted.extraction_status, truncation: extracted.truncation, ocr_performed: false });
     }),
     readTool("search_pdf_text", "Search PDF Text", "Use this to find literal text in up to 10 selected PDF pages, with page numbers and excerpts. A no-match result applies only to the selected extracted text, not unseen or image-only content.", { ...RANGE_PROPERTIES, query: { type: "string", minLength: 1, maxLength: 200 } }, ["query"], async args => {
       if (typeof args.query !== "string" || !args.query.trim() || args.query.length > 200) fail("INVALID_QUERY", "Supply nonempty literal text of at most 200 characters.");
@@ -149,7 +149,7 @@ export function createDocumentTools({ PDF_INPUT_PROPERTIES, resolveBytes, loadDo
         }
         throw error;
       }
-      return ok(withNote(coverage, conversion.markdown), { source, coverage, ...conversion, ocr_performed: false });
+      return ok(boundedText(withNote(coverage, conversion.markdown)), { source, coverage, ...conversion, ocr_performed: false });
     }),
     {
       name: "select_pdf_pages", description: "Use this to split or reorder a PDF by listing the exact pages to keep in their desired order. Returns a new copy, never modifies the source. Duplicate pages and signed/XFA documents are refused.",
