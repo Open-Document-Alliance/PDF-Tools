@@ -83,12 +83,86 @@ describe("source-backed hosted reading", () => {
     const result = success(await callTool("read_pdf_pages", { pdf_base64: base64, start_page: 2, end_page: 3 }));
     expect(result.pages.map(page => page.page)).toEqual([2, 3]);
     expect(result.pages[0].text).toContain("Synthetic page 2");
-    expect(result.coverage).toEqual({ start_page: 2, end_page: 3, total_pages: 3, unselected_pages: 1, whole_document_selected: false });
+    expect(result.coverage).toEqual({ start_page: 2, end_page: 3, requested_end_page: 3, total_pages: 3, unselected_pages: 1, whole_document_selected: false });
     expect(result.ocr_performed).toBe(false);
     expect(result.source.sha256).toBe(sha(bytes));
   });
-  it.each([{ start_page: 0 }, { end_page: 4 }, { start_page: 3, end_page: 2 }, { start_page: 1.5 }])("refuses range %j", async range => {
-    refusal(await callTool("read_pdf_pages", { pdf_base64: base64, ...range }), "INVALID_PAGE_RANGE");
+  it("reads an in-range selection without a clamp note", async () => {
+    const result = await callTool("read_pdf_pages", { pdf_base64: base64, start_page: 1, end_page: 3 });
+    expect(success(result).coverage).toMatchObject({ start_page: 1, end_page: 3, requested_end_page: 3, total_pages: 3, whole_document_selected: true });
+    expect(result.content[0].text).toMatch(/^Page 1\n/);
+    expect(result.content[0].text).not.toContain("Document has");
+  });
+  it.each([
+    [{ start_page: 1, end_page: 10 }, [1, 2, 3], "Document has 3 pages; returned pages 1-3 (requested 1-10)."],
+    [{ start_page: 2, end_page: 4 }, [2, 3], "Document has 3 pages; returned pages 2-3 (requested 2-4)."],
+    [{ start_page: 3, end_page: 50 }, [3], "Document has 3 pages; returned page 3 (requested 3-50)."],
+    [{ start_page: 1, end_page: Number.MAX_SAFE_INTEGER }, [1, 2, 3], `Document has 3 pages; returned pages 1-3 (requested 1-${Number.MAX_SAFE_INTEGER}).`],
+  ])("clamps an end page past the last page %j and says so", async (range, pages, note) => {
+    const result = await callTool("read_pdf_pages", { pdf_base64: base64, ...range });
+    const structured = success(result);
+    expect(structured.pages.map(page => page.page)).toEqual(pages);
+    expect(structured.coverage).toMatchObject({ start_page: pages[0], end_page: pages.at(-1), requested_end_page: range.end_page, total_pages: 3 });
+    expect(result.content[0].text.startsWith(`${note}\n\nPage ${pages[0]}\n`)).toBe(true);
+  });
+  it("clamps a one-page document asked for pages 1-10 (Mat's claude.ai retry)", async () => {
+    const document = await PDFDocument.create();
+    const font = await document.embedFont(StandardFonts.Helvetica);
+    document.addPage().drawText("Only page", { x: 20, y: 700, size: 12, font });
+    const result = await callTool("read_pdf_pages", { pdf_base64: Buffer.from(await document.save()).toString("base64"), start_page: 1, end_page: 10 });
+    const structured = success(result);
+    expect(structured.coverage).toEqual({ start_page: 1, end_page: 1, requested_end_page: 10, total_pages: 1, unselected_pages: 0, whole_document_selected: true });
+    expect(result.content[0].text).toMatch(/^Document has 1 page; returned page 1 \(requested 1-10\)\.\n\nPage 1\n/);
+  });
+  it.each([{ start_page: 4 }, { start_page: 4, end_page: 9 }, { start_page: 99, end_page: 100 }])("refuses a start page past the last page %j and names the page count", async range => {
+    const result = await callTool("read_pdf_pages", { pdf_base64: base64, ...range });
+    refusal(result, "INVALID_PAGE_RANGE");
+    expect(result.content[0].text).toBe(`INVALID_PAGE_RANGE: start_page ${range.start_page} is past the last page. The document has 3 pages.`);
+  });
+  it.each([
+    { start_page: 0 }, { end_page: 0 }, { start_page: 3, end_page: 2 }, { start_page: 1.5 }, { end_page: 2.5 },
+    { start_page: "1" }, { end_page: "10" }, { start_page: -1, end_page: 3 }, { start_page: Number.MAX_SAFE_INTEGER + 1 },
+  ])("refuses malformed range %j and names the page count", async range => {
+    const result = await callTool("read_pdf_pages", { pdf_base64: base64, ...range });
+    refusal(result, "INVALID_PAGE_RANGE");
+    expect(result.content[0].text).toBe("INVALID_PAGE_RANGE: Request whole page numbers from 1, with end_page not before start_page. The document has 3 pages.");
+  });
+  it("still refuses more than 10 pages after clamping", async () => {
+    const document = await PDFDocument.create();
+    for (let page = 0; page < 12; page++) document.addPage();
+    const result = await callTool("read_pdf_pages", { pdf_base64: Buffer.from(await document.save()).toString("base64"), start_page: 1, end_page: 40 });
+    refusal(result, "INVALID_PAGE_RANGE");
+    expect(result.content[0].text).toBe("INVALID_PAGE_RANGE: Request at most 10 pages per call. The document has 12 pages.");
+  });
+  it("applies the output limit to the text with its clamp note", async () => {
+    const document = await PDFDocument.create();
+    const font = await document.embedFont(StandardFonts.Courier);
+    const page = document.addPage([2000, 2000]);
+    // 30,000 characters (the extractor keeps up to 40,000), 19,870 of them two
+    // bytes in UTF-8: about 49,976 bytes, under the limit alone, over it with the note.
+    let accented = 19_870;
+    for (let line = 0; line < 100; line++) {
+      const count = Math.min(300, accented);
+      accented -= count;
+      page.drawText("\u00e9".repeat(count) + "x".repeat(300 - count), { x: 5, y: 1990 - line * 13, size: 4, font });
+    }
+    const pdf_base64 = Buffer.from(await document.save()).toString("base64");
+    const plain = await callTool("read_pdf_pages", { pdf_base64 });
+    const size = Buffer.byteLength(plain.content[0].text, "utf8");
+    expect(size).toBeLessThanOrEqual(50_000);
+    expect(size).toBeGreaterThan(50_000 - "Document has 1 page; returned page 1 (requested 1-10).\n\n".length);
+    refusal(await callTool("read_pdf_pages", { pdf_base64, end_page: 10 }), "OUTPUT_TOO_LARGE");
+  });
+  it("clamps search and Markdown ranges the same way", async () => {
+    const search = await callTool("search_pdf_text", { pdf_base64: base64, start_page: 2, end_page: 10, query: "alpha" });
+    expect(success(search).coverage).toMatchObject({ start_page: 2, end_page: 3, requested_end_page: 10 });
+    expect(success(search).observed_matches).toBe(2);
+    expect(search.content[0].text).toMatch(/^Document has 3 pages; returned pages 2-3 \(requested 2-10\)\.\n\nFound 2 literal matches/);
+    const markdown = await callTool("convert_pdf_to_markdown", { pdf_base64: base64, end_page: 10 });
+    expect(success(markdown).coverage).toMatchObject({ start_page: 1, end_page: 3, requested_end_page: 10, whole_document_selected: true });
+    expect(markdown.content[0].text).toBe(`Document has 3 pages; returned pages 1-3 (requested 1-10).\n\n${success(markdown).markdown}`);
+    refusal(await callTool("search_pdf_text", { pdf_base64: base64, start_page: 4, query: "alpha" }), "INVALID_PAGE_RANGE");
+    refusal(await callTool("convert_pdf_to_markdown", { pdf_base64: base64, start_page: 4, end_page: 10 }), "INVALID_PAGE_RANGE");
   });
   it("searches exact selected text with page-bound evidence", async () => {
     const result = success(await callTool("search_pdf_text", { pdf_base64: base64, start_page: 2, end_page: 3, query: "alpha" }));
