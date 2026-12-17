@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { webcrypto, createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
@@ -9,7 +12,9 @@ function card() {
   const listeners = {};
   const posted = [];
   const revoked = [];
-  const elements = Object.fromEntries(["status", "download", "identity"].map(id => [id, { textContent: "", hidden: true, removeAttribute(name) { delete this[name]; } }]));
+  const clicks = {};
+  const elements = Object.fromEntries(["status", "download", "identity"].map(id => [id, { textContent: "", hidden: true, removeAttribute(name) { delete this[name]; },
+    addEventListener(name, callback) { clicks[`${id}:${name}`] = callback; } }]));
   const parent = { postMessage: message => posted.push(message) };
   const window = { parent, addEventListener: (name, callback) => { listeners[name] = callback; } };
   const context = vm.createContext({ window, document: { getElementById: id => elements[id], documentElement: { scrollWidth: 400, scrollHeight: 180 } },
@@ -18,7 +23,17 @@ function card() {
   });
   vm.runInContext(`(${installOutputCard.toString()})()`, context);
   const message = data => listeners.message({ source: parent, data: { jsonrpc: "2.0", ...data } });
-  return { elements, posted, revoked, message, listeners, parent };
+  const click = () => { const event = { prevented: false, preventDefault() { this.prevented = true; } }; clicks["download:click"](event); return event; };
+  return { elements, posted, revoked, message, listeners, parent, click };
+}
+const downloads = view => view.posted.filter(message => message.method === "ui/download-file");
+async function ready(hostCapabilities) {
+  const view = card();
+  view.message({ id: "pdf-tools-initialize", result: { protocolVersion: "2026-01-26", hostCapabilities } });
+  const data = await result();
+  view.message({ method: "ui/notifications/tool-result", params: data }); await settled();
+  expect(view.elements.download.hidden).toBe(false);
+  return { view, data };
 }
 async function result() {
   const document = await PDFDocument.create(); document.addPage();
@@ -97,6 +112,70 @@ describe("bounded PDF output card", () => {
     const view = card(); view.message({ id: "pdf-tools-initialize", result: {} });
     view.message({ method: "ui/notifications/tool-result", params: output }); await settled();
     expect(view.elements.download.hidden).toBe(false);
+  });
+  // Claude runs the card in a frame sandboxed "allow-scripts allow-forms" (no allow-downloads), where an
+  // <a download> click starts nothing and reports nothing (claude.com/docs/connectors/building/mcp-apps/download-files).
+  it("downloads through the host's ui/download-file when the host offers it", async () => {
+    const { view, data } = await ready({ downloadFile: {} });
+    const event = view.click();
+    expect(event.prevented).toBe(true);
+    const [request] = downloads(view);
+    expect(request.params).toEqual({ contents: [{ type: "resource", resource: { uri: "file:///pdf-tools-copy.pdf", mimeType: "application/pdf", blob: data.structuredContent.pdf_base64 } }] });
+    expect(request.id).toMatch(/^pdf-tools-download-\d+$/);
+    expect(view.elements.status.textContent).toMatch(/Confirm the download/);
+    view.message({ id: request.id, result: { isError: false } });
+    expect(view.elements.status.textContent).toBe("Download started. Check your browser's downloads for pdf-tools-copy.pdf.");
+  });
+  it.each([
+    [{ result: { isError: true } }, "The download did not finish. Nothing was saved. Select Download PDF copy to try again."],
+    [{ error: { code: -32601, message: "Method not found" } }, "The download did not start: this host refused the request. Nothing was saved."],
+  ])("says plainly when the host download did not happen (%j)", async (answer, text) => {
+    const { view } = await ready({ downloadFile: {} });
+    view.click();
+    view.message({ id: downloads(view)[0].id, ...answer });
+    expect(view.elements.status.textContent).toBe(text);
+    view.click();
+    expect(downloads(view)).toHaveLength(2);
+  });
+  it("sends one host request at a time and ignores an answer for an earlier result", async () => {
+    const { view } = await ready({ downloadFile: {} });
+    view.click(); view.click();
+    expect(downloads(view)).toHaveLength(1);
+    view.message({ method: "ui/notifications/tool-result", params: await result() }); await settled();
+    expect(view.click().prevented).toBe(true);
+    expect(downloads(view)).toHaveLength(1);
+    const before = view.elements.status.textContent;
+    view.message({ id: downloads(view)[0].id, result: { isError: false } });
+    expect(view.elements.status.textContent).toBe(before);
+    view.click();
+    expect(downloads(view)).toHaveLength(2);
+  });
+  it("ignores an answer from another window and sends nothing after teardown", async () => {
+    const { view } = await ready({ downloadFile: {} });
+    view.click();
+    view.listeners.message({ source: {}, data: { jsonrpc: "2.0", id: downloads(view)[0].id, result: { isError: false } } });
+    expect(view.elements.status.textContent).toMatch(/Confirm the download/);
+    view.message({ id: "teardown", method: "ui/resource-teardown" });
+    view.click();
+    expect(downloads(view)).toHaveLength(1);
+  });
+  it.each([undefined, {}, { openLinks: {} }])("falls back to the blob link and says what to look for when the host offers no download (%j)", async hostCapabilities => {
+    const { view } = await ready(hostCapabilities);
+    const event = view.click();
+    expect(event.prevented).toBe(false);
+    expect(downloads(view)).toHaveLength(0);
+    expect(view.elements.download.href).toBe("blob:verified-output");
+    expect(view.elements.status.textContent).toBe("If no download started, this host does not allow downloads from this card.");
+  });
+  it("never relies only on <a download>: every hosted card that offers one also uses the host download method", async () => {
+    const REMOTE = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "remote");
+    const offersLink = text => /\.download\s*=|<a\b[^>]*\bdownload\b/.test(text);
+    const usesHost = text => text.includes("ui/download-file") && /hostCapabilities\?*\.downloadFile/.test(text);
+    const sources = fs.readdirSync(REMOTE).filter(name => name.endsWith(".mjs")).map(name => [name, fs.readFileSync(path.join(REMOTE, name), "utf8")]);
+    const linked = sources.filter(([, text]) => offersLink(text));
+    expect(linked.map(([name]) => name)).toContain("output-card.mjs");
+    for (const [name, text] of linked) expect({ name, usesHost: usesHost(text) }).toEqual({ name, usesHost: true });
+    expect(usesHost(outputResource().contents[0].text)).toBe(true);
   });
   it("rejects an unsupported handoff mode", async () => {
     expect((await callTool("rotate_pdf_pages", { output_mode: "store-forever" })).content[0].text).toMatch(/^INVALID_OUTPUT_MODE/);
