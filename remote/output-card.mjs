@@ -65,8 +65,15 @@ export function installOutputCard() {
   function settle(message) {
     const request = pending;
     pending = undefined;
-    if (request.current !== generation || closed) return;
+    if (closed) return;
+    if (request.current !== generation) {
+      // The answer belongs to an earlier copy. Tell the user the newer copy
+      // can be downloaded now that the host's dialog has closed.
+      if (verified) { status.textContent = "The earlier download request has closed. Select Download PDF copy to download this copy."; resize(); }
+      return;
+    }
     if (message.error) status.textContent = "The download did not start: this host refused the request. Nothing was saved.";
+    else if (!("result" in message)) status.textContent = "The host did not confirm the download. If nothing appears in your browser's downloads, select Download PDF copy to try again.";
     else if (message.result?.isError) status.textContent = "The download did not finish. Nothing was saved. Select Download PDF copy to try again.";
     else status.textContent = "Download started. Check your browser's downloads for pdf-tools-copy.pdf.";
     resize();
@@ -80,7 +87,14 @@ export function installOutputCard() {
       return;
     }
     event.preventDefault();
-    if (!verified || pending || closed) return;
+    if (!verified || closed) return;
+    if (pending) {
+      status.textContent = pending.current === verified.current
+        ? "Confirm the download in your host's dialog."
+        : "A download for an earlier copy is still waiting in your host's dialog. Close it, then try again.";
+      resize();
+      return;
+    }
     const id = `pdf-tools-download-${++requests}`;
     pending = { id, current: verified.current };
     status.textContent = "Confirm the download in your host's dialog.";
@@ -120,7 +134,7 @@ export function installOutputCard() {
 
 export const OUTPUT_CARD_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PDF Tools output</title><style>
 body{font:14px system-ui,sans-serif;color:var(--color-text-primary,#222);background:var(--color-background-primary,#fff);margin:0;padding:20px}h1{font-size:18px;margin:0 0 12px}p{line-height:1.5}a{display:inline-block;background:#1565c0;color:white;padding:10px 16px;border-radius:8px;text-decoration:none}a[hidden]{display:none}small{display:block;overflow-wrap:anywhere;margin-top:16px;color:var(--color-text-secondary,#666)}
-</style></head><body><h1>PDF Tools</h1><p id="status" role="status">Waiting for the finished PDF copy.</p><a id="download" hidden>Download PDF copy</a><small id="identity"></small><p>The file stays in this result card's memory until you download it. Review the copy before using it.</p><script>(${installOutputCard.toString()})()</script></body></html>`;
+</style></head><body><h1>PDF Tools</h1><p id="status" role="status">Waiting for the finished PDF copy.</p><a id="download" hidden>Download PDF copy</a><small id="identity"></small><p>The file is held in this result card's memory. Review the copy before using it.</p><script>(${installOutputCard.toString()})()</script></body></html>`;
 
 /**
  * No `ui.domain`: its format is host-specific, and Claude refuses to render an

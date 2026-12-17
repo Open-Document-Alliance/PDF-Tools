@@ -129,6 +129,7 @@ describe("bounded PDF output card", () => {
   it.each([
     [{ result: { isError: true } }, "The download did not finish. Nothing was saved. Select Download PDF copy to try again."],
     [{ error: { code: -32601, message: "Method not found" } }, "The download did not start: this host refused the request. Nothing was saved."],
+    [{}, "The host did not confirm the download. If nothing appears in your browser's downloads, select Download PDF copy to try again."],
   ])("says plainly when the host download did not happen (%j)", async (answer, text) => {
     const { view } = await ready({ downloadFile: {} });
     view.click();
@@ -141,23 +142,27 @@ describe("bounded PDF output card", () => {
     const { view } = await ready({ downloadFile: {} });
     view.click(); view.click();
     expect(downloads(view)).toHaveLength(1);
+    expect(view.elements.status.textContent).toMatch(/Confirm the download/);
     view.message({ method: "ui/notifications/tool-result", params: await result() }); await settled();
     expect(view.click().prevented).toBe(true);
     expect(downloads(view)).toHaveLength(1);
-    const before = view.elements.status.textContent;
+    expect(view.elements.status.textContent).toBe("A download for an earlier copy is still waiting in your host's dialog. Close it, then try again.");
     view.message({ id: downloads(view)[0].id, result: { isError: false } });
-    expect(view.elements.status.textContent).toBe(before);
+    expect(view.elements.status.textContent).toBe("The earlier download request has closed. Select Download PDF copy to download this copy.");
     view.click();
     expect(downloads(view)).toHaveLength(2);
   });
-  it("ignores an answer from another window and sends nothing after teardown", async () => {
+  it("ignores an answer from another window", async () => {
     const { view } = await ready({ downloadFile: {} });
     view.click();
     view.listeners.message({ source: {}, data: { jsonrpc: "2.0", id: downloads(view)[0].id, result: { isError: false } } });
     expect(view.elements.status.textContent).toMatch(/Confirm the download/);
+  });
+  it("sends nothing to the host after teardown", async () => {
+    const { view } = await ready({ downloadFile: {} });
     view.message({ id: "teardown", method: "ui/resource-teardown" });
-    view.click();
-    expect(downloads(view)).toHaveLength(1);
+    expect(view.click().prevented).toBe(true);
+    expect(downloads(view)).toHaveLength(0);
   });
   it.each([undefined, {}, { openLinks: {} }])("falls back to the blob link and says what to look for when the host offers no download (%j)", async hostCapabilities => {
     const { view } = await ready(hostCapabilities);
