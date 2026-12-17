@@ -84,6 +84,11 @@ describe("prepare_lumin_request", () => {
     expect(textOf(result)).toContain(`preparation_token (for send_lumin_request, valid `);
     expect(textOf(result)).toContain(content.preparation_token);
     expect(textOf(result)).not.toContain(content.pdf_base64.slice(0, 40));
+    // Download mode moves the PDF to the card's metadata; the token must still reach the model.
+    const download = await callTool("prepare_lumin_request", { ...plan(source), output_mode: "download" }, lumin.context("synthetic-token"));
+    expect(download.isError).toBeFalsy();
+    expect(textOf(download)).toContain(download.structuredContent.preparation_token);
+    expect(download.structuredContent.pdf_base64).toBeUndefined();
     const prepared = await PDFDocument.load(Buffer.from(content.pdf_base64, "base64"));
     expect(prepared.getPageCount()).toBe(1);
     expect(content.output.sha256).toBe(sha256(Buffer.from(content.pdf_base64, "base64")));
