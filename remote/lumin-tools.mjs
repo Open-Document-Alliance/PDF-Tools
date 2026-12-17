@@ -252,7 +252,11 @@ export function createLuminTools({ PDF_INPUT_PROPERTIES, resolveBytes, loadDocum
         return ok(
           `Prepared "${requestPlan.title}" with ${requestPlan.locations.length} signature box(es). Nothing has been sent.\n`
             + `Recipients:\n${recipients.join("\n")}\n\n${LUMIN_DISCLOSURE}\n\n`
-            + `To send, the person must confirm with exactly this statement:\n${LUMIN_CONFIRMATION_STATEMENT}`,
+            + `To send, the person must confirm with exactly this statement:\n${LUMIN_CONFIRMATION_STATEMENT}\n\n`
+            // The token is in the text too, not only in structuredContent: hosts that render the result card
+            // give structuredContent to the card, not the model, and sending must not depend on the card.
+            // It authorizes nothing on its own: send_lumin_request still needs the person's exact statement.
+            + `preparation_token (for send_lumin_request, valid ${Math.round(PREPARATION_TTL_SECONDS / 60)} minutes): ${preparationToken}`,
           {
             preparation_token: preparationToken,
             preparation_expires_in_seconds: PREPARATION_TTL_SECONDS,

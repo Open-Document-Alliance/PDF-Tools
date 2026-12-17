@@ -77,8 +77,15 @@ export const OUTPUT_CARD_HTML = `<!doctype html><html lang="en"><head><meta char
 body{font:14px system-ui,sans-serif;color:var(--color-text-primary,#222);background:var(--color-background-primary,#fff);margin:0;padding:20px}h1{font-size:18px;margin:0 0 12px}p{line-height:1.5}a{display:inline-block;background:#1565c0;color:white;padding:10px 16px;border-radius:8px;text-decoration:none}a[hidden]{display:none}small{display:block;overflow-wrap:anywhere;margin-top:16px;color:var(--color-text-secondary,#666)}
 </style></head><body><h1>PDF Tools</h1><p id="status" role="status">Waiting for the finished PDF copy.</p><a id="download" hidden>Download PDF copy</a><small id="identity"></small><p>The file stays in this result card's memory. Download support depends on your host. Review the copy before using it.</p><script>(${installOutputCard.toString()})()</script></body></html>`;
 
+/**
+ * No `ui.domain`: its format is host-specific, and Claude refuses to render an
+ * app whose domain is not the hash of the exact connector URL
+ * (`<sha256(url)[0:32]>.claudemcpcontent.com`), which differs between /mcp and
+ * /mcp/sign. The card needs no stable origin (no OAuth, no CORS), so the host's
+ * default sandbox serves it. ChatGPT keeps its widget origin through its own key.
+ */
 export function outputResource() {
   return { contents: [{ uri: OUTPUT_RESOURCE_URI, mimeType: "text/html;profile=mcp-app", text: OUTPUT_CARD_HTML,
-    _meta: { ui: { prefersBorder: true, domain: "https://mcp.opendocuments.ai", csp: { connectDomains: [], resourceDomains: ["blob:"] } }, "openai/widgetDescription": "Shows a verified new PDF copy with a user-initiated download action. Does not overwrite the source or store files on the server." },
+    _meta: { ui: { prefersBorder: true, csp: { connectDomains: [], resourceDomains: ["blob:"] } }, "openai/widgetDomain": "https://mcp.opendocuments.ai", "openai/widgetDescription": "Shows a verified new PDF copy with a user-initiated download action. Does not overwrite the source or store files on the server." },
   }] };
 }

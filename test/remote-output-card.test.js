@@ -33,6 +33,9 @@ describe("bounded PDF output card", () => {
     expect(resource.uri).toBe(OUTPUT_RESOURCE_URI);
     expect(resource.mimeType).toBe("text/html;profile=mcp-app");
     expect(resource._meta.ui.csp.connectDomains).toEqual([]);
+    // Claude refuses an app whose ui.domain is not the hash of the exact connector URL; the card needs none.
+    expect(resource._meta.ui).not.toHaveProperty("domain");
+    expect(resource._meta["openai/widgetDomain"]).toBe("https://mcp.opendocuments.ai");
     expect(resource.text).not.toMatch(/<script[^>]+src=|localStorage|innerHTML|fetch\(/);
     for (const tool of listTools().tools) expect(tool._meta.ui?.resourceUri).toBe(OUTPUT_TOOL_NAMES.has(tool.name) ? OUTPUT_RESOURCE_URI : undefined);
   });

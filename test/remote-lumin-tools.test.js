@@ -80,6 +80,10 @@ describe("prepare_lumin_request", () => {
     expect(textOf(result)).toContain("Nothing has been sent");
     expect(content.provider_execution_status).toBe("not_requested");
     expect(content.preparation_token).not.toContain("synthetic.signer");
+    // The model must see the token without the card (Claude gives structuredContent to the card only).
+    expect(textOf(result)).toContain(`preparation_token (for send_lumin_request, valid `);
+    expect(textOf(result)).toContain(content.preparation_token);
+    expect(textOf(result)).not.toContain(content.pdf_base64.slice(0, 40));
     const prepared = await PDFDocument.load(Buffer.from(content.pdf_base64, "base64"));
     expect(prepared.getPageCount()).toBe(1);
     expect(content.output.sha256).toBe(sha256(Buffer.from(content.pdf_base64, "base64")));
