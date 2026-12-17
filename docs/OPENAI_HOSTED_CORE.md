@@ -46,8 +46,9 @@ only in widget metadata and the model sees their exact identity and size.
 The card rehashes those bytes and offers a user-initiated download. When the
 host offers `ui/download-file`, as Claude does where it supports downloads, the
 click goes through the host's download dialog, because Claude's card frame is
-sandboxed without `allow-downloads` and a Blob link there starts nothing. Elsewhere the card
-falls back to a Blob link and says what to look for if nothing starts.
+sandboxed without `allow-downloads` and a Blob link there starts nothing.
+Elsewhere the card falls back to a Blob link and says what to look for if
+nothing starts.
 `inline` preserves the existing base64 machine-client contract and is the
 backwards-compatible default. The onboarding skill selects download mode for
 user-facing copies. The widget makes no new network request and stores no

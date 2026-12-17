@@ -124,13 +124,13 @@ describe("bounded PDF output card", () => {
     expect(request.id).toMatch(/^pdf-tools-download-\d+$/);
     expect(view.elements.status.textContent).toMatch(/Confirm the download/);
     view.message({ id: request.id, result: { isError: false } });
-    expect(view.elements.status.textContent).toBe("Download started. Check your browser's downloads for pdf-tools-copy.pdf.");
+    expect(view.elements.status.textContent).toBe("Download started. Check your downloads.");
   });
   it.each([
     [{ result: { isError: true } }, "The download did not finish. Nothing was saved. Select Download PDF copy to try again."],
-    [{ error: { code: -32601, message: "Method not found" } }, "The download did not start: this host refused the request. Nothing was saved."],
+    [{ error: { code: -32603, message: "Internal error" } }, "The download did not start: this host refused the request. Nothing was saved."],
     [{}, "The host did not confirm the download. If nothing appears in your browser's downloads, select Download PDF copy to try again."],
-  ])("says plainly when the host download did not happen (%j)", async (answer, text) => {
+  ])("reports a host answer that is not a started download plainly and allows a retry (%j)", async (answer, text) => {
     const { view } = await ready({ downloadFile: {} });
     view.click();
     view.message({ id: downloads(view)[0].id, ...answer });
@@ -138,7 +138,16 @@ describe("bounded PDF output card", () => {
     view.click();
     expect(downloads(view)).toHaveLength(2);
   });
-  it("sends one host request at a time and ignores an answer for an earlier result", async () => {
+  it("falls back to the blob link after the host answers that it does not offer the method (-32601)", async () => {
+    const { view } = await ready({ downloadFile: {} });
+    view.click();
+    view.message({ id: downloads(view)[0].id, error: { code: -32601, message: "Method not found" } });
+    expect(view.elements.status.textContent).toBe("The download did not start: this host refused the request. Nothing was saved.");
+    expect(view.click().prevented).toBe(false);
+    expect(downloads(view)).toHaveLength(1);
+    expect(view.elements.status.textContent).toBe("If no download started, this host does not allow downloads from this card.");
+  });
+  it("sends one host request at a time and does not apply an earlier copy's answer to the newer copy", async () => {
     const { view } = await ready({ downloadFile: {} });
     view.click(); view.click();
     expect(downloads(view)).toHaveLength(1);
@@ -147,10 +156,17 @@ describe("bounded PDF output card", () => {
     expect(view.click().prevented).toBe(true);
     expect(downloads(view)).toHaveLength(1);
     expect(view.elements.status.textContent).toBe("A download for an earlier copy is still waiting in your host's dialog. Close it, then try again.");
-    view.message({ id: downloads(view)[0].id, result: { isError: false } });
+    view.message({ id: downloads(view)[0].id, result: { isError: true } });
     expect(view.elements.status.textContent).toBe("The earlier download request has closed. Select Download PDF copy to download this copy.");
     view.click();
     expect(downloads(view)).toHaveLength(2);
+  });
+  it("says when the earlier copy was saved while a newer copy was ready", async () => {
+    const { view } = await ready({ downloadFile: {} });
+    view.click();
+    view.message({ method: "ui/notifications/tool-result", params: await result() }); await settled();
+    view.message({ id: downloads(view)[0].id, result: { isError: false } });
+    expect(view.elements.status.textContent).toBe("The earlier copy was downloaded. Select Download PDF copy to download this copy.");
   });
   it("ignores an answer from another window", async () => {
     const { view } = await ready({ downloadFile: {} });
@@ -164,6 +180,14 @@ describe("bounded PDF output card", () => {
     expect(view.click().prevented).toBe(true);
     expect(downloads(view)).toHaveLength(0);
   });
+  it.each(["teardown", "pagehide"])("ignores a host answer that arrives after %s", async ending => {
+    const { view } = await ready({ downloadFile: {} });
+    view.click();
+    if (ending === "teardown") view.message({ id: "teardown", method: "ui/resource-teardown" }); else view.listeners.pagehide();
+    const before = view.elements.status.textContent;
+    view.message({ id: downloads(view)[0].id, result: { isError: false } });
+    expect(view.elements.status.textContent).toBe(before);
+  });
   it.each([undefined, {}, { openLinks: {} }])("falls back to the blob link and says what to look for when the host offers no download (%j)", async hostCapabilities => {
     const { view } = await ready(hostCapabilities);
     const event = view.click();
@@ -175,7 +199,7 @@ describe("bounded PDF output card", () => {
   it("never relies only on <a download>: every hosted card that offers one also uses the host download method", async () => {
     const REMOTE = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "remote");
     const offersLink = text => /\.download\s*=|<a\b[^>]*\bdownload\b/.test(text);
-    const usesHost = text => text.includes("ui/download-file") && /hostCapabilities\?*\.downloadFile/.test(text);
+    const usesHost = text => /method:\s*"ui\/download-file"/.test(text) && /hostCapabilities\?*\.downloadFile/.test(text);
     const sources = fs.readdirSync(REMOTE).filter(name => name.endsWith(".mjs")).map(name => [name, fs.readFileSync(path.join(REMOTE, name), "utf8")]);
     const linked = sources.filter(([, text]) => offersLink(text));
     expect(linked.map(([name]) => name)).toContain("output-card.mjs");

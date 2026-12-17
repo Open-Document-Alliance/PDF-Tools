@@ -69,13 +69,22 @@ export function installOutputCard() {
     if (request.current !== generation) {
       // The answer belongs to an earlier copy. Tell the user the newer copy
       // can be downloaded now that the host's dialog has closed.
-      if (verified) { status.textContent = "The earlier download request has closed. Select Download PDF copy to download this copy."; resize(); }
+      if (verified) {
+        status.textContent = "result" in message && !message.result?.isError
+          ? "The earlier copy was downloaded. Select Download PDF copy to download this copy."
+          : "The earlier download request has closed. Select Download PDF copy to download this copy.";
+        resize();
+      }
       return;
     }
-    if (message.error) status.textContent = "The download did not start: this host refused the request. Nothing was saved.";
+    if (message.error) {
+      status.textContent = "The download did not start: this host refused the request. Nothing was saved.";
+      // Not offered after all: later clicks use the link and its caveat.
+      if (message.error.code === -32601) hostDownload = false;
+    }
     else if (!("result" in message)) status.textContent = "The host did not confirm the download. If nothing appears in your browser's downloads, select Download PDF copy to try again.";
     else if (message.result?.isError) status.textContent = "The download did not finish. Nothing was saved. Select Download PDF copy to try again.";
-    else status.textContent = "Download started. Check your browser's downloads for pdf-tools-copy.pdf.";
+    else status.textContent = "Download started. Check your downloads.";
     resize();
   }
   download.addEventListener("click", event => {
