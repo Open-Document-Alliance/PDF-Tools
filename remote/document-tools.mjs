@@ -15,7 +15,7 @@ const MAX_MERGE_BYTES = 25 * 1024 * 1024;
 const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 const RANGE_PROPERTIES = {
   start_page: { type: "integer", minimum: 1, description: "First page, starting at 1. Default 1." },
-  end_page: { type: "integer", minimum: 1, description: "Last page inclusive. Default first page. At most 10 pages per call." },
+  end_page: { type: "integer", minimum: 1, description: "Last page inclusive. Default first page. At most 10 pages per call. An end_page past the last page stops at the last page." },
 };
 
 export function createDocumentTools({ PDF_INPUT_PROPERTIES, resolveBytes, loadDocument, ok, ToolRefusal, MAX_PAGES, MAX_INLINE_PDF_BYTES }) {
@@ -28,14 +28,36 @@ export function createDocumentTools({ PDF_INPUT_PROPERTIES, resolveBytes, loadDo
     }
     return value;
   }
+  const pagesOf = total => `${total} ${total === 1 ? "page" : "pages"}`;
+  const pageCount = total => `The document has ${pagesOf(total)}.`;
+  // Models often ask for a generous range before they know the page count, so
+  // an end_page past the last page is clamped (and the result says so). A
+  // start_page past the end, or a malformed range, is still refused, and the
+  // refusal names the page count so the next call can be right.
   function range(args, total) {
     const start = args.start_page ?? 1;
-    const end = args.end_page ?? start;
-    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start || end > total || end - start + 1 > MAX_READ_PAGES) {
-      fail("INVALID_PAGE_RANGE", "Request a valid inclusive range of at most 10 pages.");
+    const requestedEnd = args.end_page ?? start;
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(requestedEnd) || start < 1 || requestedEnd < start) {
+      fail("INVALID_PAGE_RANGE", `Request whole page numbers from 1, with end_page not before start_page. ${pageCount(total)}`);
     }
-    return [start, end];
+    if (start > total) {
+      fail("INVALID_PAGE_RANGE", `start_page ${start} is past the last page. ${pageCount(total)}`);
+    }
+    const end = Math.min(requestedEnd, total);
+    if (end - start + 1 > MAX_READ_PAGES) {
+      fail("INVALID_PAGE_RANGE", `Request at most ${MAX_READ_PAGES} pages per call. ${pageCount(total)}`);
+    }
+    return { start, end, requestedEnd };
   }
+  function clampNote({ start_page: start, end_page: end, requested_end_page: requestedEnd, total_pages: total }) {
+    if (requestedEnd === end) return "";
+    const returned = start === end ? `page ${start}` : `pages ${start}-${end}`;
+    return `Document has ${pagesOf(total)}; returned ${returned} (requested ${start}-${requestedEnd}).`;
+  }
+  const withNote = (coverage, text) => {
+    const note = clampNote(coverage);
+    return note ? `${note}\n\n${text}` : text;
+  };
   async function input(args, fetchOptions) {
     const bytes = await resolveBytes(args, fetchOptions);
     const document = await loadDocument(bytes);
@@ -43,7 +65,7 @@ export function createDocumentTools({ PDF_INPUT_PROPERTIES, resolveBytes, loadDo
   }
   async function layout(args) {
     const { bytes, document, source } = await input(args);
-    const [start, end] = range(args, document.getPageCount());
+    const { start, end, requestedEnd } = range(args, document.getPageCount());
     // Bounded decoders, and verbosity 0 so parser warnings carry no document values into logs.
     const pdfjsLib = await loadBoundedPdfjs();
     const extracted = await extractPdfLayoutForMarkdown({
@@ -52,7 +74,7 @@ export function createDocumentTools({ PDF_INPUT_PROPERTIES, resolveBytes, loadDo
       maxItems: 2000, maxCharacters: 40000, maxOutputCharacters: 100000, deadlineMs: 20000,
     });
     return { extracted, source, coverage: {
-      start_page: start, end_page: end, total_pages: source.page_count,
+      start_page: start, end_page: end, requested_end_page: requestedEnd, total_pages: source.page_count,
       unselected_pages: source.page_count - (end - start + 1),
       whole_document_selected: start === 1 && end === source.page_count,
     } };
@@ -94,7 +116,7 @@ export function createDocumentTools({ PDF_INPUT_PROPERTIES, resolveBytes, loadDo
       const { extracted, source, coverage } = await layout(args);
       const pages = extracted.pages.map(page => ({ page: page.page, text: page.flow_text, extraction_status: page.extraction_status, truncation: page.truncation, errors: page.errors, limitations: page.limitations }));
       const text = boundedText(pages.map(page => `Page ${page.page}\n${page.text}`).join("\n\n"));
-      return ok(text || "No text layer was returned. OCR was not performed.", { source, coverage, pages, extraction_status: extracted.extraction_status, truncation: extracted.truncation, ocr_performed: false });
+      return ok(withNote(coverage, text || "No text layer was returned. OCR was not performed."), { source, coverage, pages, extraction_status: extracted.extraction_status, truncation: extracted.truncation, ocr_performed: false });
     }),
     readTool("search_pdf_text", "Search PDF Text", "Use this to find literal text in up to 10 selected PDF pages, with page numbers and excerpts. A no-match result applies only to the selected extracted text, not unseen or image-only content.", { ...RANGE_PROPERTIES, query: { type: "string", minLength: 1, maxLength: 200 } }, ["query"], async args => {
       if (typeof args.query !== "string" || !args.query.trim() || args.query.length > 200) fail("INVALID_QUERY", "Supply nonempty literal text of at most 200 characters.");
@@ -111,7 +133,7 @@ export function createDocumentTools({ PDF_INPUT_PROPERTIES, resolveBytes, loadDo
           offset = found + args.query.length;
         }
       }
-      return ok(`Found ${observed} literal matches in the selected text. Unselected and image-only content was not searched.`, {
+      return ok(withNote(coverage, `Found ${observed} literal matches in the selected text. Unselected and image-only content was not searched.`), {
         source, coverage, matches, observed_matches: observed, omitted_matches: observed - matches.length,
         extraction_status: extracted.extraction_status, truncation: extracted.truncation, ocr_performed: false,
       });
@@ -127,7 +149,7 @@ export function createDocumentTools({ PDF_INPUT_PROPERTIES, resolveBytes, loadDo
         }
         throw error;
       }
-      return ok(conversion.markdown, { source, coverage, ...conversion, ocr_performed: false });
+      return ok(withNote(coverage, conversion.markdown), { source, coverage, ...conversion, ocr_performed: false });
     }),
     {
       name: "select_pdf_pages", description: "Use this to split or reorder a PDF by listing the exact pages to keep in their desired order. Returns a new copy, never modifies the source. Duplicate pages and signed/XFA documents are refused.",
