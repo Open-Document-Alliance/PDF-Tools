@@ -1,7 +1,7 @@
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { describe, expect, it } from "vitest";
 
-import { callInputKind, callOutcome, callOutcomeLine, callTool, createRemoteServer, NO_PDF_GUIDANCE } from "../remote/server.mjs";
+import { callInputKind, callOutcome, callOutcomeLine, callTool, createRemoteServer, INSTRUCTIONS, listTools, NO_PDF_GUIDANCE } from "../remote/server.mjs";
 
 // One line per hosted tool call, so the directory's tool error rate can be
 // broken down by tool and refusal code. The line names keys and codes only:
@@ -79,7 +79,10 @@ describe("the tools/call handler", () => {
     expect(first.result.content[0].text).toBe("ok");
     const second = await send("tools/call", { name: "get_pdf_info", arguments: { file: { file_id: "x", download_url: SECRET_URL } } });
     expect(second.result.isError).toBe(true);
-    await send("tools/call", { name: "search_pdf_text", arguments: { pdf_base64: "JVBERi0=", query: "private words" } });
+    const third = await send("tools/call", { name: "search_pdf_text", arguments: { pdf_base64: "JVBERi0=", query: "private words" } });
+    const unlogged = await rpc(createMcpHandler(({ era }) => createRemoteServer({ era, dispatchTool: async () => { throw new Error("boom"); }, logCall: () => {} })))(
+      "tools/call", { name: "search_pdf_text", arguments: { pdf_base64: "JVBERi0=", query: "private words" } });
+    expect(third.error ?? third.result).toEqual(unlogged.error ?? unlogged.result);
     expect(lines).toHaveLength(3);
     for (const line of lines) {
       expect(line).toMatch(LINE);
@@ -88,6 +91,14 @@ describe("the tools/call handler", () => {
     expect(lines[0]).toContain("tool=get_pdf_info input=pdf_url outcome=ok");
     expect(lines[1]).toContain("tool=get_pdf_info input=file outcome=INVALID_FILE");
     expect(lines[2]).toContain("tool=search_pdf_text input=pdf_base64 outcome=THREW");
+  });
+
+  it("names the signing route", async () => {
+    const lines = [];
+    const handler = createMcpHandler(({ era }) => createRemoteServer({ era, signing: { luminAccessToken: "synthetic-token" }, dispatchTool: async () => ({ content: [{ type: "text", text: "ok" }] }), logCall: line => lines.push(line) }));
+    await rpc(handler)("tools/call", { name: "check_lumin_status", arguments: { operation_id: "op-private" } });
+    expect(lines).toEqual([expect.stringMatching(/^pdf-tools: call route=sign tool=check_lumin_status input=none outcome=ok ms=\d+\n$/)]);
+    expect(lines[0]).not.toMatch(/synthetic-token|op-private/);
   });
 
   it("a failing logger never changes the result", async () => {
@@ -116,9 +127,25 @@ describe("refusals for a PDF that did not arrive", () => {
     }
   });
 
-  it("the guidance names a public HTTPS link and the local plugin, and says not to retry", () => {
+  it("the guidance says not to retry, keeps host attachments, and never asks to publish a private document", () => {
     expect(NO_PDF_GUIDANCE).toMatch(/Do not retry/);
-    expect(NO_PDF_GUIDANCE).toMatch(/public HTTPS link/);
+    expect(NO_PDF_GUIDANCE).toMatch(/file only when the host supplied/);
+    expect(NO_PDF_GUIDANCE).toMatch(/already at a public HTTPS link/);
+    expect(NO_PDF_GUIDANCE).toMatch(/never ask the person to publish a private document/);
     expect(NO_PDF_GUIDANCE).toMatch(/local PDF Tools plugin/);
+  });
+
+  it("the instructions and input descriptions never tell the model to ask for a public link outright", () => {
+    const ASK_FOR_LINK = /ask (the person|them) for a public/i;
+    expect(INSTRUCTIONS).not.toMatch(ASK_FOR_LINK);
+    expect(INSTRUCTIONS).toMatch(/Never ask them to publish a private document/);
+    for (const files of [false, true]) {
+      for (const tool of listTools({ files }).tools) {
+        const url = tool.inputSchema.properties?.pdf_url?.description;
+        if (url === undefined) continue;
+        expect(url, tool.name).not.toMatch(ASK_FOR_LINK);
+        expect(url, tool.name).toMatch(/never ask the person to publish a private document/);
+      }
+    }
   });
 });

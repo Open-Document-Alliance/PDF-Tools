@@ -67,7 +67,7 @@ const PDF_INPUT_PROPERTIES = {
   },
   pdf_url: {
     type: "string",
-    description: "HTTPS URL of the PDF, which this service fetches itself. Prefer this: it accepts documents up to 25 MB, where an inline document is limited to 3 MB. A file uploaded to the chat has no public URL; ask the person for a public HTTPS link to it.",
+    description: "HTTPS URL of the PDF, which this service fetches itself. Prefer this: it accepts documents up to 25 MB, where an inline document is limited to 3 MB. Use it only for a document already at a public link; never ask the person to publish a private document to get one.",
   },
   pdf_base64: {
     type: "string",
@@ -80,7 +80,7 @@ const PDF_INPUT_PROPERTIES = {
  * file uploaded to a chat does not reach this service unless the host attaches
  * it, so retrying with the same arguments only repeats the refusal.
  */
-export const NO_PDF_GUIDANCE = "Do not retry the call unchanged. Ask the person for a public HTTPS link to the PDF and pass it as pdf_url, or point them to the local PDF Tools plugin, which reads files on their own machine: https://github.com/Open-Document-Alliance/PDF-Tools";
+export const NO_PDF_GUIDANCE = "Do not retry the call unchanged. Pass the document as file only when the host supplied that attachment itself. Pass pdf_url only for a document already at a public HTTPS link; never ask the person to publish a private document. Otherwise point them to the local PDF Tools plugin, which reads files on their own machine: https://github.com/Open-Document-Alliance/PDF-Tools";
 
 class ToolRefusal extends Error {
   constructor(code, message) {
@@ -109,7 +109,7 @@ async function resolveBytes({ file, pdf_url, pdf_base64, _uploaded_bytes }, fetc
       || typeof file.download_url !== "string" || file.download_url.length > 8192
       || (file.mime_type !== undefined && file.mime_type !== "application/pdf")
       || (file.file_name !== undefined && (typeof file.file_name !== "string" || !file.file_name.toLowerCase().endsWith(".pdf")))) {
-      throw new ToolRefusal("INVALID_FILE", `That attachment cannot be fetched: file needs the file_id and HTTPS download_url the host supplied, not a file name or path. ${NO_PDF_GUIDANCE}`);
+      throw new ToolRefusal("INVALID_FILE", `That attachment cannot be used: file needs the file_id and HTTPS download_url the host supplied for a PDF, not a file name or path. ${NO_PDF_GUIDANCE}`);
     }
     let url;
     try { url = new URL(file.download_url); } catch { /* rejected below */ }
@@ -412,7 +412,7 @@ export const INSTRUCTIONS =
   "PDF Tools runs on a server. Each call takes an explicit PDF attachment, URL or inline PDF and returns its result without storing it. Read or convert bounded page ranges, search text, fill forms, and assemble or rotate pages. Extraction reports gaps and page coverage; no OCR is performed. " +
   "Signatures are visible stamps, not cryptographic signatures, and need the person's own words confirming intent. " +
   "Encrypted PDFs are refused here; the local PDF Tools server (Claude plugin or desktop app) handles those on the person's own machine. " +
-  "If the person's PDF did not arrive as an attachment and has no public HTTPS link, do not retry: ask them for a public link, or point them to the local PDF Tools plugin.";
+  "If a call refuses because no PDF arrived, do not retry it unchanged: pass an attachment only when the host supplied it, a link only when the document is already public, and otherwise point the person to the local PDF Tools plugin. Never ask them to publish a private document.";
 
 /**
  * Dispatch one tool call and convert refusals into typed, content-free tool

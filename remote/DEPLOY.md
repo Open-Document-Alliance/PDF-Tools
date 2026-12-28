@@ -55,7 +55,7 @@ allocation, documentation that matches, and a reproducible deploy.
 
 - Read the function logs for one full run and confirm no document-derived value
   appears in any line (gate 3).
-- Each tool call writes one line, `pdf-tools: call route=<public|sign> tool=<name> input=<file|files|pdf_url|pdf_base64|upload|multiple|none> outcome=<ok|refusal code|upload_required|THREW> ms=<n>`. Count these lines by tool and outcome to break down the tool error rate. The line names keys and codes only, never argument values, URLs or file names; one that carries anything else is a gate 3 failure.
+- Each tool call writes one line, `pdf-tools: call route=<public|sign> tool=<name|unknown> input=<file|files|pdf_url|pdf_base64|upload|multiple|none> outcome=<ok|refusal code|UNCODED|upload_required|THREW> ms=<n>`. Count these lines by tool and outcome to break down the tool error rate. An upload takes two calls, so leave `upload_required` lines out of the count. The line names keys and codes only, never argument values, URLs or file names; one that carries anything else is a gate 3 failure.
 - Test the intended host with explicitly supplied synthetic PDFs and actually
   download and reopen edited copies. Direct HTTP results do not establish
   ChatGPT or Muse acceptance. A signature is not required for these checks;
