@@ -55,7 +55,7 @@ export const MAX_INLINE_PDF_BYTES = 3 * 1024 * 1024;
 const PDF_INPUT_PROPERTIES = {
   file: {
     type: "object",
-    description: "A PDF attachment explicitly supplied by the host. Its temporary download URL is fetched for this request only.",
+    description: "A PDF attachment the host supplies itself, with its file_id and temporary download URL, fetched for this request only. Never build one from a file name or path; if the host did not supply it, use pdf_url.",
     properties: {
       download_url: { type: "string" },
       file_id: { type: "string" },
@@ -67,13 +67,20 @@ const PDF_INPUT_PROPERTIES = {
   },
   pdf_url: {
     type: "string",
-    description: "HTTPS URL of the PDF, which this service fetches itself. Prefer this: it accepts documents up to 25 MB, where an inline document is limited to 3 MB.",
+    description: "HTTPS URL of the PDF, which this service fetches itself. Prefer this: it accepts documents up to 25 MB, where an inline document is limited to 3 MB. Use it only for a document already at a public link; never ask the person to publish a private document to get one.",
   },
   pdf_base64: {
     type: "string",
     description: "The PDF itself, base64 encoded, for a document with no public URL. Limited to 3 MB; above that the request is rejected before it arrives, so pass pdf_url instead.",
   },
 };
+
+/**
+ * What a refusal for a missing or unusable PDF tells the model to do next. A
+ * file uploaded to a chat does not reach this service unless the host attaches
+ * it, so retrying with the same arguments only repeats the refusal.
+ */
+export const NO_PDF_GUIDANCE = "Do not retry the call unchanged. Pass the document as file only when the host supplied that attachment itself. Pass pdf_url only for a document already at a public HTTPS link; never ask the person to publish a private document. Otherwise point them to the local PDF Tools plugin, which reads files on their own machine: https://github.com/Open-Document-Alliance/PDF-Tools";
 
 class ToolRefusal extends Error {
   constructor(code, message) {
@@ -102,12 +109,12 @@ async function resolveBytes({ file, pdf_url, pdf_base64, _uploaded_bytes }, fetc
       || typeof file.download_url !== "string" || file.download_url.length > 8192
       || (file.mime_type !== undefined && file.mime_type !== "application/pdf")
       || (file.file_name !== undefined && (typeof file.file_name !== "string" || !file.file_name.toLowerCase().endsWith(".pdf")))) {
-      throw new ToolRefusal("INVALID_FILE", "An explicit PDF attachment with file_id and HTTPS download_url is required.");
+      throw new ToolRefusal("INVALID_FILE", `That attachment cannot be used: file needs the file_id and HTTPS download_url the host supplied for a PDF, not a file name or path. ${NO_PDF_GUIDANCE}`);
     }
     let url;
     try { url = new URL(file.download_url); } catch { /* rejected below */ }
     if (url?.protocol !== "https:" || url.username || url.password) {
-      throw new ToolRefusal("INVALID_FILE", "The attachment must use an HTTPS download URL without embedded credentials.");
+      throw new ToolRefusal("INVALID_FILE", `The attachment must use an HTTPS download URL without embedded credentials. ${NO_PDF_GUIDANCE}`);
     }
     return fetchPdfBytes(file.download_url, fetchOptions);
   }
@@ -137,7 +144,7 @@ async function resolveBytes({ file, pdf_url, pdf_base64, _uploaded_bytes }, fetc
     }
     return bytes;
   }
-  throw new ToolRefusal("MISSING_INPUT", "Supply file, pdf_url or pdf_base64.");
+  throw new ToolRefusal("MISSING_INPUT", `No PDF arrived with this call: supply file, pdf_url or pdf_base64. ${NO_PDF_GUIDANCE}`);
 }
 
 /**
@@ -404,7 +411,8 @@ const withFilesRetention = description => STORAGE_SENTENCES.reduce((text, [claim
 export const INSTRUCTIONS =
   "PDF Tools runs on a server. Each call takes an explicit PDF attachment, URL or inline PDF and returns its result without storing it. Read or convert bounded page ranges, search text, fill forms, and assemble or rotate pages. Extraction reports gaps and page coverage; no OCR is performed. " +
   "Signatures are visible stamps, not cryptographic signatures, and need the person's own words confirming intent. " +
-  "Encrypted PDFs are refused here; the local PDF Tools server (Claude plugin or desktop app) handles those on the person's own machine.";
+  "Encrypted PDFs are refused here; the local PDF Tools server (Claude plugin or desktop app) handles those on the person's own machine. " +
+  "If a call refuses because no PDF arrived, do not retry it unchanged: pass an attachment only when the host supplied it, a link only when the document is already public, and otherwise point the person to the local PDF Tools plugin. Never ask them to publish a private document.";
 
 /**
  * Dispatch one tool call and convert refusals into typed, content-free tool
@@ -504,11 +512,41 @@ function filesInstructions() {
   return INSTRUCTIONS.replace(RETURNS_WITHOUT_STORING, `returns its result. PDF attachments, URLs and inline PDFs are processed in memory and not stored. ${FILES_RETENTION}`);
 }
 
+const KNOWN_TOOL_NAMES = new Set([...TOOLS, ...SIGNING_TOOLS].map(tool => tool.name));
+const PDF_INPUT_KEYS = ["file", "files", "pdf_url", "pdf_base64", "upload"];
+
+/** Which input form a call used, named by key only: never a value, URL or file name. */
+export function callInputKind(args) {
+  if (!args || typeof args !== "object" || Array.isArray(args)) return "none";
+  const present = PDF_INPUT_KEYS.filter(key => args[key] !== undefined);
+  if (present.length === 0) return "none";
+  return present.length === 1 ? present[0] : "multiple";
+}
+
+/** The refusal code a tool result carries, "ok", or "upload_required". */
+export function callOutcome(result) {
+  if (result?.resultType === "upload_required") return "upload_required";
+  if (!result?.isError) return "ok";
+  const text = result.content?.find?.(item => item?.type === "text")?.text;
+  return /^([A-Z][A-Z0-9_]{1,63}):/.exec(typeof text === "string" ? text : "")?.[1] ?? "UNCODED";
+}
+
+/**
+ * One line per tool call so refusal rates can be broken down by tool and code.
+ * It names the route, a known tool (anything else is "unknown"), the input form
+ * by key, the outcome code and the time taken. It never carries arguments,
+ * URLs, file names, document content or account details.
+ */
+export function callOutcomeLine({ route, name, args, outcome, ms }) {
+  const tool = KNOWN_TOOL_NAMES.has(name) ? name : "unknown";
+  return `pdf-tools: call route=${route} tool=${tool} input=${callInputKind(args)} outcome=${outcome} ms=${Math.max(0, Math.round(ms))}\n`;
+}
+
 /**
  * One server per request. `signing` is set only by the authenticated
  * /mcp/sign route, with the Lumin access token it opened for this request.
  */
-export function createRemoteServer({ dispatchTool = callTool, signing = null, era = "legacy", files = null } = {}) {
+export function createRemoteServer({ dispatchTool = callTool, signing = null, era = "legacy", files = null, logCall = line => process.stderr.write(line) } = {}) {
   // The Files extension needs 2026-07-28 and a configured transfer store, and
   // is offered on the public route only: the signing route's upload state would
   // have to bind the Lumin principal first.
@@ -537,6 +575,23 @@ export function createRemoteServer({ dispatchTool = callTool, signing = null, er
   server.setRequestHandler("tools/list", async () => listTools({ signing: Boolean(signing), files: filesOn }));
 
   server.setRequestHandler("tools/call", async (request, extra) => {
+    const started = Date.now();
+    const record = outcome => {
+      try {
+        logCall(callOutcomeLine({ route: signing ? "sign" : "public", name: request.params?.name, args: request.params?.arguments, outcome, ms: Date.now() - started }));
+      } catch { /* a log line never changes a result */ }
+    };
+    let result;
+    try {
+      result = await handleToolCall(request, extra);
+    } catch (error) {
+      record("THREW");
+      throw error;
+    }
+    record(callOutcome(result));
+    return result;
+  });
+  const handleToolCall = async (request, extra) => {
     const name = request.params?.name;
     const args = request.params?.arguments ?? {};
     const run = callArgs => dispatchTool(name, callArgs, { signal: extra?.signal, ...context });
@@ -553,7 +608,7 @@ export function createRemoteServer({ dispatchTool = callTool, signing = null, er
       : await run(args);
     if (result?.resultType === "upload_required") return result;
     return files.offloadResult(result, { declared, nowSeconds, fileName: `${name}.pdf` });
-  });
+  };
   server.setRequestHandler("resources/list", async () => ({ resources: [
     { uri: OUTPUT_RESOURCE_URI, name: "PDF Tools output", mimeType: "text/html;profile=mcp-app" },
     ...(skills ? skills.resources() : []),
