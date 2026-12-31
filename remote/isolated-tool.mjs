@@ -3,6 +3,7 @@ import { Worker } from "node:worker_threads";
 import { requestsInFlight } from "./inflight.mjs";
 import { MEMORY_LIMIT_CODE, MEMORY_LIMIT_MESSAGE } from "./decode-budget.mjs";
 import { checkChildIsolation, createChildToolFactory, instanceRss } from "./process-isolation.mjs";
+import { describeError, describeEvent, withCause } from "./error-cause.mjs";
 
 export const TOOL_DEADLINE_MS = 45_000;
 export const MAX_ACTIVE_TOOL_WORKERS = 2;
@@ -37,6 +38,13 @@ export const PROCESS_MEMORY_CEILING_BYTES = 1500 * 1024 * 1024;
 export const PROCESS_MEMORY_GROWTH_BYTES = 900 * 1024 * 1024;
 export const MEMORY_SAMPLE_MS = 25;
 const SENSITIVE_GRACE_SAMPLES = 8;
+
+/** CHILD_EXIT_<code> or CHILD_SIGNAL_<name>, for an exit that ended a call without a result. */
+export function exitReason(code, signal) {
+  if (typeof signal === "string" && /^SIG[A-Z0-9]{1,12}$/.test(signal)) return `CHILD_SIGNAL_${signal}`;
+  if (Number.isInteger(code) && code >= 0 && code <= 255) return `CHILD_EXIT_${code}`;
+  return "CHILD_EXIT_UNKNOWN";
+}
 
 export function createIsolatedDispatcher({
   workerFactory = options => new Worker(new URL("./tool-worker.mjs", import.meta.url), options),
@@ -139,16 +147,24 @@ export function createIsolatedDispatcher({
           // Never forward document-derived parser logs into hosted application logs.
           worker.stdout?.resume(); worker.stderr?.resume();
           worker.once("message", result => { void finish(result); });
-          worker.once("error", () => { void finish(sensitive ? unknownOutcome() : failure("PROCESSING_FAILED", "That document could not be processed.")); });
-          worker.once("exit", () => {
+          // Each failure the dispatcher makes itself carries a cause for the call line (error-cause.mjs).
+          worker.once("error", error => {
+            const cause = describeError(error);
+            if (cause.reason === "UNCLASSIFIED") cause.reason = "WORKER_ERROR";
+            void finish(withCause(sensitive ? unknownOutcome() : failure("PROCESSING_FAILED", "That document could not be processed."), cause));
+          });
+          worker.once("exit", (code, signal) => {
+            const cause = describeEvent(exitReason(code, signal));
             // A child process that died at its OS memory limit is a memory stop, not a crash.
-            void finish(sensitive ? unknownOutcome() : worker.memoryLimited ? memoryFailure() : failure("PROCESSING_FAILED", "The document operation ended without a result."));
+            void finish(withCause(sensitive ? unknownOutcome() : worker.memoryLimited ? memoryFailure() : failure("PROCESSING_FAILED", "The document operation ended without a result."), cause));
           });
           cancel = () => { void finish(sensitive ? unknownOutcome() : failure("CANCELLED", "The document operation was cancelled.")); };
           signal?.addEventListener("abort", cancel, { once: true });
           if (signal?.aborted) cancel();
-        } catch {
-          void finish(failure("PROCESSING_FAILED", "The document operation could not be started."));
+        } catch (error) {
+          const cause = describeError(error);
+          if (cause.reason === "UNCLASSIFIED") cause.reason = "WORKER_START_FAILED";
+          void finish(withCause(failure("PROCESSING_FAILED", "The document operation could not be started."), cause));
         }
       });
     } finally {

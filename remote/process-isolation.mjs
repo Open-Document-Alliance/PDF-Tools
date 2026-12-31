@@ -109,7 +109,7 @@ class ChildToolProcess extends EventEmitter {
         live.delete(child.pid);
         this.memoryLimited = isMemoryExit(code, signal);
         resolve();
-        this.emit("exit", code);
+        this.emit("exit", code, signal);
       });
       // A child that never started (no shell, EAGAIN, ENOMEM) emits "error"
       // and may never emit "exit"; nothing is running, so it has exited.

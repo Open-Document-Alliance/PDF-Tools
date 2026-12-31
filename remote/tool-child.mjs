@@ -42,29 +42,36 @@ if (mode === "probe") {
   process.once("message", async ({ name, args, context }) => {
     const { callTool } = await import("./server.mjs");
     const { isAllocationFailure, MEMORY_LIMIT_CODE, MEMORY_LIMIT_MESSAGE } = await import("./decode-budget.mjs");
+    const { describeError, withCause } = await import("./error-cause.mjs");
     // A send whose interruption leaves an unknown outcome never gets a
     // substitute answer: the child exits and the parent reports it as unknown.
     const sensitive = name === "send_lumin_request";
-    const substitute = error => (isAllocationFailure(error)
-      ? { isError: true, content: [{ type: "text", text: `${MEMORY_LIMIT_CODE}: ${MEMORY_LIMIT_MESSAGE}` }] }
-      : { isError: true, content: [{ type: "text", text: "PROCESSING_FAILED: That document could not be processed." }] });
+    // The substitute says why for the parent's call line: the class and frame of
+    // the failure, and whether the call threw or its result could not be sent.
+    const substitute = (error, stage) => {
+      const cause = describeError(error);
+      if (cause.reason === "UNCLASSIFIED") cause.reason = stage;
+      return withCause(isAllocationFailure(error)
+        ? { isError: true, content: [{ type: "text", text: `${MEMORY_LIMIT_CODE}: ${MEMORY_LIMIT_MESSAGE}` }] }
+        : { isError: true, content: [{ type: "text", text: "PROCESSING_FAILED: That document could not be processed." }] }, cause);
+    };
     let result;
     try {
       result = await callTool(name, args, context);
     } catch (error) {
       if (sensitive) process.exit(1);
-      result = substitute(error);
+      result = substitute(error, "CALL_THREW");
     }
     try {
       process.send(result, error => {
         if (!error) return process.exit(0);
         if (sensitive) return process.exit(1);
         // The result itself could not cross (for example, too large to serialize); send a small typed failure instead.
-        try { process.send(substitute(error), () => process.exit(0)); } catch { process.exit(1); }
+        try { process.send(substitute(error, "RESULT_NOT_SENT"), () => process.exit(0)); } catch { process.exit(1); }
       });
     } catch (error) {
       if (sensitive) process.exit(1);
-      try { process.send(substitute(error), () => process.exit(0)); } catch { process.exit(1); }
+      try { process.send(substitute(error, "RESULT_NOT_SENT"), () => process.exit(0)); } catch { process.exit(1); }
     }
   });
 }
