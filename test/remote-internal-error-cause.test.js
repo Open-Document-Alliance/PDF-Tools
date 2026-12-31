@@ -6,7 +6,7 @@ import { PDFDocument } from "pdf-lib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CAUSE_KEY, causeFields, describeError, describeEvent, takeCause, testing as causeTesting, withCause } from "../remote/error-cause.mjs";
-import { layoutFailure } from "../remote/document-tools.mjs";
+import { extractorPageCount, layoutFailure } from "../remote/document-tools.mjs";
 import { fetchPdfBytes } from "../remote/fetch-guard.mjs";
 import { createIsolatedDispatcher, exitReason } from "../remote/isolated-tool.mjs";
 import { callTool, callOutcomeLine, createRemoteServer } from "../remote/server.mjs";
@@ -225,10 +225,14 @@ describe("the INTERNAL_ERROR paths found on bfa6a918 now refuse with a typed cod
   });
 
   it("maps whole-read failures of the text extractor, and leaves anything else to INTERNAL_ERROR", () => {
-    expect(layoutFailure(Object.assign(new Error("x"), { code: "PAGE_OUT_OF_RANGE", totalPages: 2 }), 5)).toMatchObject({ code: "PAGE_COUNT_INCONSISTENT" });
-    expect(layoutFailure(Object.assign(new Error("x"), { code: "PAGE_OUT_OF_RANGE", totalPages: -1 }), 3).message).toContain("cannot be read here");
+    expect(layoutFailure(new Error("end_page 5 is out of range (1-2)."), 5)).toMatchObject({ code: "PAGE_COUNT_INCONSISTENT" });
+    expect(layoutFailure(new Error("start_page 1 is out of range (1--1)."), 3).message).toContain("cannot be read here");
     // Same count on both sides is a range error of ours, not the document's: not mapped.
-    expect(layoutFailure(Object.assign(new Error("x"), { code: "PAGE_OUT_OF_RANGE", totalPages: 3 }), 3)).toBeNull();
+    expect(layoutFailure(new Error("end_page 4 is out of range (1-3)."), 3)).toBeNull();
+    // Only the extractor's exact message from a plain Error counts.
+    expect(extractorPageCount(new Error(`end_page 5 is out of range (1-2). ${SENTINEL}`))).toBeNull();
+    expect(extractorPageCount(new TypeError("end_page 5 is out of range (1-2)."))).toBeNull();
+    expect(extractorPageCount({ message: "end_page 5 is out of range (1-2)." })).toBeNull();
     for (const name of ["InvalidPDFException", "UnknownErrorException", "FormatError"]) {
       expect(layoutFailure(Object.assign(new Error(SENTINEL), { name }), 1)).toMatchObject({ code: "UNREADABLE" });
     }
@@ -252,6 +256,15 @@ describe("the INTERNAL_ERROR paths found on bfa6a918 now refuse with a typed cod
       expect(code(result)).toBe("UNREADABLE");
       expect(result.content[0].text).toContain("its text could not be opened");
     }
+  });
+});
+
+describe("the extractor message the page-count refusal reads", () => {
+  it("is still the extractor's text, so the mapping cannot silently stop working", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync(fileURLToPath(new URL("../server/layout-extraction.js", import.meta.url)), "utf8");
+    expect(source).toContain("throw new Error(`start_page ${requestedStartPage} is out of range (1-${totalPages}).`);");
+    expect(source).toContain("throw new Error(`end_page ${requestedEndPage} is out of range (${requestedStartPage}-${totalPages}).`);");
   });
 });
 

@@ -14,6 +14,16 @@ const LOCAL_HINT = `Local PDF Tools may still read it: ${LOCAL_TOOLS}`;
 /** PDF.js exception classes that mean the document could not be opened at all. */
 const PDFJS_OPEN_FAILURES = new Set(["InvalidPDFException", "UnknownErrorException", "FormatError"]);
 const pagesOf = total => `${total} ${total === 1 ? "page" : "pages"}`;
+/** The extractor's own "start_page|end_page N is out of range (A-B)." message; B is PDF.js's page count. */
+const EXTRACTOR_RANGE = /^(?:start|end)_page -?\d+ is out of range \(-?\d+-(-?\d+)\)\.$/;
+
+/** PDF.js's page count from the extractor's range error, or null for any other error. */
+export function extractorPageCount(error) {
+  if (!(error instanceof Error) || error.constructor !== Error) return null;
+  const match = EXTRACTOR_RANGE.exec(String(error.message));
+  const count = match ? Number(match[1]) : NaN;
+  return Number.isSafeInteger(count) ? count : null;
+}
 
 /**
  * The typed refusal for an error the text extractor threw, or null for an
@@ -26,11 +36,14 @@ export function layoutFailure(error, treePages) {
   const code = String(error?.code ?? "");
   // PDF.js, which reads the text, trusts the document's /Count; pdf-lib
   // counted the page tree. A document whose /Count is wrong gets two answers.
-  if (code === "PAGE_OUT_OF_RANGE" && Number.isSafeInteger(error.totalPages) && error.totalPages !== treePages) {
-    const readable = error.totalPages >= 1
-      ? `Text can be read from pages 1-${Math.min(error.totalPages, treePages)}; request a range within them, or use local PDF Tools for the rest: ${LOCAL_TOOLS}`
+  // The extractor (server/layout-extraction.js, which eval oracles pin byte
+  // for byte) reports PDF.js's count only in its own fixed range message.
+  const declared = extractorPageCount(error);
+  if (declared !== null && declared !== treePages) {
+    const readable = declared >= 1
+      ? `Text can be read from pages 1-${Math.min(declared, treePages)}; request a range within them, or use local PDF Tools for the rest: ${LOCAL_TOOLS}`
       : `Its text cannot be read here; use local PDF Tools: ${LOCAL_TOOLS}`;
-    return { code: "PAGE_COUNT_INCONSISTENT", message: `This PDF's page count is inconsistent: its page tree holds ${pagesOf(treePages)}, but it declares ${error.totalPages}. ${readable}` };
+    return { code: "PAGE_COUNT_INCONSISTENT", message: `This PDF's page count is inconsistent: its page tree holds ${pagesOf(treePages)}, but it declares ${declared}. ${readable}` };
   }
   // pdf-lib accepted the file but PDF.js could not open it.
   if (PDFJS_OPEN_FAILURES.has(error?.name)) return { code: "UNREADABLE", message: `That file could not be read as a PDF: its text could not be opened. ${LOCAL_HINT}` };
