@@ -9,6 +9,38 @@ import { createFetchBudget } from "./fetch-guard.mjs";
 import { saveLiveDocument } from "./live-save.mjs";
 
 export const MAX_READ_PAGES = 10;
+const LOCAL_TOOLS = "https://github.com/Open-Document-Alliance/PDF-Tools";
+const LOCAL_HINT = `Local PDF Tools may still read it: ${LOCAL_TOOLS}`;
+/** PDF.js exception classes that mean the document could not be opened at all. */
+const PDFJS_OPEN_FAILURES = new Set(["InvalidPDFException", "UnknownErrorException", "FormatError"]);
+const pagesOf = total => `${total} ${total === 1 ? "page" : "pages"}`;
+
+/**
+ * The typed refusal for an error the text extractor threw, or null for an
+ * error that is not understood (which stays INTERNAL_ERROR, with its cause
+ * logged). Page-level failures are reported inside the extraction result, so
+ * these are failures of the whole read. `treePages` is pdf-lib's count of the
+ * page tree, which the requested range was checked against.
+ */
+export function layoutFailure(error, treePages) {
+  const code = String(error?.code ?? "");
+  // PDF.js, which reads the text, trusts the document's /Count; pdf-lib
+  // counted the page tree. A document whose /Count is wrong gets two answers.
+  if (code === "PAGE_OUT_OF_RANGE" && Number.isSafeInteger(error.totalPages) && error.totalPages !== treePages) {
+    const readable = error.totalPages >= 1
+      ? `Text can be read from pages 1-${Math.min(error.totalPages, treePages)}; request a range within them, or use local PDF Tools for the rest: ${LOCAL_TOOLS}`
+      : `Its text cannot be read here; use local PDF Tools: ${LOCAL_TOOLS}`;
+    return { code: "PAGE_COUNT_INCONSISTENT", message: `This PDF's page count is inconsistent: its page tree holds ${pagesOf(treePages)}, but it declares ${error.totalPages}. ${readable}` };
+  }
+  // pdf-lib accepted the file but PDF.js could not open it.
+  if (PDFJS_OPEN_FAILURES.has(error?.name)) return { code: "UNREADABLE", message: `That file could not be read as a PDF: its text could not be opened. ${LOCAL_HINT}` };
+  if (code.startsWith("PASSWORD_")) {
+    return { code: "ENCRYPTED", message: "That PDF is encrypted. This service never takes passwords; the local PDF Tools server (Claude plugin or desktop app) handles encrypted files on your own machine." };
+  }
+  // The extractor's own 20 second budget, which also bounds opening the document.
+  if (code === "LAYOUT_DEADLINE") return { code: "PROCESSING_TIMEOUT", message: `That operation exceeded the hosted processing time limit. Request fewer pages, or use local PDF Tools: ${LOCAL_TOOLS}` };
+  return null;
+}
 export const MAX_RETURNED_TEXT_BYTES = 50_000;
 export const MAX_MERGE_DOCUMENTS = 5;
 const MAX_MERGE_BYTES = 25 * 1024 * 1024;
@@ -28,7 +60,6 @@ export function createDocumentTools({ PDF_INPUT_PROPERTIES, resolveBytes, loadDo
     }
     return value;
   }
-  const pagesOf = total => `${total} ${total === 1 ? "page" : "pages"}`;
   const pageCount = total => `The document has ${pagesOf(total)}.`;
   // Models often ask for a generous range before they know the page count, so
   // an end_page past the last page is clamped (and the result says so). A
@@ -68,11 +99,18 @@ export function createDocumentTools({ PDF_INPUT_PROPERTIES, resolveBytes, loadDo
     const { start, end, requestedEnd } = range(args, document.getPageCount());
     // Bounded decoders, and verbosity 0 so parser warnings carry no document values into logs.
     const pdfjsLib = await loadBoundedPdfjs();
-    const extracted = await extractPdfLayoutForMarkdown({
-      pdfjsLib, pdfBytes: bytes, sourcePath: "request.pdf", sourceFileName: "request.pdf",
-      sourceSha256: source.sha256, requestedStartPage: start, requestedEndPage: end,
-      maxItems: 2000, maxCharacters: 40000, maxOutputCharacters: 100000, deadlineMs: 20000,
-    });
+    let extracted;
+    try {
+      extracted = await extractPdfLayoutForMarkdown({
+        pdfjsLib, pdfBytes: bytes, sourcePath: "request.pdf", sourceFileName: "request.pdf",
+        sourceSha256: source.sha256, requestedStartPage: start, requestedEndPage: end,
+        maxItems: 2000, maxCharacters: 40000, maxOutputCharacters: 100000, deadlineMs: 20000,
+      });
+    } catch (error) {
+      const refused = layoutFailure(error, source.page_count);
+      if (refused) fail(refused.code, refused.message);
+      throw error;
+    }
     return { extracted, source, coverage: {
       start_page: start, end_page: end, requested_end_page: requestedEnd, total_pages: source.page_count,
       unselected_pages: source.page_count - (end - start + 1),
@@ -107,10 +145,16 @@ export function createDocumentTools({ PDF_INPUT_PROPERTIES, resolveBytes, loadDo
   return [
     readTool("get_pdf_info", "Get PDF Info", "Use this to inspect an explicitly supplied PDF's page count, page sizes, rotation, form count and exact source identity. Runs remotely without storing the PDF.", {}, [], async args => {
       const { document, source } = await input(args);
-      return ok(`PDF with ${source.page_count} pages.`, { source,
-        pages: document.getPages().map((page, index) => ({ page: index + 1, ...page.getSize(), rotation: page.getRotation().angle })),
-        form_field_count: document.getForm().getFields().length,
-      });
+      // pdf-lib parses lazily, so a damaged page or form dictionary first fails here.
+      let pages;
+      let formFieldCount;
+      try {
+        pages = document.getPages().map((page, index) => ({ page: index + 1, ...page.getSize(), rotation: page.getRotation().angle }));
+        formFieldCount = document.getForm().getFields().length;
+      } catch {
+        fail("UNREADABLE", `That file could not be read as a PDF: its page or form structure is damaged. ${LOCAL_HINT}`);
+      }
+      return ok(`PDF with ${source.page_count} pages.`, { source, pages, form_field_count: formFieldCount });
     }),
     readTool("read_pdf_pages", "Read PDF Pages", "Use this to read text from up to 10 selected PDF pages. Reports exact source, page coverage, extraction errors and truncation. No OCR; empty text is not proof of an empty page.", RANGE_PROPERTIES, [], async args => {
       const { extracted, source, coverage } = await layout(args);

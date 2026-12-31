@@ -5102,11 +5102,13 @@ export async function extractPdfLayout({
     }
     const totalPages = document.numPages;
     if (pdfLibPages && pdfLibPages.length !== totalPages) pdfLibPages = null;
+    // Coded, so a caller that counted pages with another parser (pdf-lib reads
+    // the page tree, PDF.js trusts /Count) can say so instead of failing blind.
     if (requestedStartPage < 1 || requestedStartPage > totalPages) {
-      throw new Error(`start_page ${requestedStartPage} is out of range (1-${totalPages}).`);
+      throw Object.assign(new Error(`start_page ${requestedStartPage} is out of range (1-${totalPages}).`), { code: "PAGE_OUT_OF_RANGE", totalPages });
     }
     if (requestedEndPage < requestedStartPage || requestedEndPage > totalPages) {
-      throw new Error(`end_page ${requestedEndPage} is out of range (${requestedStartPage}-${totalPages}).`);
+      throw Object.assign(new Error(`end_page ${requestedEndPage} is out of range (${requestedStartPage}-${totalPages}).`), { code: "PAGE_OUT_OF_RANGE", totalPages });
     }
 
     const pages = [];

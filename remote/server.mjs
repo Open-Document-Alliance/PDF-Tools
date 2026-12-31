@@ -30,6 +30,7 @@ import { saveLiveDocument } from "./live-save.mjs";
 import { hostedSkills, skillParams, SKILLS_EXTENSION } from "./skills.mjs";
 import { declaredFiles, FILES_EXTENSION, UPLOAD_PROPERTY } from "./files.mjs";
 import { createLuminTools } from "./lumin-tools.mjs";
+import { causeFields, describeError, takeCause, withCause } from "./error-cause.mjs";
 import { OUTPUT_RESOURCE_URI, OUTPUT_TOOL_NAMES, outputResource } from "./output-card.mjs";
 
 export const SERVER_NAME = "pdf-tools-remote";
@@ -165,7 +166,14 @@ async function loadDocument(bytes) {
     }
     throw new ToolRefusal("UNREADABLE", "That file could not be read as a PDF.");
   }
-  const pages = document.getPageCount();
+  // pdf-lib parses lazily, so a broken page tree (a /Pages that is not a
+  // dictionary, missing /Kids, a cycle) first fails here, after the load.
+  let pages;
+  try {
+    pages = document.getPageCount();
+  } catch {
+    throw new ToolRefusal("UNREADABLE", "That file could not be read as a PDF: its page tree is damaged.");
+  }
   if (pages > MAX_PAGES) {
     throw new ToolRefusal("TOO_MANY_PAGES", `That document has ${pages} pages, above the ${MAX_PAGES} page limit.`);
   }
@@ -471,11 +479,10 @@ async function callToolWithinBudget(name, args, context) {
       // validateSigningIntent speaks for itself and says nothing about content.
       return refusal("INTENT_INVALID", error.message);
     }
-    // Never surface a raw parser error: it can echo document content. The log
-    // line carries the error class and its top frame only, for the same reason.
-    const frame = String(error?.stack ?? "").split("\n")[1]?.trim() ?? "no frame";
-    process.stderr.write(`tool ${name} failed: ${error?.name ?? "Error"} at ${frame}\n`);
-    return refusal("INTERNAL_ERROR", "That document could not be processed.");
+    // Never surface a raw parser error: it can echo document content. The
+    // cause carries the error class, a reason code and the top in-repository
+    // frame only, and reaches the parent's call line (error-cause.mjs).
+    return withCause(refusal("INTERNAL_ERROR", "That document could not be processed."), describeError(error));
   }
 }
 
@@ -535,11 +542,12 @@ export function callOutcome(result) {
  * One line per tool call so refusal rates can be broken down by tool and code.
  * It names the route, a known tool (anything else is "unknown"), the input form
  * by key, the outcome code and the time taken. It never carries arguments,
- * URLs, file names, document content or account details.
+ * URLs, file names, document content or account details. A failure that
+ * carries a cause (error-cause.mjs) adds `error=`, `reason=`, `at=` and `dep=`.
  */
-export function callOutcomeLine({ route, name, args, outcome, ms }) {
+export function callOutcomeLine({ route, name, args, outcome, ms, cause = null }) {
   const tool = KNOWN_TOOL_NAMES.has(name) ? name : "unknown";
-  return `pdf-tools: call route=${route} tool=${tool} input=${callInputKind(args)} outcome=${outcome} ms=${Math.max(0, Math.round(ms))}\n`;
+  return `pdf-tools: call route=${route} tool=${tool} input=${callInputKind(args)} outcome=${outcome} ms=${Math.max(0, Math.round(ms))}${causeFields(cause)}\n`;
 }
 
 /**
@@ -576,25 +584,32 @@ export function createRemoteServer({ dispatchTool = callTool, signing = null, er
 
   server.setRequestHandler("tools/call", async (request, extra) => {
     const started = Date.now();
+    const call = { cause: null };
     const record = outcome => {
       try {
-        logCall(callOutcomeLine({ route: signing ? "sign" : "public", name: request.params?.name, args: request.params?.arguments, outcome, ms: Date.now() - started }));
+        logCall(callOutcomeLine({ route: signing ? "sign" : "public", name: request.params?.name, args: request.params?.arguments, outcome, ms: Date.now() - started, cause: call.cause }));
       } catch { /* a log line never changes a result */ }
     };
     let result;
     try {
-      result = await handleToolCall(request, extra);
+      result = await handleToolCall(request, extra, call);
     } catch (error) {
       record("THREW");
       throw error;
     }
+    // A cause is for the log line only; it never leaves the server.
+    call.cause = takeCause(result) ?? call.cause;
     record(callOutcome(result));
     return result;
   });
-  const handleToolCall = async (request, extra) => {
+  const handleToolCall = async (request, extra, call) => {
     const name = request.params?.name;
     const args = request.params?.arguments ?? {};
-    const run = callArgs => dispatchTool(name, callArgs, { signal: extra?.signal, ...context });
+    const run = async callArgs => {
+      const dispatched = await dispatchTool(name, callArgs, { signal: extra?.signal, ...context });
+      call.cause = takeCause(dispatched) ?? call.cause;
+      return dispatched;
+    };
     if (!filesOn) return run(args);
     const declared = declaredFiles(extra?.mcpReq?.envelope);
     const nowSeconds = Math.floor(Date.now() / 1000);
