@@ -15,7 +15,7 @@ import { createRemoteServer, FILES_RETENTION, INSTRUCTIONS } from "../remote/ser
 // public /mcp only, never on the app-key route /mcp/connect (decision 4).
 
 const MODERN = "2026-07-28";
-const NOTHING_STORED = /nothing is stored|stores? nothing|keeps nothing|nothing kept|without storing|not stored on the server/i;
+const NOTHING_STORED = /nothing is stored|nothing is kept|stores? nothing|keeps nothing|nothing kept|without storing|not stored on the server/i;
 const F1 = "held up to 2 hours for transfer, then deleted automatically";
 
 function client(fetchImpl, url = "http://localhost/mcp", headers = {}) {
@@ -72,6 +72,22 @@ describe("what the server says about storage", () => {
       expect(text, path).not.toMatch(NOTHING_STORED);
     }
     expect(readFileSync(new URL("../remote-mcp.md", import.meta.url), "utf8")).toContain(F1);
+  });
+
+  it("remote-mcp.md describes file transfers as available and never says the public endpoint keeps nothing", () => {
+    const page = readFileSync(new URL("../remote-mcp.md", import.meta.url), "utf8");
+    const start = page.indexOf("## File transfers"), end = page.indexOf("## What this service does not do");
+    expect(start, "the File transfers section exists").toBeGreaterThan(-1);
+    expect(end, "the File transfers section comes before What this service does not do").toBeGreaterThan(start);
+    const files = page.slice(start, end);
+    expect(files).toContain(F1);
+    expect(files).not.toMatch(/not yet enabled|will be held up to|once the service offers/i);
+    const remoteRow = page.split("\n").find(line => line.startsWith("| **Remote MCP**"));
+    expect(remoteRow).toContain("held up to 2 hours");
+    expect(remoteRow).not.toMatch(/\| Nothing \|$/);
+    // The signing section describes a separate surface without file transfers, so it may say it stores nothing.
+    const publicPart = page.slice(0, page.indexOf("## Signing with Lumin"));
+    expect(publicPart).not.toMatch(NOTHING_STORED);
   });
 });
 

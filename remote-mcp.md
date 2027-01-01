@@ -15,7 +15,7 @@ forms, and the difference matters:
 | | Where it runs | What it can reach | What it keeps |
 |---|---|---|---|
 | **Desktop extension** ([.mcpb](https://github.com/Open-Document-Alliance/PDF-Tools/releases/latest)) | On your own computer | Folders you have allowed | Your files stay yours; saved profiles and signatures live on your machine |
-| **Remote MCP** (this page) | On a server | Only the document sent with each request | Nothing |
+| **Remote MCP** (this page) | On a server | Only the document sent with each request | Nothing from attachments, URLs or inline PDFs; uploaded files and download copies are held up to 2 hours, then deleted |
 
 If you want PDF Tools to work on files already on your computer, use the desktop
 extension. The remote endpoint exists for agents that have no access to your
@@ -53,7 +53,9 @@ submission; see
 | `flatten_form` | Makes filled values permanent page content |
 
 Single-document tools accept one input: a real host-provided `file` attachment
-descriptor, an authorized `pdf_url`, or actual inline `pdf_base64` bytes.
+descriptor, an authorized `pdf_url`, actual inline `pdf_base64` bytes, or, for a
+host that uploads files through a file transfer (see File transfers below), an
+`upload`.
 `merge_pdfs` accepts a `files` array of real attachment descriptors. A filename
 or digest alone is not file access; the host must supply the bytes or a usable
 download URL. Never publish a private document just to make its URL accessible.
@@ -68,19 +70,25 @@ New document results default to inline base64 for machine clients. With
 `output_mode: "download"`, bytes are in widget metadata rather than the model
 response, and compatible hosts can show a user-initiated download card. The
 user must actually receive and reopen the file; a card or digest alone is not
-successful download proof. The hosted edition has no local-folder access,
-full desktop viewer, saved extraction workspace, profiles or Lumin signing.
+successful download proof. When the host accepts file transfer downloads, a
+returned PDF comes back as a file transfer download instead, whatever
+`output_mode` says. The hosted edition has no local-folder access, full desktop
+viewer, saved extraction workspace, profiles or Lumin signing.
+
+## File transfers
+
+A host that supports the MCP Files extension can upload a PDF straight to transfer storage, one PDF per call, and a result can come back as a download. Uploaded files and download copies are held up to 2 hours for transfer, then deleted automatically. Nothing else is kept: no index of files and no copy after deletion. File transfers are offered on the public `/mcp` only, not on `/mcp/connect` or `/mcp/sign`, and `merge_pdfs` takes no uploads. Details: [Remote Files profile](docs/REMOTE_FILES_PROFILE_2026-11-25.md).
+
+**Setting up file transfers in Claude.** Claude transfers files only for a connector added from the Connectors Directory. A connector added by its URL is not linked to the listing, so Claude sends it no files; the tools still accept a PDF by URL or as inline bytes. On Team and Enterprise plans, an Owner also turns on **File uploads to connectors**, **File downloads from connectors**, or both, under Organization settings > Connectors > File transfers. Some organizations cannot use file transfers, for example those with HIPAA settings, zero data retention, customer-managed encryption keys, an IP allowlist, or a default workspace that keeps data outside the US. See Anthropic's [connector file transfer guide](https://claude.com/docs/connectors/building/files).
 
 ## What this service does not do
 
-**It does not store a document you send as an attachment, by URL or inline.** Bytes exist in memory for the length of one request. There is no database and no cache. There is no download link that outlives the response.
-
-**File transfers are not yet enabled.** The hosted service does not offer the MCP Files extension today, so nothing is uploaded to transfer storage and nothing is kept. Once it is enabled, a host will be able to upload a PDF straight to transfer storage, and a result can come back as a download. Uploaded files and download copies will be held up to 2 hours for transfer, then deleted automatically. Nothing else will be kept: no index of files and no copy after deletion. File transfers will be offered on the public `/mcp` only, not on `/mcp/connect` or `/mcp/sign`. Details: [Remote Files profile](docs/REMOTE_FILES_PROFILE_2026-11-25.md).
-
-**Setting up file transfers in Claude, once the service offers them.** Claude transfers files only for a connector added from the Connectors Directory. A connector added by its URL is not linked to the listing, so Claude sends it no files; the tools still accept a PDF by URL or as inline bytes. On Team and Enterprise plans, an Owner also turns on **File uploads to connectors**, **File downloads from connectors**, or both, under Organization settings > Connectors > File transfers. Some organizations cannot use file transfers, for example those with HIPAA settings, zero data retention, customer-managed encryption keys, an IP allowlist, or a default workspace that keeps data outside the US. See Anthropic's [connector file transfer guide](https://claude.com/docs/connectors/building/files).
+**It does not store a document you send as an attachment, by URL or inline.** Bytes exist in memory for the length of one request. There is no database and no cache. Apart from file transfers (above), there is no download link that outlives the response.
 
 **The public endpoint does not know who you are.** It requires no accounts,
-API keys or sessions. Nothing associates one request with another.
+API keys or sessions. Apart from the two calls of one file transfer upload,
+which are linked by an encrypted state the host passes back, nothing associates
+one request with another.
 
 An optional, separately configured [Vercel Connect surface](docs/REMOTE_CONNECT_API_KEYS.md)
 uses account-free app keys at `/mcp/connect`. It requires maintainer activation
@@ -113,6 +121,8 @@ own machine.
 |---|---|
 | Document fetched from a URL | 25 MB |
 | Document sent inline (`pdf_base64`) | 3 MB |
+| Document uploaded through a file transfer | 25 MB, one PDF per call |
+| Starting a file transfer upload | Rate limited; over the limit a call gets `UPLOAD_RATE_LIMITED`, and if the limit cannot be checked, `UPLOAD_UNAVAILABLE`. Both can be retried, and a URL or inline PDF still works |
 | Maximum pages | 200 |
 | Merge input count | 2 to 5 PDFs |
 | Combined merge input | 25 MB and 200 pages across all inputs |
@@ -131,8 +141,10 @@ before this service sees it, which after base64 leaves about 3 MB of PDF. A
 finished document travels back the same way, so a result much above 3 MB may
 fail on the way out even when the input arrived by URL.
 
-Two ways around it, in order of preference: pass a URL, which this service
-fetches itself, or run PDF Tools on the machine that holds the file. The
+Three ways around it, in order of preference: pass a URL, which this service
+fetches itself; upload the PDF through a file transfer, where the host supports
+it; or run PDF Tools on the machine that holds the file. The first two lift the
+limit on what you send; the returned copy stays limited to 3 MB. The
 local PDF Tools server (Claude plugin or desktop app) has no such ceiling
 because nothing crosses a network.
 
@@ -150,7 +162,7 @@ to submit.
 
 A second endpoint, `https://mcp.opendocuments.ai/mcp/sign`, lets a person send a PDF for signature through [Lumin Sign](https://www.luminpdf.com/) from Claude. It is separate from the public endpoint above, which stays account-free and unchanged. Until it is enabled, every signing path answers 503. Its contract is `docs/REMOTE_SIGNING_PROFILE_2026-11-25.md`.
 
-**It still stores nothing.** Connecting to Lumin happens through OAuth, but this service keeps no accounts, sessions or token tables. The Lumin authorization travels encrypted inside the token your AI app holds, and the service opens it only for the request it arrives with. Revoke access at Lumin, and it ends.
+**This surface stores nothing.** It offers no file transfers. Connecting to Lumin happens through OAuth, but this service keeps no accounts, sessions or token tables. The Lumin authorization travels encrypted inside the token your AI app holds, and the service opens it only for the request it arrives with. Revoke access at Lumin, and it ends.
 
 **It knows who you are only through Lumin, and only per request.** The public endpoint's "does not know who you are" property does not apply here: signing needs your Lumin authorization. Nothing associates one request with another on this service's side.
 
@@ -163,8 +175,9 @@ A second endpoint, `https://mcp.opendocuments.ai/mcp/sign`, lets a person send a
 ## Fair use
 
 The endpoint is unauthenticated and free. Please keep automated use
-proportionate. Persistent abuse is answered with rate limits, and if that proves
-insufficient the service will require a key.
+proportionate. Starting a file transfer upload is always rate limited (see Limits and
+refusals). Persistent abuse is answered with further rate limits, and if that
+proves insufficient the service will require a key.
 
 ## Terms and privacy
 
@@ -177,7 +190,8 @@ Document Alliance LLC govern this endpoint.
 The server is open source, MIT licensed, in
 [Open-Document-Alliance/PDF-Tools](https://github.com/Open-Document-Alliance/PDF-Tools)
 under `remote/`. Its behavioral contract is
-`docs/REMOTE_STATELESS_PROFILE_2026-09-19.md` in the same repository.
+`docs/REMOTE_STATELESS_PROFILE_2026-09-19.md`, with file transfers in
+`docs/REMOTE_FILES_PROFILE_2026-11-25.md`, in the same repository.
 
 Report a bug or a security issue through the repository's
 [issues](https://github.com/Open-Document-Alliance/PDF-Tools/issues) or the
